@@ -1,0 +1,217 @@
+import SwiftUI
+
+struct HomeView: View {
+    @Environment(Library.self) private var library
+    @Environment(PlayerModel.self) private var player
+    @Environment(Router.self) private var router
+    @Environment(\.screen) private var screen
+
+    var body: some View {
+        let feed = HomeFeed(library)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 34) {
+                    if library.tracks.isEmpty {
+                        empty
+                    } else {
+                        HeroCarousel(items: feed.heroes)
+                        sections(feed)
+                    }
+                }
+                .id("top")
+            }
+            .clearsBars()
+            .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) { topBar }
+            .background(.black)
+            .onChange(of: router.scrollToTop) {
+                if router.tab == .home { withAnimation(Motion.fade) { proxy.scrollTo("top", anchor: .top) } }
+            }
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Image("mochyMark").resizable().scaledToFit().frame(width: 31, height: 34)
+                .foregroundStyle(.white)
+                .accessibilityLabel("Mochy")
+            Spacer()
+            ProfileButton()
+        }
+        .padding(.leading, Theme.homeInset).padding(.trailing, 30)
+        .frame(height: 44)
+        .padding(.top, 14)
+        .background(alignment: .top) {
+            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: screen.top + 90)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var empty: some View {
+        EmptyState(icon: "music.note", title: "Your music goes here",
+                   message: "Import songs from the Files app, or search YouTube with your own key.",
+                   button: "Import music") { router.importing = true }
+            .padding(.top, screen.size.height * 0.28)
+    }
+
+    @ViewBuilder private func sections(_ feed: HomeFeed) -> some View {
+        if !feed.recent.isEmpty {
+            section("Recently played", 0) {
+                Shelf { ForEach(feed.recent) { track in songCard(track, in: feed.recent, "Recently played") } }
+            }
+        }
+        if !feed.pinned.isEmpty {
+            section("Pinned", 1) { Shelf { ForEach(feed.pinned) { playlistCard($0) } } }
+        }
+        if !feed.mostPlayed.isEmpty {
+            section("Most played", 2) { TrackGrid(tracks: feed.mostPlayed, ranked: true, title: "Most played") }
+        }
+        if !feed.albums.isEmpty {
+            section("Recently added", 3, action: { router.open(.recentlyAdded) }) {
+                Shelf {
+                    ForEach(feed.albums) { album in
+                        CoverCard(title: album.title, subtitle: album.artist, action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
+                    }
+                }
+            }
+        }
+        if feed.artists.count > 1 {
+            section("Artists", 4, action: { router.open(.artists) }) {
+                Shelf {
+                    ForEach(feed.artists) { artist in
+                        CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
+                    }
+                }
+            }
+        }
+        if !library.playlists.isEmpty {
+            section("Your playlists", 5, action: { router.open(.playlists) }) { Shelf { ForEach(library.playlists) { playlistCard($0) } } }
+        }
+        if !feed.forgotten.isEmpty {
+            section("Don't forget these songs", 6) { TrackGrid(tracks: feed.forgotten, title: "Don't forget these songs") }
+        }
+        if !feed.videos.isEmpty {
+            section("Music videos", 6) {
+                Shelf {
+                    ForEach(Array(feed.videos.enumerated()), id: \.element.id) { i, track in
+                        videoCard(track) { player.play(feed.videos, at: i, title: "Music videos") }
+                    }
+                }
+            }
+        }
+    }
+
+    private func section(_ title: String, _ order: Int, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(title: title, action: action)
+            content()
+        }
+        .reveal(order)
+    }
+
+    private func songCard(_ track: Track, in list: [Track], _ title: String) -> some View {
+        CoverCard(title: track.title, subtitle: track.artist, action: {
+            player.play(list, at: list.firstIndex(of: track) ?? 0, title: title)
+        }) { CoverImage(track.cover) }
+    }
+
+    private func playlistCard(_ playlist: Playlist) -> some View {
+        CoverCard(title: playlist.name, subtitle: playlist.trackIDs.count == 1 ? "1 song" : "\(playlist.trackIDs.count) songs",
+                  action: { router.open(.playlist(playlist.id)) }) { PlaylistCover(playlist: playlist) }
+    }
+
+    private func videoCard(_ track: Track, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                CoverImage(track.cover)
+                    .frame(width: 236, height: 236 * 247 / 314)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.cardCorner))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track.title).type(14, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
+                    Text(track.artist).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                }
+            }
+            .frame(width: 236)
+        }
+        .buttonStyle(RowPress(corner: 31, spill: 7))
+    }
+}
+
+/// What Home shows, worked out from the library.
+struct HomeFeed {
+    struct Hero: Identifiable {
+        let id: String
+        let label: String
+        let title: String
+        let cover: Cover
+        let tracks: [Track]
+        let route: Route?
+    }
+
+    var heroes: [Hero] = []
+    var recent: [Track] = []
+    var pinned: [Playlist] = []
+    var mostPlayed: [Track] = []
+    var albums: [Album] = []
+    var artists: [Artist] = []
+    var forgotten: [Track] = []
+    var videos: [Track] = []
+
+    @MainActor init(_ library: Library, now: Date = Date()) {
+        recent = Array(library.recent.prefix(12))
+        pinned = library.playlists.filter(\.pinned)
+        mostPlayed = Array(library.mostPlayed.prefix(12))
+        albums = library.albums.sorted { ($0.tracks.map(\.added).max() ?? now) > ($1.tracks.map(\.added).max() ?? now) }
+        artists = library.artists.sorted { $0.plays > $1.plays }
+        let recently = now.addingTimeInterval(-12 * 3600)
+        forgotten = Array(library.liked.filter { ($0.lastPlayed ?? .distantPast) < recently }.prefix(9))
+        videos = library.tracks.filter { $0.source == .youtube }
+
+        if let top = mostPlayed.first, let artist = artists.first(where: { $0.name == top.artist }) {
+            heroes.append(Hero(id: "artist", label: "Because you like \(top.title)", title: artist.name, cover: top.cover,
+                               tracks: artist.tracks, route: .artist(artist.name)))
+        }
+        for album in albums.prefix(3) where album.cover != heroes.first?.cover {
+            heroes.append(Hero(id: album.id, label: "New in your library", title: "\(album.title) – \(album.artist)", cover: album.cover,
+                               tracks: album.tracks, route: .album(album.id)))
+        }
+        for playlist in pinned.prefix(1) {
+            let tracks = library.tracks(in: playlist)
+            guard let first = tracks.first else { continue }
+            heroes.append(Hero(id: playlist.id.uuidString, label: "Pinned playlist", title: playlist.name, cover: first.cover,
+                               tracks: tracks, route: .playlist(playlist.id)))
+        }
+        if heroes.isEmpty, let track = library.tracks.first {
+            heroes.append(Hero(id: track.id, label: "New in your library", title: track.title, cover: track.cover,
+                               tracks: library.tracks, route: nil))
+        }
+    }
+}
+
+struct ProfileButton: View {
+    @Environment(Router.self) private var router
+    var body: some View {
+        Button { router.select(.settings, double: false) } label: { Avatar(size: 36) }
+            .buttonStyle(PressBounce())
+            .accessibilityLabel("Profile and settings")
+    }
+}
+
+/// The first letter of the user's local name.
+struct Avatar: View {
+    let size: CGFloat
+    @AppStorage("profileName") private var name = ""
+    var body: some View {
+        Circle().fill(Theme.tileHigh)
+            .overlay {
+                if let letter = name.first {
+                    Text(String(letter).uppercased()).type(size * 0.42, .bold, em: 0).foregroundStyle(.white)
+                } else {
+                    Image(systemName: "person.fill").font(.system(size: size * 0.42)).foregroundStyle(Theme.secondary)
+                }
+            }
+            .frame(width: size, height: size)
+    }
+}

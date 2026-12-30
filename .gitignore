@@ -12,3 +12,4 @@ DerivedData/
 build/
 *.ipa
 .DS_Store
+App/Info.plist

@@ -1,0 +1,317 @@
+import SwiftUI
+
+enum PlayerPage { case lyrics, queue }
+
+/// The mini player and the full player, one view, so the cover can travel between them.
+struct PlayerSheet: View {
+    @Binding var progress: CGFloat
+    @Environment(PlayerModel.self) private var player
+    @Environment(Router.self) private var router
+    @Environment(\.screen) private var screen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var page: PlayerPage?
+    @State private var shownPage = PlayerPage.lyrics
+    @State private var pageProgress: CGFloat = 0
+    /// Lyrics and queue get the whole screen while nobody touches the controls.
+    @State private var controlsHidden = false
+    @State private var swipe: CGFloat = 0
+    @State private var axis: Axis?
+    @State private var colors = CoverColors.fallback
+
+    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube) }
+
+    var body: some View {
+        if let track = player.current {
+            ZStack(alignment: .topLeading) {
+                surface
+                full(track)
+                mini(track)
+                if player.isYouTube { video }
+            }
+            .frame(width: screen.size.width, height: screen.size.height, alignment: .topLeading)
+            .onChange(of: player.expanded) { _, open in settle(open) }
+            .onAppear { if player.expanded { settle(true) } }
+            .task(id: track.cover) {
+                let new = await Artwork.colors(track.cover)
+                withAnimation(.easeInOut(duration: 0.6)) { colors = new }
+                // The next cover is ready before a swipe brings it in.
+                if let next = player.queue.upcoming.first { _ = await Artwork.load(next.track.cover, large: true) }
+            }
+        }
+    }
+
+    // MARK: Pieces
+
+    /// The glass capsule growing into the full-screen background.
+    private var surface: some View {
+        let frame = metrics.mini.mixed(with: CGRect(origin: .zero, size: screen.size), progress)
+        let shape = RoundedRectangle(cornerRadius: mix(32, 0, smoothstep(0.7, 1, progress)))
+        return ZStack {
+            Glass(shape: shape).opacity(1 - progress)
+            ZStack {
+                AmbientBackground(colors: colors, running: progress > 0 && player.active)
+                Color.black.opacity(0.18 + 0.22 * pageProgress)
+            }
+            .frame(width: screen.size.width, height: screen.size.height)
+            .frame(width: frame.width, height: frame.height)
+            .clipShape(shape)
+            .opacity(smoothstep(0, 0.35, progress))
+        }
+        .frame(width: frame.width, height: frame.height)
+        .contentShape(shape)
+        .onTapGesture { if progress < 0.5 { player.expanded = true } }
+        .gesture(sheetDrag)
+        .offset(x: frame.minX, y: frame.minY)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func full(_ track: Track) -> some View {
+        let opacity = smoothstep(0.35, 1, progress)
+        cover(track)
+        if progress > 0 {
+            Group {
+                if !player.isYouTube { frost(track).opacity(opacity * (1 - pageProgress)) }
+                if pageProgress > 0 {
+                    pageContent(track)
+                        .opacity(opacity * pageProgress)
+                        .offset(y: (1 - pageProgress) * 120)
+                }
+                songRow(track)
+                    .opacity(opacity * (1 - pageProgress))
+                    .offset(y: metrics.songRowTop + (1 - progress) * 160)
+                controls
+                    .opacity(controlsHidden && page != nil ? 0 : opacity)
+                    .offset(y: metrics.seekTop + (1 - progress) * 160 + (controlsHidden && page != nil ? 60 : 0))
+                    .allowsHitTesting(!(controlsHidden && page != nil))
+                handle.opacity(opacity)
+            }
+            .allowsHitTesting(progress > 0.9)
+            .accessibilityHidden(progress < 0.9)
+        }
+    }
+
+    private func cover(_ track: Track) -> some View {
+        let frame = metrics.cover(open: progress, page: pageProgress)
+        let corner = mix(6, mix(0, 12, pageProgress), progress)
+        let scale = mix(1, player.isPlaying ? 1.05 : 1, progress * (1 - pageProgress))
+        return CoverImage(track.cover, large: true)
+            .frame(width: frame.width, height: frame.height)
+            .clipShape(RoundedRectangle(cornerRadius: corner))
+            .scaleEffect(scale)
+            .animation(Motion.spring(0.8, 260), value: player.isPlaying)
+            .offset(x: frame.minX + swipe, y: frame.minY)
+            // Nothing may cover the YouTube video, so its thumbnail makes room.
+            .opacity(player.isYouTube ? 1 - smoothstep(0.2, 0.6, progress) : 1)
+            .onTapGesture {
+                if progress < 0.5 { player.expanded = true } else if page != nil { show(nil) }
+            }
+            .gesture(sheetDrag)
+    }
+
+    /// The cover melting into the background below it, and a shade for the text on top.
+    private func frost(_ track: Track) -> some View {
+        let h = screen.size.height, cover = metrics.fullCover
+        return ZStack(alignment: .top) {
+            CoverImage(track.cover)
+                .frame(width: cover.width, height: cover.height)
+                .blur(radius: 40, opaque: true)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.50 / 0.63), .init(color: .black.opacity(0.7), location: 0.565 / 0.63),
+                                             .init(color: .black, location: 0.59 / 0.63)], startPoint: .top, endPoint: .bottom))
+            AmbientBackground(colors: colors, running: progress > 0 && player.active && pageProgress < 1)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.54), .init(color: .black, location: 0.63)],
+                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.14),
+                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.34), location: 0.6)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .frame(width: screen.size.width, height: h)
+        .offset(x: swipe * 0.4, y: (1 - progress) * h * 0.3)
+        .allowsHitTesting(false)
+    }
+
+    private var video: some View {
+        let frame = metrics.videoFrame
+        return YouTubePlayerView(source: player.youTube)
+            .frame(width: frame.width, height: frame.height)
+            .offset(y: frame.minY + (1 - progress) * screen.size.height)
+            .accessibilityHidden(progress < 0.9)
+    }
+
+    private var handle: some View {
+        Button { page == nil ? player.expanded = false : show(nil) } label: {
+            Capsule().fill(.white.opacity(0.6)).frame(width: 100, height: 5)
+                .frame(width: 150, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressBounce())
+        .simultaneousGesture(sheetDrag)
+        .frame(width: screen.size.width)
+        .offset(y: screen.top - 4)
+        .accessibilityLabel(page == nil ? "Close player" : "Back to the player")
+        .accessibilityIdentifier("player-handle")
+    }
+
+    private func songRow(_ track: Track) -> some View {
+        HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 8) {
+                    Text(track.title).type(22, .bold).lineLimit(1)
+                    if !track.format.isEmpty {
+                        Text(track.format).type(9.5, .bold, em: 0)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                            .fixedSize()
+                    }
+                }
+                Button { open(track) } label: {
+                    Text(track.artist).type(16, .semibold).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                }
+                .buttonStyle(PressBounce(scale: 0.97))
+                .accessibilityHint("Opens the artist")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LikeButton(track: track)
+            RoundButton(icon: "chevron.down", label: "More", lit: false) {
+                router.menu = MenuTarget(track: track, fromPlayer: true)
+            }
+            .accessibilityIdentifier("player-menu")
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, Theme.playerInset)
+        .frame(width: screen.size.width, height: 48)
+        .gesture(sheetDrag)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            SeekBar()
+            Transport(metrics: metrics)
+                .frame(maxHeight: .infinity)
+            CardDeck(metrics: metrics) { show($0) }
+                .opacity(1 - pageProgress)
+                .frame(height: metrics.deckHeight)
+                .allowsHitTesting(page == nil)
+        }
+        .frame(width: screen.size.width, height: metrics.controlsHeight)
+    }
+
+    private func pageContent(_ track: Track) -> some View {
+        VStack(spacing: 0) {
+            PageHeader(track: track, page: shownPage, video: player.isYouTube) { show($0) }
+                .frame(height: 60)
+                .padding(.bottom, 10)
+                .padding(.top, metrics.pageHeaderBottom - 70)
+            switch shownPage {
+            case .lyrics: LyricsPage(controlsHidden: $controlsHidden, bottom: metrics.controlsHeight - metrics.deckHeight)
+            case .queue: QueuePage(controlsHidden: $controlsHidden, bottom: metrics.controlsHeight - metrics.deckHeight)
+            }
+        }
+        .frame(width: screen.size.width, height: screen.size.height, alignment: .top)
+    }
+
+    private func mini(_ track: Track) -> some View {
+        let frame = metrics.mini
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(track.title).type(14, .semibold, em: -0.03).foregroundStyle(.white).lineLimit(1)
+                Text(track.artist).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { player.expanded = true }
+            .gesture(sheetDrag)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Now playing: \(track.title), \(track.artist)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("mini-player")
+            Button { Haptic.tap(); player.toggle() } label: {
+                PlayPauseGlyph(playing: player.isPlaying, height: 20).frame(width: 36, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            Button { Haptic.tap(); player.next() } label: {
+                Image(systemName: "forward.fill").font(.system(size: 19)).frame(width: 36, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Next song")
+        }
+        .buttonStyle(PressBounce(scale: 0.85))
+        .foregroundStyle(.white)
+        .padding(.leading, 68).padding(.trailing, 12)
+        .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX, y: mix(frame.minY, frame.minY - 80, progress))
+        .opacity(1 - smoothstep(0, 0.25, progress))
+        .allowsHitTesting(progress < 0.1)
+        .accessibilityHidden(progress > 0.1)
+    }
+
+    // MARK: Moves
+
+    private func settle(_ open: Bool) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.player) {
+            progress = open ? 1 : 0
+            if !open { pageProgress = 0 }
+        }
+        if !open { page = nil; controlsHidden = false }
+    }
+
+    private func show(_ new: PlayerPage?) {
+        page = new
+        if let new { shownPage = new }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : new == nil ? Motion.pageClose : Motion.pageOpen) {
+            pageProgress = new == nil ? 0 : 1
+            controlsHidden = false
+        }
+    }
+
+    private func open(_ track: Track) {
+        player.expanded = false
+        router.open(.artist(track.artist))
+    }
+
+    /// Up and down opens and closes. Sideways changes the song.
+    private var sheetDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                let x = value.translation.width, y = value.translation.height
+                if axis == nil { axis = abs(x) > abs(y) ? .horizontal : .vertical }
+                if axis == .horizontal {
+                    if page == nil { swipe = x }
+                } else if page != nil {
+                    pageProgress = 1 - min(max(y / 400, 0), 1)
+                } else {
+                    let travel = metrics.mini.minY
+                    progress = min(max((player.expanded ? 1 : 0) - y / travel, 0), 1)
+                }
+            }
+            .onEnded { value in
+                defer { axis = nil }
+                let velocity = value.velocity
+                if axis == .horizontal {
+                    let commit = abs(swipe) > 40 || abs(velocity.width) > 600
+                    finishSwipe(commit ? (swipe < 0 ? 1 : -1) : 0)
+                } else if page != nil {
+                    show(pageProgress < 0.7 || velocity.height > 600 ? nil : page)
+                } else {
+                    let open = abs(velocity.height) > 500 ? velocity.height < 0 : progress > 0.5
+                    settle(open)
+                    if player.expanded != open { player.expanded = open }
+                }
+            }
+    }
+
+    private func finishSwipe(_ direction: Int) {
+        let canMove = direction > 0 ? !player.queue.upcoming.isEmpty || player.queue.repeatMode != .off
+                                    : !player.queue.history.isEmpty
+        guard direction != 0, canMove else {
+            withAnimation(Motion.spring(0.8, 320)) { swipe = 0 }
+            return
+        }
+        let out = screen.size.width + 20
+        withAnimation(.easeOut(duration: 0.16)) { swipe = direction > 0 ? -out : out } completion: {
+            Haptic.tick()
+            if direction > 0 { player.next() } else if let last = player.queue.history.last { player.jump(to: last) }
+            swipe = direction > 0 ? out : -out
+            withAnimation(Motion.spring(0.9, 320)) { swipe = 0 }
+        }
+    }
+}

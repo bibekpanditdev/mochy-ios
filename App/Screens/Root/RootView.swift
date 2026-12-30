@@ -1,0 +1,143 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct RootView: View {
+    @Environment(Library.self) private var library
+    @Environment(PlayerModel.self) private var player
+    @Environment(Router.self) private var router
+    @State private var visited: Set<AppTab> = [.home]
+    /// 0 is the mini player, 1 the full player.
+    @State private var progress: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        @Bindable var router = router
+        GeometryReader { geo in
+            let screen = Screen(size: CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom),
+                                top: geo.safeAreaInsets.top, bottom: geo.safeAreaInsets.bottom)
+            ZStack(alignment: .top) {
+                Color.black
+                tabs
+                bottomShade(screen)
+                TabBar()
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, PlayerMetrics(screen: screen).tabBarGap)
+                    .offset(y: progress * 140)
+                    .accessibilityHidden(progress > 0.5)
+                if player.current != nil {
+                    PlayerSheet(progress: $progress)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                message(screen)
+            }
+            .frame(width: screen.size.width, height: screen.size.height)
+            .environment(\.screen, screen)
+            .ignoresSafeArea()
+            .animation(reduceMotion ? Motion.fade : Motion.bars, value: player.current == nil)
+        }
+        .ignoresSafeArea(.keyboard)
+        .onChange(of: router.tab) { _, tab in visited.insert(tab) }
+        // The player leaves with its last song, so it can't bring the tab bar back itself.
+        .onChange(of: player.current == nil) { _, gone in if gone { progress = 0 } }
+        .sheet(item: $router.menu) { SongMenu(target: $0) }
+        .fileImporter(isPresented: $router.importing, allowedContentTypes: [.audio], allowsMultipleSelection: true, onCompletion: importFiles)
+        .alert("Something went wrong", isPresented: problemShown) {
+            if player.problem != nil, player.current != nil {
+                Button("Skip song") { player.next() }
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(player.problem ?? library.problem ?? "")
+        }
+    }
+
+    private var tabs: some View {
+        ForEach(AppTab.allCases) { tab in
+            if visited.contains(tab) || tab == router.tab {
+                NavigationStack(path: router.path(tab)) {
+                    root(tab)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationDestination(for: Route.self) { route in
+                            destination(route).toolbar(.hidden, for: .navigationBar)
+                        }
+                }
+                .opacity(tab == router.tab ? 1 : 0)
+                .animation(.easeOut(duration: 0.2), value: router.tab)
+                .allowsHitTesting(tab == router.tab)
+                .accessibilityHidden(tab != router.tab || progress > 0.5)
+            }
+        }
+    }
+
+    @ViewBuilder private func root(_ tab: AppTab) -> some View {
+        switch tab {
+        case .home: HomeView()
+        case .search: SearchView()
+        case .library: LibraryView()
+        case .settings: SettingsView()
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .album(let id): AlbumPage(id: id)
+        case .artist(let name): ArtistPage(name: name)
+        case .playlist(let id): PlaylistPage(id: id)
+        case .genre(let name): GenrePage(name: name)
+        case .liked: LikedPage()
+        case .recentlyAdded: RecentlyAddedPage()
+        case .songs, .albums, .artists, .playlists: LibraryListPage(route: route)
+        case .preferences: PreferencesView()
+        case .about: AboutView()
+        case .licence(let file): LicencePage(file: file)
+        }
+    }
+
+    /// Lets the page fade out under the floating bars.
+    private func bottomShade(_ screen: Screen) -> some View {
+        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+            .frame(height: Theme.barsInset + screen.bottom)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func message(_ screen: Screen) -> some View {
+        if let text = router.message {
+            Text(text)
+                .type(14, .semibold, em: -0.03)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 18).padding(.vertical, 11)
+                .background { Glass(shape: Capsule()) }
+                .padding(.horizontal, 24)
+                // Never over the YouTube video.
+                .padding(.top, player.expanded && player.isYouTube ? PlayerMetrics(screen: screen).videoFrame.maxY + 8 : screen.top + 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    private var problemShown: Binding<Bool> {
+        Binding(get: { player.problem != nil || library.problem != nil },
+                set: { if !$0 { player.problem = nil; library.problem = nil } })
+    }
+
+    private func importFiles(_ result: Swift.Result<[URL], Error>) {
+        switch result {
+        case .failure(let error): library.problem = error.localizedDescription
+        case .success(let urls):
+            guard !urls.isEmpty else { return }
+            router.say(urls.count == 1 ? "Importing 1 song…" : "Importing \(urls.count) songs…")
+            Task {
+                let read = await ImportedMusic.read(urls)
+                let added = library.add(read.tracks)
+                let known = read.tracks.count - added
+                if !read.failed.isEmpty {
+                    library.problem = "iOS can't play these files, so they were not added: \(read.failed.joined(separator: ", "))"
+                }
+                if known > 0, added == 0 { router.say("Already in your library") }
+                else if added > 0 { router.say(added == 1 ? "1 song added" : "\(added) songs added") }
+            }
+        }
+    }
+}

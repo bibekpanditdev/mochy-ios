@@ -1,0 +1,120 @@
+import Foundation
+import SwiftData
+
+enum SourceKind: String, Codable {
+    case demo, file, youtube
+}
+
+/// A song as the screens and the player see it. `StoredTrack` is its saved form.
+struct Track: Identifiable, Hashable {
+    let id: String
+    var title: String
+    var artist: String
+    var album = ""
+    var genre = ""
+    var number = 0
+    var duration: TimeInterval = 0
+    var source: SourceKind
+    /// The file's name in `ImportedMusic.folder`, or the YouTube video id.
+    var location = ""
+    /// An image's name in `Artwork.folder`, or a web address. Empty when there is none.
+    var artwork = ""
+    /// FLAC, MP3…
+    var format = ""
+    var liked = false
+    var plays = 0
+    var lastPlayed: Date?
+    var added = Date()
+
+    var cover: Cover {
+        if artwork.hasPrefix("https://"), let url = URL(string: artwork) { return .remote(url) }
+        if !artwork.isEmpty { return .file(artwork) }
+        return .generated(album.isEmpty ? id : "\(album)|\(artist)")
+    }
+
+    var albumID: String? { album.isEmpty ? nil : "\(album)|\(artist)" }
+}
+
+struct Playlist: Identifiable, Hashable {
+    let id: UUID
+    var name: String
+    var trackIDs: [String]
+    var pinned: Bool
+    var created: Date
+}
+
+struct Album: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let artist: String
+    let tracks: [Track]
+    var cover: Cover { tracks.first?.cover ?? .generated(id) }
+}
+
+struct Artist: Identifiable, Hashable {
+    var id: String { name }
+    let name: String
+    let tracks: [Track]
+    var plays: Int { tracks.reduce(0) { $0 + $1.plays } }
+    var cover: Cover { tracks.first?.cover ?? .generated(name) }
+}
+
+@Model
+final class StoredTrack {
+    @Attribute(.unique) var id: String
+    var title = ""
+    var artist = ""
+    var album = ""
+    var genre = ""
+    var number = 0
+    var duration: Double = 0
+    var source = SourceKind.file.rawValue
+    var location = ""
+    var artwork = ""
+    var format = ""
+    var liked = false
+    var plays = 0
+    var lastPlayed: Date?
+    var added = Date()
+    /// From LRCLIB. Nil until looked up; empty when there are none.
+    var lyrics: String?
+
+    init(_ track: Track) {
+        id = track.id
+        write(track)
+    }
+
+    func write(_ track: Track) {
+        title = track.title; artist = track.artist; album = track.album; genre = track.genre
+        number = track.number; duration = track.duration; source = track.source.rawValue
+        location = track.location; artwork = track.artwork; format = track.format
+        liked = track.liked; plays = track.plays; lastPlayed = track.lastPlayed; added = track.added
+    }
+
+    var track: Track {
+        Track(id: id, title: title, artist: artist, album: album, genre: genre, number: number, duration: duration,
+              source: SourceKind(rawValue: source) ?? .file, location: location, artwork: artwork, format: format,
+              liked: liked, plays: plays, lastPlayed: lastPlayed, added: added)
+    }
+}
+
+@Model
+final class StoredPlaylist {
+    @Attribute(.unique) var id: UUID
+    var name = ""
+    /// Kept as ids because a SwiftData relationship does not remember its order.
+    var trackIDs: [String] = []
+    var pinned = false
+    var created = Date()
+
+    init(_ playlist: Playlist) {
+        id = playlist.id
+        write(playlist)
+    }
+
+    func write(_ playlist: Playlist) {
+        name = playlist.name; trackIDs = playlist.trackIDs; pinned = playlist.pinned; created = playlist.created
+    }
+
+    var playlist: Playlist { Playlist(id: id, name: name, trackIDs: trackIDs, pinned: pinned, created: created) }
+}
