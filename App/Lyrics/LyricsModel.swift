@@ -1,0 +1,57 @@
+import Foundation
+import Observation
+
+@MainActor @Observable
+final class LyricsModel {
+    enum State: Equatable {
+        case none, loading, synced([LyricLine]), plain(String), failed
+    }
+
+    private(set) var state = State.none
+    /// The line being sung.
+    private(set) var current: Int?
+
+    @ObservationIgnored private let library: Library
+    @ObservationIgnored private var track: Track?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    static let lookupKey = "lyricsLookup"
+
+    init(library: Library) { self.library = library }
+
+    func load(_ track: Track?) {
+        task?.cancel()
+        self.track = track
+        current = nil
+        guard let track else { state = .none; return }
+        if let saved = library.lyrics(for: track.id) { return show(saved) }
+        guard track.source != .demo, UserDefaults.standard.object(forKey: Self.lookupKey) as? Bool ?? true else {
+            state = .none
+            return
+        }
+        state = .loading
+        task = Task { [weak self] in
+            do {
+                let text = try await LRCLIB.lyrics(for: track)
+                guard !Task.isCancelled, let self else { return }
+                self.library.setLyrics(text ?? "", for: track.id)
+                self.show(text ?? "")
+            } catch {
+                if !Task.isCancelled { self?.state = .failed }
+            }
+        }
+    }
+
+    func retry() { load(track) }
+
+    private func show(_ text: String) {
+        let lines = LRC.parse(text)
+        state = !lines.isEmpty ? .synced(lines) : text.isEmpty ? .none : .plain(text)
+    }
+
+    func follow(_ time: TimeInterval) {
+        guard case .synced(let lines) = state else { return }
+        let index = LRC.index(at: time, in: lines)
+        if index != current { current = index }
+    }
+}
