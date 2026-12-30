@@ -161,6 +161,11 @@ final class Library {
     // MARK: Views of the songs
 
     var liked: [Track] { tracks.filter(\.liked) }
+    /// Without the online songs that were only played once in passing.
+    var kept: [Track] {
+        let listed = Set(playlists.flatMap(\.trackIDs))
+        return tracks.filter { $0.source == .file || $0.source == .demo || $0.liked || listed.contains($0.id) }
+    }
     var recent: [Track] {
         tracks.filter { $0.lastPlayed != nil }.sorted { $0.lastPlayed! > $1.lastPlayed! }
     }

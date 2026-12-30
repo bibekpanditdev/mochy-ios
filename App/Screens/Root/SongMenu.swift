@@ -36,7 +36,7 @@ struct SongMenu: View {
                     }
                     group {
                         if let album = track.albumID { row("square.stack", "View album") { go(.album(album)) } }
-                        row("music.mic", "View artist") { go(.artist(track.artist)) }
+                        row("music.mic", "View artist") { go(track.artistRoute) }
                         if track.source == .youtube, let link = URL(string: "https://www.youtube.com/watch?v=\(track.location)") {
                             ShareLink(item: link) { MenuRow(icon: "square.and.arrow.up", title: "Share") }.buttonStyle(RowPress(corner: 16, spill: 0))
                         }

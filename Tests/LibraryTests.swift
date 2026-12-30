@@ -38,6 +38,53 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(YouTubeSearch.seconds("live"), 0)
     }
 
+    func testReadsAudiusRepliesAndLeavesOutPaidSongs() throws {
+        let reply = Data("""
+        {"data":[{"id":"JNXQ74Z","title":" Night Bus ","duration":200,"genre":"Lo-Fi","play_count":4401,"is_streamable":true,"access":{"stream":true},
+                  "artwork":{"150x150":"https://a.example/content/x/150x150.jpg","480x480":"https://a.example/content/x/480x480.jpg"},
+                  "user":{"id":"WgjyZZk","name":"Ada","track_count":3,"profile_picture":null}},
+                 {"id":"paid1","title":"Paid","access":{"stream":false},"artwork":null,"user":{"id":"u","name":"Bo"}}]}
+        """.utf8)
+        let songs = try Audius.songs(from: reply)
+        XCTAssertEqual(songs.map(\.id), ["au-JNXQ74Z"])
+        let song = try XCTUnwrap(songs.first)
+        XCTAssertEqual(song.title, "Night Bus")
+        XCTAssertEqual(song.artistRoute, .onlineArtist(id: "WgjyZZk", name: "Ada"))
+        XCTAssertEqual(song.artwork, "https://a.example/content/x/480x480.jpg")
+        XCTAssertEqual(song.plays, 0, "plays by other people are not the user's")
+        XCTAssertNotNil(Audius.stream("JNXQ74Z"))
+        XCTAssertNil(Audius.stream("../users"))
+    }
+
+    func testOnlineSongsJoinTheLibraryOnlyWhenKept() {
+        let library = Library(inMemory: true)
+        let online = Track(id: "au-1", title: "Passing by", artist: "Ada", source: .audius, location: "1", artistID: "7")
+        library.recordPlay(online)
+        XCTAssertEqual(library.recent.map(\.id), ["au-1"])
+        XCTAssertTrue(library.kept.isEmpty)
+        library.toggleLike(online)
+        XCTAssertEqual(library.kept.map(\.artistID), ["7"])
+    }
+
+    /// Plays a real song from the online catalogue. Skipped when the network or the catalogue is down.
+    func testStreamsAnOnlineSong() async throws {
+        let songs: [Track]
+        do { songs = try await Audius.trending() } catch { throw XCTSkip("Audius can't be reached: \(error)") }
+        XCTAssertGreaterThan(songs.count, 5)
+        let player = PlayerModel(library: Library(inMemory: true))
+        player.play(songs, title: "Trending now")
+        for _ in 0..<60 where player.time < 2 && player.problem == nil { try await Task.sleep(for: .milliseconds(500)) }
+        XCTAssertNil(player.problem)
+        XCTAssertGreaterThan(player.time, 1.5)
+        player.seek(to: 30)
+        try await Task.sleep(for: .seconds(4))
+        XCTAssertGreaterThan(player.time, 29)
+        player.next()
+        XCTAssertEqual(player.current?.id, songs[1].id)
+        player.pause()
+        XCTAssertFalse(player.isPlaying)
+    }
+
     /// The whole path of source A: pick a file, copy it in, play it, delete it.
     func testImportsAndPlaysAFile() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Test tone.wav")

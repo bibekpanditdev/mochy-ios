@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum SourceKind: String, Codable {
-    case demo, file, youtube
+    case demo, file, youtube, audius
 }
 
 /// A song as the screens and the player see it. `StoredTrack` is its saved form.
@@ -15,8 +15,10 @@ struct Track: Identifiable, Hashable {
     var number = 0
     var duration: TimeInterval = 0
     var source: SourceKind
-    /// The file's name in `ImportedMusic.folder`, or the YouTube video id.
+    /// The file's name in `ImportedMusic.folder`, the YouTube video id or the Audius song id.
     var location = ""
+    /// The artist's Audius id. Empty for other sources.
+    var artistID = ""
     /// An image's name in `Artwork.folder`, or a web address. Empty when there is none.
     var artwork = ""
     /// FLAC, MP3…
@@ -31,6 +33,8 @@ struct Track: Identifiable, Hashable {
         if !artwork.isEmpty { return .file(artwork) }
         return .generated(album.isEmpty ? id : "\(album)|\(artist)")
     }
+
+    var artistRoute: Route { artistID.isEmpty ? .artist(artist) : .onlineArtist(id: artistID, name: artist) }
 
     var albumID: String? { album.isEmpty ? nil : "\(album)|\(artist)" }
 }
@@ -70,6 +74,7 @@ final class StoredTrack {
     var duration: Double = 0
     var source = SourceKind.file.rawValue
     var location = ""
+    var artistID = ""
     var artwork = ""
     var format = ""
     var liked = false
@@ -87,13 +92,13 @@ final class StoredTrack {
     func write(_ track: Track) {
         title = track.title; artist = track.artist; album = track.album; genre = track.genre
         number = track.number; duration = track.duration; source = track.source.rawValue
-        location = track.location; artwork = track.artwork; format = track.format
+        location = track.location; artistID = track.artistID; artwork = track.artwork; format = track.format
         liked = track.liked; plays = track.plays; lastPlayed = track.lastPlayed; added = track.added
     }
 
     var track: Track {
         Track(id: id, title: title, artist: artist, album: album, genre: genre, number: number, duration: duration,
-              source: SourceKind(rawValue: source) ?? .file, location: location, artwork: artwork, format: format,
+              source: SourceKind(rawValue: source) ?? .file, location: location, artistID: artistID, artwork: artwork, format: format,
               liked: liked, plays: plays, lastPlayed: lastPlayed, added: added)
     }
 }

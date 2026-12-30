@@ -12,6 +12,7 @@ struct MochyApp: App {
                 .environment(app.player)
                 .environment(app.router)
                 .environment(app.search)
+                .environment(app.discover)
                 .preferredColorScheme(.dark)
                 .tint(.white)
                 .onChange(of: phase) { _, new in app.player.active = new != .background }
@@ -25,13 +26,17 @@ final class AppModel {
     let player: PlayerModel
     let router = Router()
     let search: SearchModel
+    let discover: Discover
 
-    /// `-demo` starts with invented songs, `-empty` with none. Both keep everything in memory.
+    /// `-demo` starts with invented songs, `-empty` with none, both without online music. `-fresh` is a new user's first start.
+    /// All three keep everything in memory.
     init(arguments: [String]) {
         let demo = arguments.contains("-demo")
-        library = Library(inMemory: demo || arguments.contains("-empty"))
+        let offline = demo || arguments.contains("-empty")
+        library = Library(inMemory: offline || arguments.contains("-fresh"))
         if demo { DemoData.fill(library) }
         player = PlayerModel(library: library)
-        search = SearchModel()
+        search = SearchModel(online: !offline)
+        discover = Discover(enabled: !offline)
     }
 }

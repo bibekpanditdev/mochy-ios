@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
 defaults:
   run:
     # Without pipefail a failed build would look green behind xcbeautify.

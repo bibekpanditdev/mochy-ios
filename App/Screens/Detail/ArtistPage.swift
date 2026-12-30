@@ -2,22 +2,55 @@ import SwiftUI
 
 struct ArtistPage: View {
     let name: String
+    /// Set when the page was opened from online music.
+    var onlineID: String?
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
     @State private var scrolled = false
     @State private var colors = CoverColors.fallback
+    @State private var popular: [Track] = []
+    @State private var picture: Cover?
+    @State private var problem: String?
+    @State private var attempt = 0
 
     var body: some View {
-        if let artist = library.artists.first(where: { $0.name == name }) {
-            page(artist)
+        let kept = (library.artists.first { $0.name == name }?.tracks ?? []).filter { onlineID == nil || $0.artistID == onlineID }
+        let id = onlineID ?? kept.first { !$0.artistID.isEmpty }?.artistID
+        let known = Set(popular.map(\.id))
+        let songs = popular + kept.filter { !known.contains($0.id) }
+        Group {
+            if !songs.isEmpty {
+                page(Artist(name: name, tracks: songs))
+            } else {
+                PlainPage(title: name) { waiting(online: id != nil) }
+            }
+        }
+        .task(id: "\(id ?? "")|\(attempt)") {
+            guard let id, popular.isEmpty else { return }
+            problem = nil
+            async let person = try? Audius.artist(id)
+            do { popular = try await Audius.songs(byArtist: id) } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
+            if let person = await person, !person.artwork.isEmpty { picture = person.cover }
+        }
+    }
+
+    @ViewBuilder private func waiting(online: Bool) -> some View {
+        if let problem {
+            NothingToShow(text: problem)
+            LightPill(title: "Try again") { attempt += 1 }.frame(maxWidth: .infinity)
+        } else if online {
+            VStack(spacing: 6) { ForEach(0..<7, id: \.self) { _ in BoneRow() } }.padding(.horizontal, Theme.pageInset)
         } else {
-            PlainPage(title: name) { NothingToShow(text: "No songs by this artist in your library yet.") }
+            NothingToShow(text: "No songs by this artist in your library yet.")
         }
     }
 
     private func page(_ artist: Artist) -> some View {
+        let face = picture ?? artist.cover
         let albums = library.albums.filter { $0.artist == name }
         let latest = albums.max { ($0.tracks.first?.added ?? .distantPast) < ($1.tracks.first?.added ?? .distantPast) }
         let videos = artist.tracks.filter { $0.source == .youtube }
@@ -66,18 +99,19 @@ struct ArtistPage: View {
         .clearsBars()
         .ignoresSafeArea(edges: .top)
         .background { colors.page.ignoresSafeArea().animation(.easeInOut(duration: 0.4), value: colors) }
-        .task(id: artist.cover) { colors = await Artwork.colors(artist.cover) }
-        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? artist.cover : nil, plain: true).padding(.leading, 26).padding(.top, 6) }
+        .task(id: face) { colors = await Artwork.colors(face) }
+        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? face : nil, plain: true).padding(.leading, 26).padding(.top, 6) }
         .overlay(alignment: .topTrailing) { ProfileButton().padding(.trailing, 30).padding(.top, 9) }
     }
 
     private func banner(_ artist: Artist) -> some View {
         let height = screen.size.height * 0.46
         let playing = player.isPlaying && player.queue.title == name
-        return CoverImage(artist.cover, large: true)
+        let face = picture ?? artist.cover
+        return CoverImage(face, large: true)
             .frame(width: screen.size.width, height: height)
             .overlay {
-                CoverImage(artist.cover).blur(radius: 34, opaque: true)
+                CoverImage(face).blur(radius: 34, opaque: true)
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black, location: 0.7)], startPoint: .top, endPoint: .bottom))
             }
             .overlay {
@@ -87,7 +121,7 @@ struct ArtistPage: View {
             .clipped()
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 0) {
-                    CoverImage(artist.cover).frame(width: 96, height: 96).clipShape(Circle()).padding(.bottom, 12)
+                    CoverImage(face).frame(width: 96, height: 96).clipShape(Circle()).padding(.bottom, 12)
                     Text(name).type(36, .bold).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                     Text(summary(artist.tracks)).type(12, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.62)).padding(.top, 2)

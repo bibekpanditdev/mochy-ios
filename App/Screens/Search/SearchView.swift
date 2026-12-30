@@ -5,13 +5,61 @@ import SwiftUI
 final class SearchModel {
     enum YouTube { case idle, loading, found([Track]), failed(String) }
 
-    var text = "" {
-        didSet { if text != submitted { youTube = .idle; submitted = "" } }
+    /// What the online catalogue has for the text.
+    struct Found {
+        var songs: [Track] = []
+        var artists: [Audius.Artist] = []
+        var playlists: [Audius.Playlist] = []
     }
+
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            if text != submitted { youTube = .idle; submitted = "" }
+            lookUp()
+        }
+    }
+    private(set) var found = Found()
+    private(set) var looking = false
+    private(set) var problem: String?
+    let online: Bool
     private(set) var submitted = ""
     private(set) var youTube = YouTube.idle
     private(set) var history: [String] = UserDefaults.standard.stringArray(forKey: "searchHistory") ?? []
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var lookup: Task<Void, Never>?
+
+    init(online: Bool) { self.online = online }
+
+    /// Asks Audius a moment after the last letter.
+    func lookUp() {
+        lookup?.cancel()
+        problem = nil
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard online, query.count > 1 else {
+            found = Found()
+            looking = false
+            return
+        }
+        looking = true
+        lookup = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            async let songs = Audius.songs(query)
+            async let artists = try? Audius.artists(query)
+            async let playlists = try? Audius.playlists(query)
+            do {
+                let answer = Found(songs: try await songs, artists: await artists ?? [], playlists: await playlists ?? [])
+                guard !Task.isCancelled else { return }
+                found = answer
+            } catch {
+                guard !Task.isCancelled else { return }
+                found = Found()
+                problem = error.localizedDescription
+            }
+            looking = false
+        }
+    }
 
     /// Asks YouTube. Only on Search, never while typing, because each search uses up the key's daily quota.
     func submit() {
@@ -72,7 +120,10 @@ struct SearchView: View {
     // MARK: Before a search
 
     @ViewBuilder private var browse: some View {
-        if library.genres.isEmpty {
+        if model.online {
+            header("Moods & genres", rule: false)
+            GenreTiles(online: true)
+        } else if library.genres.isEmpty {
             EmptyState(icon: "square.grid.2x2", title: "Nothing to browse yet", message: "Genres of the songs you import show up here.")
         } else {
             header("Browse", rule: false)
@@ -108,7 +159,9 @@ struct SearchView: View {
     // MARK: Results
 
     @ViewBuilder private var results: some View {
-        let songs = library.search(model.text)
+        let mine = library.search(model.text)
+        let known = Set(mine.map(\.id))
+        let songs = mine + model.found.songs.filter { !known.contains($0.id) }
         let artists = library.artists.filter { $0.name.localizedStandardContains(model.text) }
         let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
@@ -122,11 +175,24 @@ struct SearchView: View {
             header("Songs", rule: filter == .all)
             rows(filter == .all ? Array(songs.prefix(6)) : songs, title: "Search")
         }
-        if shows(.artists), !artists.isEmpty {
+        if shows(.songs), songs.isEmpty, model.looking {
+            VStack(spacing: 6) { ForEach(0..<5, id: \.self) { _ in BoneRow() } }.padding(.horizontal, Theme.pageInset)
+        }
+        if let problem = model.problem {
+            VStack(alignment: .leading, spacing: 14) {
+                note("Online music could not be searched. \(problem)")
+                LightPill(title: "Try again") { model.lookUp() }.padding(.horizontal, Theme.pageInset)
+            }
+            .padding(.top, 14)
+        }
+        if shows(.artists), !artists.isEmpty || !model.found.artists.isEmpty {
             header("Artists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(artists) { artist in
                     CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
+                }
+                ForEach(model.found.artists) { artist in
+                    CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.onlineArtist(id: artist.id, name: artist.name)) }) { CoverImage(artist.cover) }
                 }
             }
         }
@@ -138,23 +204,36 @@ struct SearchView: View {
                 }
             }
         }
-        if shows(.playlists), !playlists.isEmpty {
+        if shows(.playlists), !playlists.isEmpty || !model.found.playlists.isEmpty {
             header("Playlists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(playlists) { playlist in
                     CoverCard(title: playlist.name, subtitle: "Playlist", action: { router.open(.playlist(playlist.id)) }) { PlaylistCover(playlist: playlist) }
+                }
+                ForEach(model.found.playlists) { list in
+                    CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
                 }
             }
         }
         if shows(.youTube) {
             header("YouTube", rule: filter == .all && !songs.isEmpty)
             youTube
-        } else if (filter == .songs && songs.isEmpty) || (filter == .artists && artists.isEmpty) || (filter == .albums && albums.isEmpty) || (filter == .playlists && playlists.isEmpty) {
-            NothingToShow(text: "Nothing in your library matches “\(model.text)”.")
+        } else if !model.looking, model.problem == nil, isEmpty(songs.count, artists.count + model.found.artists.count, albums.count, playlists.count + model.found.playlists.count) {
+            NothingToShow(text: "Nothing matches “\(model.text)”.")
         }
     }
 
     private func shows(_ part: Filter) -> Bool { filter == .all || filter == part }
+
+    private func isEmpty(_ songs: Int, _ artists: Int, _ albums: Int, _ playlists: Int) -> Bool {
+        switch filter {
+        case .songs: songs == 0
+        case .artists: artists == 0
+        case .albums: albums == 0
+        case .playlists: playlists == 0
+        case .all, .youTube: false
+        }
+    }
 
     private var chips: some View {
         ScrollView(.horizontal) {

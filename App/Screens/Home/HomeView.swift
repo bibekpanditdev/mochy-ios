@@ -4,18 +4,22 @@ struct HomeView: View {
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
+    @Environment(Discover.self) private var discover
     @Environment(\.screen) private var screen
 
     var body: some View {
         let feed = HomeFeed(library)
+        let heroes = Array((feed.heroes + discover.heroes).prefix(7))
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
-                    if library.tracks.isEmpty {
-                        empty
+                    if heroes.isEmpty {
+                        if discover.enabled, discover.problem == nil { bones } else { empty }
                     } else {
-                        HeroCarousel(items: feed.heroes)
+                        // Starts over when the online songs arrive, because the pages are counted from the middle.
+                        HeroCarousel(items: heroes).id(heroes.count)
                         sections(feed)
+                        online
                     }
                 }
                 .id("top")
@@ -24,6 +28,9 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .top) { topBar }
             .background(.black)
+            .task(id: player.active) {
+                if player.active { await discover.load(favourite: library.mostPlayed.first { Audius.genres.contains($0.genre) }?.genre) }
+            }
             .onChange(of: router.scrollToTop) {
                 if router.tab == .home { withAnimation(Motion.fade) { proxy.scrollTo("top", anchor: .top) } }
             }
@@ -51,9 +58,47 @@ struct HomeView: View {
 
     private var empty: some View {
         EmptyState(icon: "music.note", title: "Your music goes here",
-                   message: "Import songs from the Files app, or search YouTube with your own key.",
-                   button: "Import music") { router.importing = true }
+                   message: discover.problem.map { "Online music could not be loaded. \($0) You can still import songs from the Files app." }
+                       ?? "Import songs from the Files app, or search for music online.",
+                   button: discover.problem == nil ? "Import music" : "Try again") {
+            if discover.problem == nil { router.importing = true } else { Task { await discover.load(favourite: nil) } }
+        }
             .padding(.top, screen.size.height * 0.28)
+    }
+
+    /// Home's shape while the first online songs are on their way.
+    private var bones: some View {
+        VStack(alignment: .leading, spacing: 34) {
+            Theme.bone.opacity(0.5).frame(height: screen.size.height * 0.6)
+            VStack(spacing: 6) { ForEach(0..<3, id: \.self) { _ in BoneRow() } }.padding(.horizontal, Theme.homeInset)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+
+    @ViewBuilder private var online: some View {
+        if !discover.trending.isEmpty {
+            section("Trending now", 6) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: "Trending now") }
+        }
+        if !discover.playlists.isEmpty {
+            section("Popular playlists", 6) {
+                Shelf {
+                    ForEach(discover.playlists) { list in
+                        CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
+                    }
+                }
+            }
+        }
+        if let genre = discover.genre {
+            section("More \(genre.name)", 6, action: { router.open(.onlineGenre(genre.name)) }) {
+                Shelf { ForEach(genre.tracks) { track in songCard(track, in: genre.tracks, "More \(genre.name)") } }
+            }
+        }
+        if !discover.month.isEmpty {
+            section("Best of the month", 6) {
+                Shelf { ForEach(discover.month) { track in songCard(track, in: discover.month, "Best of the month") } }
+            }
+        }
     }
 
     @ViewBuilder private func sections(_ feed: HomeFeed) -> some View {

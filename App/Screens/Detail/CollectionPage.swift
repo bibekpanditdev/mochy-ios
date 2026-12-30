@@ -7,6 +7,7 @@ struct CollectionPage: View {
     let cover: Cover
     let tracks: [Track]
     var playlist: Playlist?
+    var online: Online?
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
@@ -20,6 +21,13 @@ struct CollectionPage: View {
     @State private var renaming = false
     @State private var deleting = false
     @FocusState private var focused: Bool
+
+    /// How far the songs of an online page have come.
+    struct Online {
+        let loading: Bool
+        let problem: String?
+        let retry: () -> Void
+    }
 
     enum Sort: String, CaseIterable, Identifiable {
         case custom = "custom order", title, artist, newest = "newest first"
@@ -108,7 +116,7 @@ struct CollectionPage: View {
             if !creators.isEmpty {
                 Text(creators).type(15, .bold, em: -0.04).foregroundStyle(.white.opacity(0.86)).lineLimit(1).padding(.top, 2)
             }
-            Text(summary(tracks)).type(11, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.62)).padding(.top, 4)
+            Text(online?.loading == true ? "Loading…" : summary(tracks)).type(11, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.62)).padding(.top, 4)
             HStack(spacing: 4) {
                 PlayPill(playing: playing) {
                     if player.queue.title == title, player.current != nil { player.toggle() } else { player.play(shown, title: title) }
@@ -119,6 +127,12 @@ struct CollectionPage: View {
                 CircleAction(icon: "magnifyingglass", label: "Search in this list") {
                     withAnimation(Motion.bars) { searching.toggle(); text = "" }
                     focused = searching
+                }
+                if online != nil {
+                    CircleAction(icon: "plus", label: "Save as a playlist") {
+                        library.createPlaylist(title, tracks: tracks)
+                        router.say("Saved to your playlists")
+                    }
                 }
                 if let playlist {
                     CircleAction(icon: playlist.pinned ? "pin.fill" : "pin", label: playlist.pinned ? "Unpin" : "Pin") {
@@ -147,7 +161,14 @@ struct CollectionPage: View {
     }
 
     @ViewBuilder private var list: some View {
-        if shown.isEmpty {
+        if let online, tracks.isEmpty, online.loading || online.problem != nil {
+            if let problem = online.problem {
+                NothingToShow(text: problem)
+                LightPill(title: "Try again", action: online.retry)
+            } else {
+                VStack(spacing: 6) { ForEach(0..<7, id: \.self) { _ in BoneRow() } }.padding(.horizontal, Theme.homeInset)
+            }
+        } else if shown.isEmpty {
             NothingToShow(text: text.isEmpty ? "No songs here yet. Use a song's menu to add it." : "No song matches “\(text)”.")
         } else {
             LazyVStack(spacing: 0) {

@@ -221,7 +221,7 @@ struct PreferencesView: View {
                     }
                     .padding(.horizontal, 20).padding(.bottom, 14)
                 }
-                Text("YouTube songs play in YouTube's own player, which has to stay on screen. They stop when you close the player, lock the iPhone or switch apps. This app does not download YouTube songs, play them in the background or block their ads. Your imported files do play in the background.")
+                Text("YouTube songs play in YouTube's own player, which has to stay on screen. They stop when you close the player, lock the iPhone or switch apps. This app does not download YouTube songs, play them in the background or block their ads. Your imported files and the online songs from Audius do play in the background.")
                     .type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary)
                     .padding(.horizontal, 20).padding(.bottom, 16)
                 if let link = URL(string: "https://developers.google.com/youtube/v3/getting-started") {
@@ -308,6 +308,7 @@ struct AboutView: View {
                 }
             }
             SettingsCard(title: "Also used") {
+                row("Online music", "Audius, audius.co. The songs belong to the artists who share them there")
                 row("Lyrics", "LRCLIB, lrclib.net")
                 row("Inter typeface", "Copyright 2016 The Inter Project Authors")
             }

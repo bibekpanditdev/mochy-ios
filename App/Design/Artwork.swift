@@ -51,11 +51,25 @@ enum Artwork {
         case .file(let name):
             image = await fit(UIImage(contentsOfFile: folder.appending(path: name).path), side)
         case .remote(let url):
-            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+            guard let data = await download(url, large: large) else { return nil }
             image = await fit(UIImage(data: data), side)
         }
         if let image { images.setObject(image, forKey: id) }
         return image
+    }
+
+    private static func download(_ url: URL, large: Bool) async -> Data? {
+        func fetch(_ address: String) async -> Data? {
+            guard let url = URL(string: address), let (data, response) = try? await URLSession.shared.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
+        }
+        var address = url.absoluteString
+        if large { address = address.replacingOccurrences(of: "/480x480.jpg", with: "/1000x1000.jpg") }
+        if let data = await fetch(address) { return data }
+        // Audius keeps every cover on many servers under the same path, and single ones come and go.
+        guard url.path.hasPrefix("/content/") else { return nil }
+        return await fetch("https://creatornode.audius.co\(url.path)")
     }
 
     private static func fit(_ image: UIImage?, _ side: CGFloat) async -> UIImage? {

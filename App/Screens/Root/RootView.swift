@@ -82,6 +82,9 @@ struct RootView: View {
         switch route {
         case .album(let id): AlbumPage(id: id)
         case .artist(let name): ArtistPage(name: name)
+        case .onlineArtist(let id, let name): ArtistPage(name: name, onlineID: id)
+        case .onlinePlaylist(let list): OnlinePage(title: list.title, by: list.by, cover: list.cover) { try await Audius.songs(inPlaylist: list.id) }
+        case .onlineGenre(let name): OnlinePage(title: name) { try await Audius.trending(genre: name) }
         case .playlist(let id): PlaylistPage(id: id)
         case .genre(let name): GenrePage(name: name)
         case .liked: LikedPage()

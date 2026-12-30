@@ -24,7 +24,7 @@ struct LibraryView: View {
                     .padding(.bottom, 18)
                 switch part {
                 case .all: all
-                case .local: TrackList(tracks: library.tracks.filter { $0.source != .youtube }, title: "Local", empty: "Import songs from the Files app to see them here.")
+                case .local: TrackList(tracks: library.tracks.filter { $0.source == .file || $0.source == .demo }, title: "Local", empty: "Import songs from the Files app to see them here.")
                 case .history: history
                 case .genres: genres
                 }
@@ -41,6 +41,7 @@ struct LibraryView: View {
 
     @ViewBuilder private var all: some View {
         let pinned = library.playlists.filter(\.pinned)
+        let kept = library.kept
         VStack(spacing: 10) {
             if !pinned.isEmpty {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
@@ -56,12 +57,12 @@ struct LibraryView: View {
                 }
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                category("Songs", library.tracks.count, library.tracks.map(\.cover), .songs)
+                category("Songs", kept.count, kept.map(\.cover), .songs)
                 category("Playlists", library.playlists.count, library.playlists.flatMap(library.tracks(in:)).map(\.cover), .playlists)
                 category("Albums", library.albums.count, library.albums.map(\.cover), .albums)
                 category("Artists", library.artists.count, library.artists.map(\.cover), .artists)
             }
-            category("Recently added", library.tracks.count, library.tracks.map(\.cover), .recentlyAdded, wide: true)
+            category("Recently added", kept.count, kept.map(\.cover), .recentlyAdded, wide: true)
             category("Liked", library.liked.count, [.liked] + library.liked.map(\.cover), .liked, wide: true)
             HStack(spacing: 9) {
                 LightPill(title: "Import music", icon: "plus") { router.importing = true }
@@ -112,7 +113,7 @@ struct LibraryView: View {
 
     @ViewBuilder private var genres: some View {
         if library.genres.isEmpty {
-            NothingToShow(text: "Genres of the songs you import show up here.")
+            NothingToShow(text: "Genres of the songs you play or import show up here.")
         } else {
             LazyVStack(spacing: 6) {
                 ForEach(library.genres, id: \.name) { genre in
@@ -204,14 +205,22 @@ struct TrackList: View {
 }
 
 struct GenreTiles: View {
+    /// Shows the online catalogue's genres instead of the library's.
+    var online = false
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     private static let tints: [Color] = [0xD36B8F, 0x4F8FD9, 0x5FA66A, 0xD98B3E, 0x8A6BD1, 0x3FA9A5, 0xC75450, 0xB79A3B].map { Color(hex: $0) }
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-            ForEach(Array(library.genres.enumerated()), id: \.element.name) { i, genre in
-                MoodTile(title: genre.name, tint: Self.tints[i % Self.tints.count], covers: covers(genre.tracks)) { router.open(.genre(genre.name)) }
+            if online {
+                ForEach(Array(Audius.genres.enumerated()), id: \.element) { i, name in
+                    MoodTile(title: name, tint: Self.tints[i % Self.tints.count], covers: [.generated(name), .generated("\(name)|back")]) { router.open(.onlineGenre(name)) }
+                }
+            } else {
+                ForEach(Array(library.genres.enumerated()), id: \.element.name) { i, genre in
+                    MoodTile(title: genre.name, tint: Self.tints[i % Self.tints.count], covers: covers(genre.tracks)) { router.open(.genre(genre.name)) }
+                }
             }
         }
         .padding(.horizontal, Theme.pageInset)
@@ -234,7 +243,7 @@ struct LibraryListPage: View {
         PlainPage(title: title) {
             switch route {
             case .songs:
-                let songs = library.tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                let songs = library.kept.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                 letters(songs, name: \.title) { track in
                     TrackRow(track: track) { player.play(songs, at: songs.firstIndex(of: track) ?? 0, title: "Songs") }
                 }
@@ -309,7 +318,7 @@ struct LinkRow<Art: View>: View {
 struct RecentlyAddedPage: View {
     @Environment(Library.self) private var library
     var body: some View {
-        PlainPage(title: "Recently added") { TrackList(tracks: library.tracks, title: "Recently added") }
+        PlainPage(title: "Recently added") { TrackList(tracks: library.kept, title: "Recently added") }
     }
 }
 

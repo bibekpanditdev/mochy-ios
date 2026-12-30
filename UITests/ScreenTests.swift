@@ -118,6 +118,21 @@ final class ScreenTests: XCTestCase {
         tap("card-deck"); shot("lyrics-flagship", after: 6)
     }
 
+    /// A new user's first start, with music from the online catalogue. Needs the network.
+    func testOnlineMusic() {
+        launch("-fresh")
+        XCTAssertTrue(app.staticTexts["Trending now"].firstMatch.waitForExistence(timeout: 30))
+        shot("online-home", after: 5)
+        app.swipeUp(); shot("online-home-scrolled", after: 3)
+        tap("tab-Search"); shot("online-search")
+        tap("search-field"); element("search-field").typeText("lofi"); shot("online-results", after: 6)
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.tap()
+        tap("mini-player"); shot("online-player", after: 6)
+        XCTAssertEqual(element("play-pause").label, "Pause")
+        tap("player-menu"); tap("menu-Other menu")
+        app.buttons["View artist"].firstMatch.tap(); shot("online-artist", after: 5)
+    }
+
     /// Needs the network. What YouTube shows is not checked, only that the player is on screen with room around it.
     func testYouTubePlayer() {
         launch("-demo")

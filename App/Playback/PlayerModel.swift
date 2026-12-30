@@ -47,7 +47,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: LocalFileSource(), .youtube: youTube, .demo: DemoSource()]
+        sources = [.file: LocalFileSource(), .youtube: youTube, .audius: StreamSource(), .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }
@@ -248,7 +248,7 @@ final class PlayerModel {
                 let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
                 let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
                 MainActor.assumeIsolated {
-                    guard let self, self.source is LocalFileSource else { return }
+                    guard let self, self.source?.playsInBackground == true else { return }
                     if type == .began { self.interrupted = self.isPlaying; self.pause() }
                     if type == .ended, self.interrupted, options.contains(.shouldResume) { self.resume() }
                 }
