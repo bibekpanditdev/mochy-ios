@@ -197,7 +197,7 @@ private struct RingDrawing: View, Animatable {
                 strokes.move(to: ring.point(angle, inner))
                 strokes.addLine(to: ring.point(angle, inner + 4 + 46 * level * taper))
             }
-            context.stroke(strokes, with: .color(.white.opacity(0.55 * (1 - 0.5 * out))), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            context.stroke(strokes, with: .color(.white.opacity(0.55 - 0.275 * Double(out))), style: StrokeStyle(lineWidth: 5, lineCap: .round))
 
             let r = ring.barRadius(out)
             let (start, end) = ring.ends(out)
