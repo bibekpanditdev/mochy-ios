@@ -63,6 +63,8 @@ final class ScreenTests: XCTestCase {
         app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1)
         swipeCards(to: "roll"); shot("home-random-plays")
         tap("profile"); shot("account"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
+        tap("profile"); tap("account-Edit home"); shot("edit-home", after: 2)
+        app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1)
         app.swipeUp(); shot("home-scrolled")
         app.swipeUp(); shot("home-end")
 

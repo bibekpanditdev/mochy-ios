@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import MochyIOS
 
@@ -88,6 +89,20 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(player.current?.id, songs[1].id)
         player.pause()
         XCTAssertFalse(player.isPlaying)
+    }
+
+    func testHomeOrderSurvivesHidingAndNewRows() {
+        var order = HomeOrder()
+        order.hide(.pinned)
+        order.shown.move(fromOffsets: [0], toOffset: 3)
+        let read = HomeOrder(rawValue: order.rawValue)
+        XCTAssertEqual(read.shown, order.shown)
+        XCTAssertEqual(read.hidden, [.pinned])
+        // A list saved before some rows existed, with a name nobody knows any more.
+        let old = HomeOrder(rawValue: "artists,gone,-videos,recent")
+        XCTAssertEqual(Array(old.shown.prefix(2)), [.artists, .recent])
+        XCTAssertEqual(old.shown.count, HomePart.allCases.count - 1)
+        XCTAssertEqual(HomeOrder(rawValue: "").shown, HomePart.allCases)
     }
 
     /// The whole path of source A: pick a file, copy it in, play it, delete it.

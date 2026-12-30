@@ -49,6 +49,7 @@ final class Router {
     var importing = false
     /// The popup behind the picture in the corner.
     var account = false
+    var editingHome = false
     private(set) var message: String?
     /// Goes up when the current tab is tapped at its root.
     private(set) var scrollToTop = 0

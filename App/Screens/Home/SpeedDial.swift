@@ -218,8 +218,14 @@ struct AccountPopup: View {
                 .background { DotGrid() }
                 .background(Theme.tileHigh)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
-                row("gearshape.fill", "Settings", .preferences)
-                row("info", "About", .about)
+                row("square.grid.2x2.fill", "Edit home") {
+                    close()
+                    router.tab = .home
+                    router.paths[.home] = []
+                    router.editingHome = true
+                }
+                row("gearshape.fill", "Settings") { go(.preferences) }
+                row("info", "About") { go(.about) }
             }
             .padding(10)
             .frame(width: 251)
@@ -232,8 +238,8 @@ struct AccountPopup: View {
         .accessibilityAction(.escape, close)
     }
 
-    private func row(_ icon: String, _ title: String, _ route: Route) -> some View {
-        Button { go(route) } label: {
+    private func row(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
                     .frame(width: 23, height: 23).background(.white, in: Circle())

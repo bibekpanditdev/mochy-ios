@@ -7,8 +7,10 @@ struct HomeView: View {
     @Environment(Discover.self) private var discover
     @Environment(\.screen) private var screen
     @State private var summoned = false
+    @AppStorage(HomeOrder.key) private var order = HomeOrder()
 
     var body: some View {
+        @Bindable var router = router
         let feed = HomeFeed(library)
         let dial = fullDial(from: feed.dial)
         let pool = library.tracks.filter { $0.source != .youtube } + discover.trending
@@ -21,8 +23,7 @@ struct HomeView: View {
                     } else {
                         // Starts over when the online songs arrive, because the pages are counted from the middle.
                         HeroCarousel(items: heroes, dial: dial, pool: pool) { summoned = true }.id(heroes.count)
-                        sections(feed)
-                        online
+                        ForEach(order.shown) { row($0, feed) }
                     }
                 }
                 .id("top")
@@ -32,6 +33,7 @@ struct HomeView: View {
             .overlay(alignment: .top) { topBar }
             .background(.black)
             .sheet(isPresented: $summoned) { SpeedDialSheet(items: dial) }
+            .sheet(isPresented: $router.editingHome) { EditHomeSheet() }
             .task(id: player.active) {
                 if player.active { await discover.load(favourite: library.mostPlayed.first { Audius.genres.contains($0.genre) }?.genre) }
             }
@@ -97,84 +99,93 @@ struct HomeView: View {
         .accessibilityLabel("Loading")
     }
 
-    @ViewBuilder private var online: some View {
-        if !discover.trending.isEmpty {
-            section("Trending now", 6) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: "Trending now") }
-        }
-        if !discover.playlists.isEmpty {
-            section("Popular playlists", 6) {
-                Shelf {
-                    ForEach(discover.playlists) { list in
-                        CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
+    /// One row of Home. Nothing when there is nothing to show in it.
+    @ViewBuilder private func row(_ part: HomePart, _ feed: HomeFeed) -> some View {
+        switch part {
+        case .recent:
+            if !feed.recent.isEmpty {
+                section(part) { Shelf { ForEach(feed.recent) { track in songCard(track, in: feed.recent, part.title) } } }
+            }
+        case .pinned:
+            if !feed.pinned.isEmpty {
+                section(part) { Shelf { ForEach(feed.pinned) { playlistCard($0) } } }
+            }
+        case .mostPlayed:
+            if !feed.mostPlayed.isEmpty {
+                section(part) { TrackGrid(tracks: feed.mostPlayed, ranked: true, title: part.title) }
+            }
+        case .added:
+            if !feed.albums.isEmpty {
+                section(part, action: { router.open(.recentlyAdded) }) {
+                    Shelf {
+                        ForEach(feed.albums) { album in
+                            CoverCard(title: album.title, subtitle: album.artist, action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
+                        }
                     }
                 }
             }
-        }
-        if let genre = discover.genre {
-            section("More \(genre.name)", 6, action: { router.open(.onlineGenre(genre.name)) }) {
-                Shelf { ForEach(genre.tracks) { track in songCard(track, in: genre.tracks, "More \(genre.name)") } }
+        case .artists:
+            if feed.artists.count > 1 {
+                section(part, action: { router.open(.artists) }) {
+                    Shelf {
+                        ForEach(feed.artists) { artist in
+                            CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
+                        }
+                    }
+                }
             }
-        }
-        if !discover.month.isEmpty {
-            section("Best of the month", 6) {
-                Shelf { ForEach(discover.month) { track in songCard(track, in: discover.month, "Best of the month") } }
+        case .playlists:
+            if !library.playlists.isEmpty {
+                section(part, action: { router.open(.playlists) }) { Shelf { ForEach(library.playlists) { playlistCard($0) } } }
+            }
+        case .forgotten:
+            if !feed.forgotten.isEmpty {
+                section(part) { TrackGrid(tracks: feed.forgotten, title: part.title) }
+            }
+        case .videos:
+            if !feed.videos.isEmpty {
+                section(part) {
+                    Shelf {
+                        ForEach(Array(feed.videos.enumerated()), id: \.element.id) { i, track in
+                            videoCard(track) { player.play(feed.videos, at: i, title: part.title) }
+                        }
+                    }
+                }
+            }
+        case .trending:
+            if !discover.trending.isEmpty {
+                section(part) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: part.title) }
+            }
+        case .popular:
+            if !discover.playlists.isEmpty {
+                section(part) {
+                    Shelf {
+                        ForEach(discover.playlists) { list in
+                            CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
+                        }
+                    }
+                }
+            }
+        case .genre:
+            if let genre = discover.genre {
+                section(part, title: "More \(genre.name)", action: { router.open(.onlineGenre(genre.name)) }) {
+                    Shelf { ForEach(genre.tracks) { track in songCard(track, in: genre.tracks, "More \(genre.name)") } }
+                }
+            }
+        case .month:
+            if !discover.month.isEmpty {
+                section(part) { Shelf { ForEach(discover.month) { track in songCard(track, in: discover.month, part.title) } } }
             }
         }
     }
 
-    @ViewBuilder private func sections(_ feed: HomeFeed) -> some View {
-        if !feed.recent.isEmpty {
-            section("Recently played", 0) {
-                Shelf { ForEach(feed.recent) { track in songCard(track, in: feed.recent, "Recently played") } }
-            }
-        }
-        if !feed.pinned.isEmpty {
-            section("Pinned", 1) { Shelf { ForEach(feed.pinned) { playlistCard($0) } } }
-        }
-        if !feed.mostPlayed.isEmpty {
-            section("Most played", 2) { TrackGrid(tracks: feed.mostPlayed, ranked: true, title: "Most played") }
-        }
-        if !feed.albums.isEmpty {
-            section("Recently added", 3, action: { router.open(.recentlyAdded) }) {
-                Shelf {
-                    ForEach(feed.albums) { album in
-                        CoverCard(title: album.title, subtitle: album.artist, action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
-                    }
-                }
-            }
-        }
-        if feed.artists.count > 1 {
-            section("Artists", 4, action: { router.open(.artists) }) {
-                Shelf {
-                    ForEach(feed.artists) { artist in
-                        CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
-                    }
-                }
-            }
-        }
-        if !library.playlists.isEmpty {
-            section("Your playlists", 5, action: { router.open(.playlists) }) { Shelf { ForEach(library.playlists) { playlistCard($0) } } }
-        }
-        if !feed.forgotten.isEmpty {
-            section("Don't forget these songs", 6) { TrackGrid(tracks: feed.forgotten, title: "Don't forget these songs") }
-        }
-        if !feed.videos.isEmpty {
-            section("Music videos", 6) {
-                Shelf {
-                    ForEach(Array(feed.videos.enumerated()), id: \.element.id) { i, track in
-                        videoCard(track) { player.play(feed.videos, at: i, title: "Music videos") }
-                    }
-                }
-            }
-        }
-    }
-
-    private func section(_ title: String, _ order: Int, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+    private func section(_ part: HomePart, title: String? = nil, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: title, action: action)
+            SectionTitle(title: title ?? part.title, action: action)
             content()
         }
-        .reveal(order)
+        // The rows come in one after the other, the first six of them.
+        .reveal(min(order.shown.firstIndex(of: part) ?? 0, 6))
     }
 
     private func songCard(_ track: Track, in list: [Track], _ title: String) -> some View {
