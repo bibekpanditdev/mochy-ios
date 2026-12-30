@@ -305,6 +305,14 @@ A 2:39 walk through Mochy 10.6.7, kept on the PC only. The numbers come from the
 - **Pills:** 59 × 42, 11 apart, white 8 %, right 22, bottom 36. Like, back, play, forward.
 - **Menu:** 43 pt chevron, top right, 16 below the status bar. Rows 49 pt circles, 10 apart, labels 13 semibold on their left, black 72 % behind. Lyrics, Queue, Shuffle, Repeat, Other menu, Rotate, Edit player.
 
+### Timeline and Lyrics players (`AlternatePlayerStyles.kt`, `StyleKit.kt`)
+
+- **Split:** two flat tones of the cover meet at a line that moves down with the song. Hue of the cover, HSL saturation 42 % of it (0.06 to 0.24), lightness 0.45 above and 0.30 below. White 8 % fading down from the top, black 18 % under the line over 18 % of the height, the line 1.5 high in white 10 %.
+- **Times:** 0.185 × width bold (56 to 96), 24 from the left. The played time stands on the line, the length hangs under it at 78 %. Ink `#F1ECEC`.
+- **Timeline:** cover 0.15 × width (50 to 72), corner 26 % of it, at 22 / 20 below the status bar. Title 0.04 × width bold and artist 0.034 × width medium beside it.
+- **Lyrics:** the words in the top 30 %, base size 0.118 × width (34 to 58). Without synced lyrics the title at 55 % and a small note.
+- **Buttons:** three circles 0.078 × width (28 to 40), 8 apart, white 22 %, centred at the bottom. Double tap plays or pauses.
+
 ### Lyrics and queue pages
 
 - No buttons beside the title on the lyrics. The queue has the heart there.

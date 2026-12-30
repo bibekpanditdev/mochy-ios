@@ -195,8 +195,7 @@ struct SeekBar: View {
 
     var body: some View {
         let length = max(player.duration, 0)
-        let played: CGFloat = length > 0 ? CGFloat(min(max(player.time / length, 0), 1)) : 0
-        let fraction = held ?? played
+        let fraction = held ?? player.played
         let shown = TimeInterval(fraction) * length
         VStack(spacing: 0) {
             GeometryReader { geo in

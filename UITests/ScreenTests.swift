@@ -132,6 +132,17 @@ final class ScreenTests: XCTestCase {
         tap("card-deck"); shot("lyrics-flagship", after: 6)
     }
 
+    func testSplitPlayers() {
+        for style in ["Timeline", "Lyrics"] {
+            launch("-demo", style: style)
+            tap("tab-Library"); tap("category-Albums")
+            app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+            tap("play-all"); tap("mini-player"); shot("player-\(style.lowercased())", after: 9)
+            tap("player-menu"); tap("menu-Queue"); shot("queue-\(style.lowercased())", after: 2)
+            app.terminate()
+        }
+    }
+
     /// A new user's first start, with music from the online catalogue. Needs the network.
     func testOnlineMusic() {
         launch("-fresh")

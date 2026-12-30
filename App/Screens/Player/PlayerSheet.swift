@@ -22,9 +22,12 @@ struct PlayerSheet: View {
     @State private var seeking = false
     @AppStorage(PlayerStyle.key) private var style = PlayerStyle.poster
 
-    /// YouTube's video needs a clear rectangle, which Poster has no room for.
-    private var poster: Bool { style == .poster && !player.isYouTube }
-    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube, poster: poster) }
+    /// YouTube's video needs a clear rectangle, which only Flagship has room for.
+    private var look: PlayerStyle { player.isYouTube ? .flagship : style }
+    private var poster: Bool { look == .poster }
+    /// Flagship's title and buttons are on the player itself, the other styles have their own.
+    private var flagship: Bool { look == .flagship }
+    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube, style: look) }
 
     var body: some View {
         if let track = player.current {
@@ -57,6 +60,7 @@ struct PlayerSheet: View {
             ZStack {
                 AmbientBackground(colors: colors, running: progress > 0 && player.active)
                 Color.black.opacity(0.18 + 0.22 * pageProgress)
+                if look.isSplit { SplitBackground(colors: colors, layout: metrics.split).opacity(1 - pageProgress) }
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .frame(width: frame.width, height: frame.height)
@@ -76,7 +80,7 @@ struct PlayerSheet: View {
         cover(track)
         if progress > 0 {
             Group {
-                if !player.isYouTube, !poster { frost(track).opacity(opacity * (1 - pageProgress)) }
+                if !player.isYouTube, flagship { frost(track).opacity(opacity * (1 - pageProgress)) }
                 if pageProgress > 0 {
                     pageContent(track)
                         .opacity(opacity * pageProgress)
@@ -89,17 +93,22 @@ struct PlayerSheet: View {
                         .opacity(opacity * (1 - pageProgress))
                         .offset(y: (1 - progress) * 160)
                         .allowsHitTesting(page == nil)
+                } else if look.isSplit {
+                    SplitPlayer(track: track, layout: metrics.split, visible: progress > 0.9 && pageProgress < 1 && player.active, swipe: swipe, show: { show($0) })
+                        .simultaneousGesture(sheetDrag)
+                        .opacity(opacity * (1 - pageProgress))
+                        .allowsHitTesting(page == nil)
                 } else {
                     songRow(track)
                         .opacity(opacity * (1 - pageProgress))
                         .offset(y: metrics.songRowTop + (1 - progress) * 160)
                 }
-                if !poster || pageProgress > 0 {
+                if flagship || pageProgress > 0 {
                     let hidden = controlsHidden && page != nil
                     controls(track)
-                        .opacity(hidden ? 0 : opacity * (poster ? pageProgress : 1))
+                        .opacity(hidden ? 0 : opacity * (flagship ? 1 : pageProgress))
                         .offset(y: metrics.controlsTop(page: pageProgress) + (1 - progress) * 160 + (hidden ? 60 : 0))
-                        .allowsHitTesting(!hidden && (!poster || page != nil))
+                        .allowsHitTesting(!hidden && (flagship || page != nil))
                 }
                 handle.opacity(opacity)
             }
@@ -110,9 +119,11 @@ struct PlayerSheet: View {
 
     private func cover(_ track: Track) -> some View {
         let frame = metrics.cover(open: progress, page: pageProgress)
-        let corner = mix(9, mix(0, 12, pageProgress), progress)
+        let corner = mix(9, mix(metrics.fullCorner, 12, pageProgress), progress)
         let full = progress * (1 - pageProgress)
-        let scale = mix(1, player.isPlaying && !poster ? 1.05 : 1, full)
+        let scale = mix(1, player.isPlaying && flagship ? 1.05 : 1, full)
+        // Nothing may cover the YouTube video, so its thumbnail makes room. The Lyrics style has no cover.
+        let gone = player.isYouTube ? smoothstep(0.2, 0.6, progress) : look == .lyrics ? smoothstep(0.2, 0.6, full) : 0
         return CoverImage(track.cover, large: true)
             .frame(width: frame.width, height: frame.height)
             .overlay {
@@ -129,8 +140,7 @@ struct PlayerSheet: View {
             .scaleEffect(scale)
             .animation(Motion.spring(0.8, 260), value: player.isPlaying)
             .offset(x: frame.minX + swipe, y: frame.minY)
-            // Nothing may cover the YouTube video, so its thumbnail makes room.
-            .opacity(player.isYouTube ? 1 - smoothstep(0.2, 0.6, progress) : 1)
+            .opacity(1 - gone)
             .onTapGesture {
                 if progress < 0.5 { player.expanded = true } else if page != nil { show(nil) }
             }

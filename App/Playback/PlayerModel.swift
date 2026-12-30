@@ -45,6 +45,9 @@ final class PlayerModel {
     /// The exact position, for things drawn every frame. `time` moves ten times a second.
     var now: TimeInterval { isPlaying ? source?.time ?? time : time }
 
+    /// How much of the song has played, 0 to 1.
+    var played: CGFloat { duration > 0 ? CGFloat(min(max(time / duration, 0), 1)) : 0 }
+
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)

@@ -18,10 +18,14 @@ struct CoverColors: Hashable {
     /// A bright and a darker one for the Random plays card.
     var light: Color
     var deep: Color
+    /// The halves of the Timeline and Lyrics players.
+    var played: Color
+    var remaining: Color
 
     static let fallback = CoverColors(
         grid: (0..<16).map { Color(white: 0.35 - Double($0 / 4) * 0.09) },
-        page: Color(hex: 0x1A1A1A), light: Color(hex: 0xDEA0AC), deep: Color(hex: 0x7C82B4))
+        page: Color(hex: 0x1A1A1A), light: Color(hex: 0xDEA0AC), deep: Color(hex: 0x7C82B4),
+        played: Color(hex: 0x7A6C6C), remaining: Color(hex: 0x514848))
 }
 
 enum Artwork {
@@ -110,7 +114,7 @@ enum Artwork {
         guard drawn else { return .fallback }
 
         var grid: [Color] = []
-        var best = (score: CGFloat(-1), hue: CGFloat(0), saturation: CGFloat(0))
+        var best = (score: CGFloat(-1), hue: CGFloat(0), saturation: CGFloat(0), brightness: CGFloat(0))
         for i in 0..<(n * n) {
             let color = UIColor(red: CGFloat(bytes[i * 4]) / 255, green: CGFloat(bytes[i * 4 + 1]) / 255,
                                 blue: CGFloat(bytes[i * 4 + 2]) / 255, alpha: 1)
@@ -118,11 +122,19 @@ enum Artwork {
             color.getHue(&h, saturation: &s, brightness: &b, alpha: nil)
             // White text has to stay readable on every cell.
             grid.append(Color(hue: h, saturation: s, brightness: min(b, 0.62)))
-            if s * b > best.score { best = (s * b, h, s) }
+            if s * b > best.score { best = (s * b, h, s, b) }
+        }
+        // Mochy works these two out in HSL: 42 % of the cover's saturation, lightness 0.45 and 0.30.
+        let light = best.brightness * (1 - best.saturation / 2)
+        let vivid = (best.brightness - light) / max(min(light, 1 - light), 0.001)
+        let quiet = min(max(vivid * 0.42, 0.06), 0.24)
+        func tone(_ lightness: CGFloat) -> Color {
+            Color(hue: best.hue, saturation: 2 * (1 - 1 / (1 + quiet)), brightness: lightness * (1 + quiet))
         }
         return CoverColors(grid: grid, page: Color(hue: best.hue, saturation: min(best.saturation, 0.7), brightness: 0.24),
                            light: Color(hue: best.hue, saturation: min(best.saturation, 0.8), brightness: 0.85),
-                           deep: Color(hue: best.hue, saturation: min(best.saturation, 0.85), brightness: 0.4))
+                           deep: Color(hue: best.hue, saturation: min(best.saturation, 0.85), brightness: 0.4),
+                           played: tone(0.45), remaining: tone(0.3))
     }
 }
 

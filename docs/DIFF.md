@@ -10,7 +10,7 @@ Reference: four screenshots and a screen recording of Mochy on an Android phone.
 | App Manager, Module Manager, Module Store, device integration | Not built. |
 | Streaming order, downloads, Offline tab | Not built. This app does not stream or download from YouTube. |
 | Discord, Last.fm and other accounts | Not built. |
-| Turntable, Bedside, Full video and other player styles | Poster and Flagship only. |
+| Turntable, Bedside, iPod and Full video player styles | Poster, Flagship, Timeline and Lyrics only. |
 | Rotate and Edit player in the player menu | Not built. The style is chosen in Settings. |
 | Edit home and Socials in the account popup | The popup has Settings and About there instead. |
 
@@ -20,7 +20,8 @@ Reference: four screenshots and a screen recording of Mochy on an Android phone.
 | --- | --- |
 | Poster and lyrics | LRCLIB times lines, not words. The words light up at an estimated pace. |
 | Poster | Words light up as a whole from left to right. Mochy moves single letters. |
-| Poster | YouTube songs use Flagship, because the video needs a clear rectangle. |
+| Timeline and Lyrics | Upright only. The menu also has the queue, which these styles leave out in Mochy. |
+| Poster, Timeline, Lyrics | YouTube songs use Flagship, because the video needs a clear rectangle. |
 
 ## Rounds
 
