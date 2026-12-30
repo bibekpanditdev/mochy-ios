@@ -29,6 +29,7 @@ final class PlayerModel {
     }
 
     @ObservationIgnored let youTube = YouTubeSource()
+    @ObservationIgnored let stream = StreamSource()
     @ObservationIgnored private let sources: [SourceKind: MusicSource]
     @ObservationIgnored private var source: MusicSource?
     @ObservationIgnored private let library: Library
@@ -47,7 +48,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: LocalFileSource(), .youtube: youTube, .audius: StreamSource(), .demo: DemoSource()]
+        sources = [.file: LocalFileSource(), .youtube: youTube, .audius: stream, .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }

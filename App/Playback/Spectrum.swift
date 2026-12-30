@@ -5,7 +5,7 @@ import AVFoundation
 /// AVAudioPlayer does not hand out its sound, so this reads the same file next to it. Numbers: Mochy's AudioSpectrum.kt.
 actor Spectrum {
     static let bands = 40
-    private static let size = 2048
+    static let size = 2048
 
     private var url: URL?
     private var file: AVAudioFile?
@@ -20,7 +20,7 @@ actor Spectrum {
             self.url = url
             file = try? AVAudioFile(forReading: url)
         }
-        guard let file, let transform else { return nil }
+        guard let file else { return nil }
         let n = Self.size, format = file.processingFormat
         let start = AVAudioFramePosition(time * format.sampleRate) - AVAudioFramePosition(n / 2)
         guard start >= 0, start + AVAudioFramePosition(n) <= file.length,
@@ -34,12 +34,18 @@ actor Spectrum {
         for channel in 0..<count {
             for i in 0..<n { mono[i] += channels[channel][i] / Float(count) }
         }
+        return levels(of: mono, rate: Float(format.sampleRate))
+    }
+
+    /// The same for sound already in hand, `size` samples of it.
+    func levels(of mono: [Float], rate: Float) -> [Float]? {
+        guard let transform, mono.count == Self.size else { return nil }
         let result = transform.transform(real: vDSP.multiply(mono, window), imaginary: silence)
-        let loudness = (0..<(n / 2)).map { i -> Float in
+        let loudness = (0..<(Self.size / 2)).map { i -> Float in
             let re = result.real[i], im = result.imaginary[i]
-            return (re * re + im * im).squareRoot() * 4 / Float(n)
+            return (re * re + im * im).squareRoot() * 4 / Float(Self.size)
         }
-        return Self.split(loudness, rate: Float(format.sampleRate))
+        return Self.split(loudness, rate: rate)
     }
 
     /// Bands spaced by pitch from 45 Hz to 15 kHz, tilted so the high ones count too.
@@ -77,12 +83,12 @@ final class BarLevels {
     private let spectrum = Spectrum()
 
     /// The levels for one frame.
-    func step(to date: Date, count: Int, track: Track?, time: TimeInterval, playing: Bool) -> [CGFloat] {
+    func step(to date: Date, count: Int, track: Track?, time: TimeInterval, playing: Bool, stream: StreamTap) -> [CGFloat] {
         if shown.count != count { shown = Array(repeating: 0, count: count) }
         let passed = Float(min(max(last.map { date.timeIntervalSince($0) } ?? 0.016, 0.001), 0.1))
         last = date
 
-        if playing, let track { listen(to: track, at: time) } else { heard = nil }
+        if playing, let track { listen(to: track, at: time, stream) } else { heard = nil }
         let targets = (0..<count).map { bar -> Float in
             guard let heard, !heard.isEmpty else { return 0 }
             let x = Float(bar) * Float(heard.count - 1) / Float(max(count - 1, 1))
@@ -100,9 +106,9 @@ final class BarLevels {
         return shown.map { CGFloat($0) }
     }
 
-    private func listen(to track: Track, at time: TimeInterval) {
+    private func listen(to track: Track, at time: TimeInterval, _ stream: StreamTap) {
         // Demo songs have no sound. They get the moving pattern Mochy draws in its previews.
-        guard track.source == .file else {
+        guard track.source != .demo else {
             heard = (0..<Spectrum.bands).map { i in
                 let x = Double(i)
                 return Float(0.55 + 0.35 * sin(x * 0.9 + time * 3) * sin(x * 0.37 + 1 + time * 1.7))
@@ -111,9 +117,12 @@ final class BarLevels {
         }
         guard !reading else { return }
         reading = true
-        let file = ImportedMusic.folder.appending(path: track.location)
         Task {
-            heard = await spectrum.levels(of: file, at: time)
+            if track.source == .file {
+                heard = await spectrum.levels(of: ImportedMusic.folder.appending(path: track.location), at: time)
+            } else if let sound = stream.latest() {
+                heard = await spectrum.levels(of: sound.mono, rate: sound.rate)
+            }
             reading = false
         }
     }

@@ -5,6 +5,8 @@ import AVFoundation
 final class StreamSource: MusicSource {
     let playsInBackground = true
     var onEvent: ((SourceEvent) -> Void)?
+    /// The sound itself, for the bars around Poster's cover.
+    let tap = StreamTap()
     private let player = AVPlayer()
     private var status: NSKeyValueObservation?
     private var endings: [NSObjectProtocol] = []
@@ -32,6 +34,7 @@ final class StreamSource: MusicSource {
         watch(item, title: track.title)
         player.replaceCurrentItem(with: item)
         play()
+        Task { await tap.attach(to: item) }
     }
 
     private func watch(_ item: AVPlayerItem, title: String) {

@@ -302,7 +302,7 @@ struct PlayerSheet: View {
 
     private func open(_ track: Track) {
         player.expanded = false
-        router.open(.artist(track.artist))
+        router.open(track.artistRoute)
     }
 
     /// Up and down opens and closes. Sideways changes the song.

@@ -76,6 +76,11 @@ final class LibraryTests: XCTestCase {
         for _ in 0..<60 where player.time < 2 && player.problem == nil { try await Task.sleep(for: .milliseconds(500)) }
         XCTAssertNil(player.problem)
         XCTAssertGreaterThan(player.time, 1.5)
+        // The bars around the cover get the song's real sound.
+        for _ in 0..<20 where player.stream.tap.latest() == nil { try await Task.sleep(for: .milliseconds(250)) }
+        let sound = try XCTUnwrap(player.stream.tap.latest())
+        XCTAssertEqual(sound.mono.count, Spectrum.size)
+        XCTAssertTrue(sound.mono.contains { abs($0) > 0.0001 }, "silence")
         player.seek(to: 30)
         try await Task.sleep(for: .seconds(4))
         XCTAssertGreaterThan(player.time, 29)

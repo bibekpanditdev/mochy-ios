@@ -95,7 +95,7 @@ struct PosterRing: View {
             RingDrawing(ring: ring, out: out, fraction: length > 0 ? CGFloat(min(max(at / length, 0), 1)) : 0,
                         at: at.clock, length: length.clock,
                         levels: bars.step(to: context.date, count: RingDrawing.count(ring), track: player.current, time: at,
-                                          playing: player.isPlaying && visible && !reduceMotion))
+                                          playing: player.isPlaying && visible && !reduceMotion, stream: player.stream.tap))
         }
         .contentShape(RingBand(ring: ring))
         .gesture(DragGesture(minimumDistance: 0)

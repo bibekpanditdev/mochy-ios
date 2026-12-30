@@ -51,6 +51,6 @@ Added last:
 Next, in this order:
 1. Read the log of run 52842575074, the newest. The two older runs hold older code. Fix what it reports and repeat until green.
 2. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
-3. Poster's sound bars draw a made-up pattern for online songs. Real ones need an MTAudioProcessingTap on the AVPlayerItem.
+3. Poster's sound bars now listen to online songs through `StreamTap.swift`. `testStreamsAnOnlineSong` checks that sound arrives.
 4. Compare the simulator screenshots with the recording, three rounds, in `docs/DIFF.md`.
 5. Bring `docs/UI_SPEC.md`, `README.md` and the PLAN.md checklist up to date, then hand over.
