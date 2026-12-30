@@ -1,0 +1,14 @@
+# Upstream clones, read only for study
+reference/
+
+# Keys and signing material
+Secrets.xcconfig
+*.p12
+*.mobileprovision
+
+# Build output
+*.xcodeproj
+DerivedData/
+build/
+*.ipa
+.DS_Store
