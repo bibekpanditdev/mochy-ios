@@ -32,11 +32,14 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
 - Online music from Audius: Home, Search, genres, artists and playlists. Checked from the PC with real requests, not yet in the app.
 - Home's Random plays, Speed dial and account popup. Poster's sound bars listen to online songs too (`StreamTap.swift`).
+- Mochy's Timeline and Lyrics player styles (`SplitPlayer.swift`) and Edit home (`EditHome.swift`).
 
 ## Step 5: build
 
 - GitHub's macOS runners were delayed on the evening of 30 December (UTC). Runs waited for hours without starting.
 - Next: read the log of the newest run (`gh run list`), fix, push, until it is green. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
+
+- A temporary branch `syntax-check` runs Swift's parser on a Linux runner. Delete it once the iPhone build works.
 
 ## Then
 
