@@ -1,0 +1,388 @@
+import SwiftUI
+
+enum PlayerStyle: String, CaseIterable, Identifiable {
+    case poster = "Poster", flagship = "Flagship"
+    static let key = "playerStyle"
+    var id: String { rawValue }
+}
+
+/// Mochy's Poster style: the cover as a great disc, the song's words set big, and pills down the right side.
+/// PlayerSheet draws the disc, because it is the cover that travels up from the mini player. Source: AlternatePlayerStyles.kt.
+struct PosterPlayer: View {
+    let track: Track
+    let visible: Bool
+    /// How far a sideways swipe has moved the cover. The words go with it.
+    let swipe: CGFloat
+    @Binding var seeking: Bool
+    let show: (PlayerPage) -> Void
+    let openArtist: () -> Void
+    @Environment(PlayerModel.self) private var player
+    @Environment(Library.self) private var library
+    @Environment(\.screen) private var screen
+    @State private var out: CGFloat = 0
+    @State private var menuOpen = false
+    @State private var nextTaps = 0
+    @State private var backTaps = 0
+
+    private var bottom: CGFloat { max(36, screen.bottom + 10) }
+
+    var body: some View {
+        let w = screen.size.width, h = screen.size.height
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) {
+                PosterWords(track: track, visible: visible)
+                    .offset(y: 34 * out)
+                    .allowsHitTesting(false)
+                Button(action: openArtist) {
+                    Text(track.artist).type(min(max(w * 0.034, 12), 15), .semibold, em: -0.035).lineLimit(1)
+                }
+                .buttonStyle(PressBounce(scale: 0.97))
+                .accessibilityHint("Opens the artist")
+                .padding(.top, 12)
+                if player.lyrics.isSynced {
+                    Text(track.title).type(min(max(w * 0.05, 17), 22), .bold, em: -0.035).lineLimit(1).padding(.top, 3)
+                        .transition(.opacity)
+                }
+            }
+            .foregroundStyle(.white.opacity(0.7))
+            .animation(.timingCurve(0.3, 0, 0.1, 1, duration: 0.82), value: player.lyrics.isSynced)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The sound bars stand where the words would start.
+            .padding(.top, min(w * 1.24, h * 0.6) + 60)
+            .padding(.leading, 28).padding(.trailing, 22 + 59 + 16).padding(.bottom, bottom)
+            .offset(x: swipe)
+
+            PosterRing(out: $out, seeking: $seeking, visible: visible)
+            pills
+                .padding(.trailing, 22).padding(.bottom, bottom)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            menu
+        }
+        .frame(width: w, height: h)
+        .onChange(of: visible) { if !visible { menuOpen = false } }
+    }
+
+    // MARK: Pills
+
+    private var pills: some View {
+        let liked = library.isLiked(track.id), size = CGSize(width: 59, height: 42)
+        return VStack(spacing: 11) {
+            Button { Haptic.tap(); library.toggleLike(track) } label: {
+                Image(liked ? "heartFill" : "heart").resizable().scaledToFit().frame(width: 20, height: 20)
+                    .foregroundStyle(.white.opacity(liked ? 1 : 0.85))
+                    .pill(size)
+            }
+            .buttonStyle(PressBounce(scale: 0.84))
+            .accessibilityLabel(liked ? "Unlike" : "Like")
+            .accessibilityIdentifier("like")
+            HoldButton(label: "Previous song", hint: "Hold to play at half speed", size: size,
+                       tap: { backTaps += 1; player.previous() }, hold: { player.setBoost($0 ? 0.5 : nil) }) {
+                SkipGlyph(unit: 0.16, trigger: backTaps).scaleEffect(x: -1).pill(size)
+            }
+            Button { Haptic.tap(); player.toggle() } label: {
+                PlayPauseGlyph(playing: player.isPlaying, height: 21).pill(size)
+            }
+            .buttonStyle(PressBounce(scale: 0.84))
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("play-pause")
+            HoldButton(label: "Next song", hint: "Hold to play at double speed", size: size,
+                       tap: { nextTaps += 1; player.next() }, hold: { player.setBoost($0 ? 2 : nil) }) {
+                SkipGlyph(unit: 0.16, trigger: nextTaps).pill(size)
+            }
+            .opacity(player.queue.upcoming.isEmpty && player.queue.repeatMode == .off ? 0.36 : 1)
+        }
+        .overlay(alignment: .top) { BoostBadge().offset(y: -32) }
+    }
+
+    // MARK: Menu
+
+    /// The chevron and its list. The rows drop in one after the other.
+    private var menu: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(menuOpen ? 0.72 : 0)
+                .contentShape(Rectangle())
+                .onTapGesture { menuOpen = false }
+                .allowsHitTesting(menuOpen)
+                .accessibilityHidden(true)
+            VStack(alignment: .trailing, spacing: 10) {
+                row(0, "Lyrics", "captions.bubble") { menuOpen = false; show(.lyrics) }
+                row(1, "Queue", "music.note.list") { menuOpen = false; show(.queue) }
+                // These two leave the list open, so the change can be seen.
+                row(2, "Shuffle", "shuffle", lit: player.queue.shuffled) { player.toggleShuffle() }
+                row(3, player.queue.repeatMode == .one ? "Repeat one" : "Repeat", player.queue.repeatMode == .one ? "repeat.1" : "repeat",
+                    lit: player.queue.repeatMode != .off) { player.cycleRepeat() }
+                row(4, "Other menu", "ellipsis") { menuOpen = false; router.menu = MenuTarget(track: track, fromPlayer: true) }
+            }
+            .padding(.top, screen.top + 16 + 43 + 10).padding(.trailing, 19)
+            .allowsHitTesting(menuOpen)
+            .accessibilityHidden(!menuOpen)
+            Button { Haptic.tap(); menuOpen.toggle() } label: {
+                Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                    .rotationEffect(.degrees(menuOpen ? 180 : 0))
+                    .frame(width: 43, height: 43)
+                    .background(.white.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(PressBounce(scale: 0.86))
+            .padding(.top, screen.top + 16).padding(.trailing, 22)
+            .accessibilityLabel(menuOpen ? "Close menu" : "Menu")
+            .accessibilityIdentifier("player-menu")
+        }
+        .animation(Motion.spring(0.72, 420), value: menuOpen)
+    }
+
+    @Environment(Router.self) private var router
+
+    private func row(_ order: Int, _ title: String, _ icon: String, lit: Bool = false, action: @escaping () -> Void) -> some View {
+        Button { Haptic.tap(); action() } label: {
+            HStack(spacing: 10) {
+                Text(title).type(13, .semibold, em: -0.03).shadow(color: .black.opacity(0.4), radius: 6)
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                    .frame(width: 49, height: 49)
+                    .background(.white.opacity(lit ? 0.4 : 0.08), in: Circle())
+            }
+            .foregroundStyle(.white)
+        }
+        .buttonStyle(PressBounce(scale: 0.9))
+        .accessibilityAddTraits(lit ? .isSelected : [])
+        .accessibilityIdentifier("menu-\(title)")
+        .scaleEffect(menuOpen ? 1 : 0.7, anchor: .trailing)
+        .offset(y: menuOpen ? 0 : -28)
+        .opacity(menuOpen ? 1 : 0)
+        .animation(Motion.spring(0.72, 420).delay(menuOpen ? Double(order) * 0.035 : 0), value: menuOpen)
+    }
+}
+
+private extension View {
+    func pill(_ size: CGSize) -> some View {
+        frame(width: size.width, height: size.height)
+            .background(.white.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+// MARK: Words
+
+/// The line being sung, set big. Without synced lyrics the title takes its place.
+/// shortcut: words light up from left to right as a whole, split them into letters and mirror them for Arabic or Hebrew songs.
+private struct PosterWords: View {
+    let track: Track
+    let visible: Bool
+    @Environment(PlayerModel.self) private var player
+    @Environment(\.screen) private var screen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let base = min(max(screen.size.width * 0.12, 34), 56)
+        GeometryReader { geo in
+            if player.lyrics.isSynced {
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: !player.isPlaying || !visible)) { _ in
+                    lines(at: player.now, base: base, room: geo.size)
+                }
+                .transition(.opacity)
+            } else {
+                title(base: base, room: geo.size).id(track.id).transition(.opacity.combined(with: .offset(y: 30)))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func lines(at time: TimeInterval, base: CGFloat, room: CGSize) -> some View {
+        let script = player.lyrics.script, gap = base * 0.28
+        let shown = script.visible(at: time)
+        PosterStack(gap: gap) {
+            ForEach(shown) { line in
+                let above = script.lines.last { $0.id < line.id }?.overlaps ?? false
+                // Lines that share the space get half of it each.
+                let height = line.overlaps || above ? (room.height * 0.94 - gap) / 2 : room.height * 0.94
+                let words = line.words.map(\.text)
+                PosterLine(words: line.words, scales: PosterFit.scales(words), size: PosterFit.size(words, base: base, width: room.width, height: height),
+                           enter: line.enter, exit: line.exit, time: time, still: reduceMotion)
+                    .layoutValue(key: Hold.self, value: line.overlaps ? 1 - smoothstep(0, 0.46, CGFloat(time - (line.exit ?? .infinity))) : 0)
+            }
+        }
+        if shown.isEmpty, let next = script.lines.first(where: { $0.enter > time }) {
+            let start = script.lines.last { $0.enter <= time }?.exit ?? 0
+            if next.enter - start >= 3 {
+                InterludeDots(line: LyricLine(id: -1, time: start, text: ""), next: next.enter, active: true).foregroundStyle(.white)
+            }
+        }
+    }
+
+    private func title(base: CGFloat, room: CGSize) -> some View {
+        let words = track.title.split(separator: " ").map(String.init)
+        // A long title starts smaller.
+        let start = base * min(max(14 / CGFloat(max(track.title.count, 1)), 0.52), 1).squareRoot()
+        return PosterLine(words: words.map { TimedWord(text: $0, start: 0, end: 0) }, scales: PosterFit.scales(words),
+                          size: PosterFit.size(words, base: start, width: room.width, height: room.height),
+                          enter: -.infinity, exit: nil, time: 1, still: true)
+    }
+}
+
+private struct PosterLine: View {
+    let words: [TimedWord]
+    let scales: [CGFloat]
+    let size: CGFloat
+    let enter: TimeInterval
+    let exit: TimeInterval?
+    let time: TimeInterval
+    /// Reduce Motion: lines fade, nothing flies.
+    let still: Bool
+
+    var body: some View {
+        WordFlow(space: size * 0.26) {
+            ForEach(Array(words.enumerated()), id: \.offset) { i, word in
+                let come = phase(enter + 0.065 * Double(i), 0.56)
+                let go = exit.map { phase($0 + 0.04 * Double(i), 0.46) } ?? 0
+                let growth = phase(word.start, max(0.52, (word.end - word.start) * 0.75))
+                let grown = scales[i] > 1 ? mix(1 / scales[i], 1, growth) : 1
+                PosterWord(text: word.text, size: size * scales[i], sung: CGFloat(word.sung(time)),
+                           glow: 1 - phase(word.end, 0.45))
+                    .scaleEffect(grown, anchor: .topLeading)
+                    .blur(radius: still ? 0 : 8 * (1 - come + go))
+                    .offset(y: still ? 0 : size * (0.5 * (1 - come) - 0.6 * go))
+                    .opacity(come * (1 - go))
+                    .layoutValue(key: Grown.self, value: grown)
+            }
+        }
+    }
+
+    /// How far a move that began at `start` has come, 0 to 1.
+    private func phase(_ start: TimeInterval, _ length: TimeInterval) -> CGFloat {
+        smoothstep(0, CGFloat(length), CGFloat(time - start))
+    }
+}
+
+private struct PosterWord: View {
+    let text: String
+    let size: CGFloat
+    let sung: CGFloat
+    let glow: CGFloat
+
+    var body: some View {
+        let edge = sung * 1.3
+        let word = Text(text).font(.custom(Inter.bold.rawValue, fixedSize: size)).tracking(size * -0.035).foregroundStyle(.white).fixedSize()
+        word.opacity(0.32)
+            .overlay {
+                if sung > 0 {
+                    word.mask {
+                        LinearGradient(stops: [.init(color: .black, location: max(edge - 0.3, 0)), .init(color: .clear, location: min(edge, 1))],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
+                    .shadow(color: .white.opacity(0.5 * glow), radius: size * 0.13)
+                }
+            }
+            .offset(y: size * 0.04 * (1 - smoothstep(0, 1, sung)))
+    }
+}
+
+/// How big the words of a line are set, so the line fits its space.
+@MainActor
+enum PosterFit {
+    /// The shortest word of three letters or more is set much larger, like a poster shouting it. Very long words step down.
+    static func scales(_ words: [String]) -> [CGFloat] {
+        let loud = words.count > 1 ? words.indices.filter { words[$0].count >= 3 }.min { words[$0].count < words[$1].count } : nil
+        return words.indices.map { i in
+            i == loud ? 1.55 : words[i].count >= 11 ? 0.74 : words[i].count >= 9 ? 0.86 : 1
+        }
+    }
+
+    private struct Key: Hashable {
+        let words: [String]
+        let base, width, height: CGFloat
+    }
+    private static var known: [Key: CGFloat] = [:]
+
+    static func size(_ words: [String], base: CGFloat, width: CGFloat, height: CGFloat) -> CGFloat {
+        let key = Key(words: words, base: base, width: width, height: height)
+        if let size = known[key] { return size }
+        // Asked for on every frame, so the answer is kept. A song needs about sixty.
+        if known.count > 400 { known = [:] }
+        let scales = scales(words)
+        var size = base
+        for _ in 0..<10 where !fits(words, scales, size, width, height) { size *= 0.88 }
+        known[key] = size
+        return size
+    }
+
+    private static func fits(_ words: [String], _ scales: [CGFloat], _ size: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Bool {
+        var x: CGFloat = 0, row: CGFloat = 0, total: CGFloat = 0
+        for (word, scale) in zip(words, scales) {
+            let font = UIFont(name: Inter.bold.rawValue, size: size * scale) ?? .boldSystemFont(ofSize: size * scale)
+            let w = (word as NSString).size(withAttributes: [.font: font, .kern: size * scale * -0.035]).width
+            if w > width { return false }
+            if x > 0, x + w > width {
+                total += row * 0.98
+                x = 0
+                row = 0
+            }
+            x += w + size * 0.26
+            row = max(row, font.lineHeight)
+        }
+        return total + row <= height
+    }
+}
+
+private struct Grown: LayoutValueKey { static let defaultValue: CGFloat = 1 }
+private struct Hold: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+
+/// Words in rows on a shared baseline. Rows break as if every word had its full size, so a growing word stays in its row.
+private struct WordFlow: Layout {
+    let space: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        return CGSize(width: width, height: places(width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (word, point) in zip(subviews, places(bounds.width, subviews).points) {
+            word.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func places(_ width: CGFloat, _ words: Subviews) -> (height: CGFloat, points: [CGPoint]) {
+        let sizes = words.map { $0.dimensions(in: .unspecified) }
+        let scales = words.map { $0[Grown.self] }
+        var points: [CGPoint] = []
+        var top: CGFloat = 0
+        var start = 0
+        while start < sizes.count {
+            var end = start
+            var used: CGFloat = 0
+            while end < sizes.count, end == start || used + sizes[end].width <= width {
+                used += sizes[end].width + space
+                end += 1
+            }
+            var base: CGFloat = 0, height: CGFloat = 0, x: CGFloat = 0
+            for i in start..<end {
+                base = max(base, sizes[i][.firstTextBaseline] * scales[i])
+                height = max(height, sizes[i].height * scales[i])
+            }
+            for i in start..<end {
+                points.append(CGPoint(x: x, y: top + base - sizes[i][.firstTextBaseline] * scales[i]))
+                x += sizes[i].width * scales[i] + space
+            }
+            top += height * 0.98
+            start = end
+        }
+        return (top, points)
+    }
+}
+
+/// Lines in one place. One still being sung pushes the next down, and gives the room back as it flies off.
+private struct PosterStack: Layout {
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let room = ProposedViewSize(width: bounds.width, height: nil)
+        var y = bounds.minY
+        for line in subviews {
+            line.place(at: CGPoint(x: bounds.minX, y: y), proposal: room)
+            y += (line.sizeThatFits(room).height + gap) * line[Hold.self]
+        }
+    }
+}

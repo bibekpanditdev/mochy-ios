@@ -16,13 +16,25 @@ struct CollectionPage: View {
     @State private var scrolled = false
     @State private var searching = false
     @State private var text = ""
+    @State private var sort = Sort.custom
     @State private var renaming = false
     @State private var deleting = false
     @FocusState private var focused: Bool
 
+    enum Sort: String, CaseIterable, Identifiable {
+        case custom = "custom order", title, artist, newest = "newest first"
+        var id: String { rawValue }
+    }
+
     private var headerHeight: CGFloat { screen.size.height * 0.6 }
     private var shown: [Track] {
-        text.isEmpty ? tracks : tracks.filter { "\($0.title) \($0.artist)".localizedStandardContains(text) }
+        let found = text.isEmpty ? tracks : tracks.filter { "\($0.title) \($0.artist)".localizedStandardContains(text) }
+        switch sort {
+        case .custom: return found
+        case .title: return found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .artist: return found.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
+        case .newest: return found.sorted { $0.added > $1.added }
+        }
     }
 
     var body: some View {
@@ -44,7 +56,7 @@ struct CollectionPage: View {
         .scrollDismissesKeyboard(.immediately)
         .ignoresSafeArea(edges: .top)
         .background { pageColor.ignoresSafeArea() }
-        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? cover : nil).padding(.leading, 18).padding(.top, 6) }
+        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? cover : nil).padding(.leading, 19).padding(.top, 6) }
         .overlay(alignment: .topTrailing) { if let playlist { playlistMenu(playlist) } }
         .task(id: cover) {
             colors = Artwork.cachedColors(cover) ?? colors
@@ -97,11 +109,12 @@ struct CollectionPage: View {
                 Text(creators).type(15, .bold, em: -0.04).foregroundStyle(.white.opacity(0.86)).lineLimit(1).padding(.top, 2)
             }
             Text(summary(tracks)).type(11, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.62)).padding(.top, 4)
-            HStack(spacing: 9) {
+            HStack(spacing: 4) {
                 PlayPill(playing: playing) {
-                    if player.queue.title == title, player.current != nil { player.toggle() } else { player.play(tracks, title: title) }
+                    if player.queue.title == title, player.current != nil { player.toggle() } else { player.play(shown, title: title) }
                 }
                 .accessibilityIdentifier("play-all")
+                .padding(.trailing, 5)
                 CircleAction(icon: "shuffle", label: "Shuffle", spins: true) { player.shufflePlay(tracks, title: title) }
                 CircleAction(icon: "magnifyingglass", label: "Search in this list") {
                     withAnimation(Motion.bars) { searching.toggle(); text = "" }
@@ -115,10 +128,22 @@ struct CollectionPage: View {
             }
             .disabled(tracks.isEmpty)
             .padding(.top, 16)
+            Menu {
+                Picker("Sort by", selection: $sort) { ForEach(Sort.allCases) { Text($0.rawValue.capitalized).tag($0) } }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(sort.rawValue).type(13, .semibold, em: -0.03)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(.white.opacity(0.7))
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .padding(.top, 12)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, Theme.homeInset)
-        .padding(.bottom, 20)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder private var list: some View {
@@ -146,8 +171,8 @@ struct CollectionPage: View {
             Button(role: .destructive) { deleting = true } label: { Label("Delete playlist", systemImage: "trash") }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 38, height: 38)
-                .background { Glass(shape: Circle()) }
+                .frame(width: 30, height: 30)
+                .background(.black.opacity(0.35), in: Circle())
                 .frame(width: 47, height: 47)
                 .contentShape(Rectangle())
         }

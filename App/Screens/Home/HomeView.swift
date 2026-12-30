@@ -144,6 +144,8 @@ struct HomeFeed {
     struct Hero: Identifiable {
         let id: String
         let label: String
+        /// The song the label talks about, shown with its cover.
+        var seed: Track?
         let title: String
         let cover: Cover
         let tracks: [Track]
@@ -170,7 +172,7 @@ struct HomeFeed {
         videos = library.tracks.filter { $0.source == .youtube }
 
         if let top = mostPlayed.first, let artist = artists.first(where: { $0.name == top.artist }) {
-            heroes.append(Hero(id: "artist", label: "Because you like \(top.title)", title: artist.name, cover: top.cover,
+            heroes.append(Hero(id: "artist", label: "Because you like", seed: top, title: artist.name, cover: top.cover,
                                tracks: artist.tracks, route: .artist(artist.name)))
         }
         for album in albums.prefix(3) where album.cover != heroes.first?.cover {

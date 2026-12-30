@@ -8,18 +8,21 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - Windows 11, no Mac, so builds go to a GitHub Actions macOS runner.
 - git, ffmpeg and gh are installed; gh is signed in with the `repo` and `workflow` scopes.
 - adb is installed but not on PATH: `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`. Nothing to install.
-- Phone: NOT detected. Windows lists no phone on USB, so step 1 on the device has not started.
+- Phone: connected and allowed. It refuses taps from the PC (Xiaomi's "USB debugging (Security settings)" is off).
 - `reference/Mochy-Music`: main at 079c5e5, version 10.6.7, package `com.mochy.mochymusic`.
 - `reference/NatuneGroup-Mochy`: dev at e4cd647. Its Mochy UI is on `dev`; `main` is plain Metrolist.
 
 ## Step 1: study
 
 - Done from source: [docs/UI_SPEC.md](docs/UI_SPEC.md).
-- Not done: phone screenshots and clips in `docs/ui/`. The phone was still not detected on the last check.
+- Four screenshots (home, artist, playlist, search results) and a 2:39 screen recording of the rest, in `docs/ui/android`. Git ignores them: they show a personal library.
+- Measured values from them: UI_SPEC.md, sections 17 and 18. What is left out: [docs/DIFF.md](docs/DIFF.md).
 
 ## Decisions
 
-- Build new in SwiftUI. Do the phone capture when the phone is connected.
+- Build new in SwiftUI.
+- The repository is public: https://github.com/bibekpanditdev/mochy-ios
+- Player: Poster by default, as on the phone. Flagship stays, as a choice in Settings and for YouTube songs.
 
 ## Steps 3 and 4: the app
 
@@ -28,12 +31,11 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - **Nothing has been compiled or run yet.** This PC has no Swift compiler; the first build happens on GitHub.
 - Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
 
-## Next
+## Step 5: build
 
-Step 5: create the GitHub repository (needs an OK), push, and fix the build until it is green.
-Then steps 6 and 7: compare with the Android app, fix the differences, hand over.
+- The first run waited more than 25 minutes for a GitHub Mac and never started. GitHub reported delays that evening.
+- Next: read the logs, fix, push, until it is green. Then download the simulator screenshots.
 
-## Waiting on
+## Then
 
-- An OK to create the GitHub repository, public or private.
-- Phone connected with USB debugging allowed. Last check: not detected.
+Step 6: three rounds in docs/DIFF.md. Step 7: hand over.

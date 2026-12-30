@@ -8,6 +8,9 @@ final class LyricsModel {
     }
 
     private(set) var state = State.none
+    /// The synced lines with a time for every word.
+    private(set) var script = LyricScript()
+    var isSynced: Bool { if case .synced = state { true } else { false } }
     /// The line being sung.
     private(set) var current: Int?
 
@@ -46,6 +49,7 @@ final class LyricsModel {
 
     private func show(_ text: String) {
         let lines = LRC.parse(text)
+        script = LyricScript(lines)
         state = !lines.isEmpty ? .synced(lines) : text.isEmpty ? .none : .plain(text)
     }
 

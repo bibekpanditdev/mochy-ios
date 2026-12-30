@@ -11,7 +11,6 @@ struct HeroCarousel: View {
     @State private var touching = false
 
     private var count: Int { max(items.count, 1) }
-    private var index: Int { (place ?? 0) % count }
     private var height: CGFloat { screen.size.height * 0.6 }
     private var moves: Bool {
         items.count > 1 && !touching && !reduceMotion && router.tab == .home && !player.expanded && player.active && router.path(.home).wrappedValue.isEmpty
@@ -30,7 +29,6 @@ struct HeroCarousel: View {
         .scrollPosition(id: $place)
         .scrollIndicators(.hidden)
         .frame(height: height)
-        .overlay(alignment: .bottomLeading) { dots }
         .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in touching = true }.onEnded { _ in touching = false })
         .onAppear { if place == nil, items.count > 1 { place = count * 50 } }
         .task(id: "\(place ?? 0)|\(moves)") {
@@ -39,18 +37,6 @@ struct HeroCarousel: View {
             guard !Task.isCancelled else { return }
             withAnimation(.timingCurve(0.32, 0, 0.15, 1, duration: 1.15)) { place = (place ?? 0) + 1 }
         }
-    }
-
-    private var dots: some View {
-        HStack(spacing: 5) {
-            ForEach(items.indices, id: \.self) { i in
-                Capsule().fill(.white.opacity(i == index ? 0.9 : 0.3)).frame(width: i == index ? 16 : 5, height: 5)
-            }
-        }
-        .animation(Motion.tabs, value: index)
-        .padding(.leading, Theme.homeInset).padding(.bottom, 34)
-        .opacity(items.count > 1 ? 1 : 0)
-        .accessibilityHidden(true)
     }
 
     private func page(_ item: HomeFeed.Hero) -> some View {
@@ -72,7 +58,15 @@ struct HeroCarousel: View {
             .onTapGesture { if let route = item.route { router.open(route) } }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.label).type(14, .semibold, em: -0.04).foregroundStyle(.white.opacity(0.69)).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(playing ? "Now playing" : item.label).foregroundStyle(.white.opacity(0.69))
+                        if let seed = item.seed, !playing {
+                            CoverImage(seed.cover).frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
+                            Text(seed.title).foregroundStyle(.white.opacity(0.88))
+                        }
+                    }
+                    .type(14, .semibold, em: -0.04)
+                    .lineLimit(1)
                     Text(item.title).type(24, .bold, em: -0.06).foregroundStyle(.white).lineLimit(2)
                         .padding(.bottom, 11)
                     PlayPill(playing: playing) {

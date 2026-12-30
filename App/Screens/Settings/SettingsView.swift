@@ -28,31 +28,23 @@ struct SettingsView: View {
 
     private var header: some View {
         ProfileCard(name: name, songs: library.tracks.count, plays: library.tracks.reduce(0) { $0 + $1.plays }) { naming = true }
-            .padding(.leading, 28).padding(.trailing, 92)
-            .padding(.top, screen.top + 26).padding(.bottom, 30)
+            .padding(.horizontal, 36)
+            .padding(.top, screen.top + 32).padding(.bottom, 56)
             .frame(maxWidth: .infinity)
             .background { DotGrid() }
-            .overlay(alignment: .trailing) {
-                Text("MOCHY").type(76, .extrabold, em: -0.06).foregroundStyle(.white.opacity(0.07))
-                    .fixedSize()
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 74)
-                    .accessibilityHidden(true)
-            }
-            .clipped()
             .background(Color(hex: 0x0A0A0A))
     }
 
     private var sheet: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("Your music")
+            heading("What you want to do?")
             HStack(spacing: 10) {
-                tile("heart.fill", "Liked") { router.open(.liked) }
+                tile("gearshape", "Open settings") { router.open(.preferences) }
                 tile("square.and.arrow.down", "Import music") { router.importing = true }
             }
-            heading("App")
+            heading("mochy stuff")
             HStack(spacing: 10) {
-                tile("gearshape.fill", "Settings") { router.open(.preferences) }
+                tile("heart.fill", "Liked") { router.open(.liked) }
                 tile("info.circle.fill", "About") { router.open(.about) }
             }
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
@@ -97,21 +89,29 @@ struct ProfileCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Avatar(size: 54)
-                Spacer()
-                Image("mochyMark").resizable().scaledToFit().frame(width: 24, height: 26).foregroundStyle(.white.opacity(0.4))
+        HStack(spacing: 16) {
+            Avatar(size: 82)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.isEmpty ? "Your name" : name).type(24, .bold).lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(songs) songs · \(plays) plays").type(12, .medium, em: -0.02).foregroundStyle(Theme.secondary)
             }
-            Spacer(minLength: 26)
-            Text(name.isEmpty ? "Your name" : name).type(24, .bold).lineLimit(1)
-            Text("\(songs) songs · \(plays) plays").type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary).padding(.top, 2)
+            Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, minHeight: 210, alignment: .leading)
-        .background(Theme.profileCard, in: RoundedRectangle(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+        .padding(.leading, 18).padding(.trailing, 44)
+        .frame(maxWidth: .infinity, minHeight: 170, maxHeight: 170)
+        .overlay(alignment: .topLeading) {
+            Image("mochyMark").resizable().scaledToFit().frame(width: 15, height: 15).foregroundStyle(.white.opacity(0.5)).padding(18)
+        }
+        .overlay(alignment: .trailing) {
+            Text("MOCHY   MOCHY").type(14, .bold, em: 0.02).foregroundStyle(.white.opacity(0.85))
+                .fixedSize()
+                .rotationEffect(.degrees(-90))
+                .frame(width: 40)
+                .accessibilityHidden(true)
+        }
+        .background(Theme.profileCard, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.06), lineWidth: 1) }
         .rotation3DEffect(.degrees(tilt.width / 14), axis: (0, 1, 0), perspective: 0.5)
         .rotation3DEffect(.degrees(-tilt.height / 14), axis: (1, 0, 0), perspective: 0.5)
         .onTapGesture(perform: edit)
@@ -188,6 +188,7 @@ struct PreferencesView: View {
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     @AppStorage(LyricsModel.lookupKey) private var lookup = true
+    @AppStorage(PlayerStyle.key) private var style = PlayerStyle.poster
     @State private var key = ""
     @State private var hasKey = false
     @State private var size = ""
@@ -195,6 +196,12 @@ struct PreferencesView: View {
 
     var body: some View {
         PlainPage(title: "Settings") {
+            SettingsCard(title: "Player") {
+                SettingsRow(icon: "circle.dashed", title: "Player style", detail: "YouTube songs always use Flagship, because their video needs the room.") { EmptyView() }
+                Picker("Player style", selection: $style) { ForEach(PlayerStyle.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 20).padding(.bottom, 16)
+            }
             SettingsCard(title: "YouTube") {
                 SettingsRow(icon: "key.fill", title: "Your YouTube Data API key",
                             detail: hasKey ? "A key is saved in this iPhone's Keychain." : "Needed to search YouTube. It stays in this iPhone's Keychain.") {

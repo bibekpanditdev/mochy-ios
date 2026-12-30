@@ -7,6 +7,7 @@ struct ArtistPage: View {
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
     @State private var scrolled = false
+    @State private var colors = CoverColors.fallback
 
     var body: some View {
         if let artist = library.artists.first(where: { $0.name == name }) {
@@ -64,8 +65,10 @@ struct ArtistPage: View {
         }
         .clearsBars()
         .ignoresSafeArea(edges: .top)
-        .background(.black)
-        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? artist.cover : nil).padding(.leading, 18).padding(.top, 6) }
+        .background { colors.page.ignoresSafeArea().animation(.easeInOut(duration: 0.4), value: colors) }
+        .task(id: artist.cover) { colors = await Artwork.colors(artist.cover) }
+        .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? artist.cover : nil, plain: true).padding(.leading, 26).padding(.top, 6) }
+        .overlay(alignment: .topTrailing) { ProfileButton().padding(.trailing, 30).padding(.top, 9) }
     }
 
     private func banner(_ artist: Artist) -> some View {
@@ -78,7 +81,7 @@ struct ArtistPage: View {
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black, location: 0.7)], startPoint: .top, endPoint: .bottom))
             }
             .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .black.opacity(0.1), location: 0.3), .init(color: .black, location: 1)],
+                LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: colors.page.opacity(0.1), location: 0.3), .init(color: colors.page, location: 1)],
                                startPoint: .top, endPoint: .bottom)
             }
             .clipped()

@@ -272,3 +272,46 @@ Mochy has around 270,000 lines of UI code. These are outside the request: other 
 - Fanned cover positions on the Library cards
 - Settings tab header
 - Tab bar brightness over bright artwork
+
+## 17. Measured on the phone
+
+Android 15, Mochy 10.6.7, 1080×2400 at 440 dpi (393×873 dp), system font scale 1.1. Where this section and the ones above disagree, this one is right.
+
+- **Mini player:** 24 from both sides, 64 high, corner 20 (not a capsule), cover corner 9. Title and artist are both near white.
+- **Home banner:** no page dots. Labels seen: "On repeat", "From your playlists", "Gacha here!".
+- **Playlist:** play pill 94×33, then round 33pt buttons 4 apart: shuffle, search, save. Below them a sort menu, "custom order", 13 semibold. Row covers have corner 5. The second line is "artist • length". Back and more sit in dark 30pt circles.
+- **Artist:** bare back chevron, avatar at the top right, page tinted by the cover, heart button beside Play. Without an artist photo there is no round avatar above the name.
+- **Search results:**
+  - The field gets a back arrow and stays under the title.
+  - Filter chips below it: 34 high, 8 apart, padding 16, 15 medium. The selected one is white with black text, the others `#141416`.
+  - Top result card: 345×200, corner 16, padding 16, blurred cover as background. Cover 108 with corner 8, title 18 bold, 46pt white play button at the bottom right.
+  - Rows: cover 46 with corner 6, "artist • length" below the title, 1pt rules between rows.
+
+## 18. From the screen recording
+
+A 2:39 walk through Mochy 10.6.7, kept on the PC only. The numbers come from the source files named here and were checked against its frames.
+
+### Poster player (`AlternatePlayerStyles.kt`, `CoverRing.kt`, `TurntableControls.kt`)
+
+- **Disc:** centre 0.13 × width, 0.06 × width; radius 1.14 × width. The cover fills a box 1.22 × width high and is cropped to the circle. Rim shade: clear at 82 % of the radius, black 28 % at the edge.
+- **Seek bar:** on the rim. At rest: 15 inside it, 3 thick, 30 % ink. Touched: 22 outside, 7 thick, full ink, times at both ends, 12 semibold, turned along the rim. Out: spring 0.7 / 340. Back: spring 0.9 / 170, 3 s after a song starts, 1.4 s after a touch.
+- **Sound bars:** one every 21 of rim, 5 thick, 4 to 50 long, white 55 %, 13 outside the rim (47 while the seek bar is out). They rise with a 45 ms time constant and fall with 170 ms. Off in a fresh Mochy, on in the recording.
+- **Words:** left 28, right 97, top 1.24 × width + 60. Base size 0.12 × width (34 to 56), shrunk by 12 % steps until the line fits. The shortest word of three letters or more is 1.55 × as large and grows while it is sung. Words come in 420 ms early, 65 ms apart, each over 560 ms, blurred and from below. They leave over 460 ms, 40 ms apart. Unsung words 32 %. Two lines stack when they overlap.
+- **Credits:** artist 0.034 × width semibold, title 0.05 × width bold, both soft white. Without synced lyrics the title takes the place of the words.
+- **Pills:** 59 × 42, 11 apart, white 8 %, right 22, bottom 36. Like, back, play, forward.
+- **Menu:** 43 pt chevron, top right, 16 below the status bar. Rows 49 pt circles, 10 apart, labels 13 semibold on their left, black 72 % behind. Lyrics, Queue, Shuffle, Repeat, Other menu, Rotate, Edit player.
+
+### Lyrics and queue pages
+
+- No buttons beside the title on the lyrics. The queue has the heart there.
+- Round 34 pt buttons in a column, 7 apart, right 32, just above the seek bar. Lyrics: menu, heart. Queue: menu, shuffle, endless play.
+- Seek bar at 0.708 × height. The card at the bottom stays and leads to the other page.
+- Lyric lines start 36 from the left. Words light up from left to right.
+- Queue headers: "Now Playing", "Continue Playing", "Queue from …".
+
+### Library and settings
+
+- Tabs: All, Local, Offline, History, Genres, Imported.
+- Songs, Playlists, Albums and Artists 78 high, then Recently added and Liked across the full width, 104 high, all with a count.
+- History is grouped by day. Genres is a list with 54 pt covers and "n songs".
+- Settings tab: 170-high ID card with an 82 pt avatar and the word MOCHY down its right side. Below it "What you want to do?" and "mochy stuff".

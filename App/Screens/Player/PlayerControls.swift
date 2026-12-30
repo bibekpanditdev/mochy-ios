@@ -95,13 +95,12 @@ struct Transport: View {
     @Environment(PlayerModel.self) private var player
     @State private var nextTaps = 0
     @State private var backTaps = 0
-    @State private var boost: Float?
 
     var body: some View {
         let w = metrics.screen.size.width
         let hasNext = !player.queue.upcoming.isEmpty || player.queue.repeatMode != .off
         ZStack {
-            HoldButton(label: "Previous song", hint: "Hold to play at half speed", tap: { backTaps += 1; player.previous() }, hold: { setBoost($0 ? 0.5 : nil) }) {
+            HoldButton(label: "Previous song", hint: "Hold to play at half speed", tap: { backTaps += 1; player.previous() }, hold: { player.setBoost($0 ? 0.5 : nil) }) {
                 SkipGlyph(unit: metrics.unit, trigger: backTaps).scaleEffect(x: -1)
             }
             .position(x: w * 0.215, y: 38)
@@ -113,7 +112,7 @@ struct Transport: View {
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("play-pause")
             .position(x: w * 0.5, y: 38)
-            HoldButton(label: "Next song", hint: "Hold to play at double speed", tap: { nextTaps += 1; player.next() }, hold: { setBoost($0 ? 2 : nil) }) {
+            HoldButton(label: "Next song", hint: "Hold to play at double speed", tap: { nextTaps += 1; player.next() }, hold: { player.setBoost($0 ? 2 : nil) }) {
                 SkipGlyph(unit: metrics.unit, trigger: nextTaps)
             }
             .opacity(hasNext ? 1 : 0.36)
@@ -121,23 +120,24 @@ struct Transport: View {
         }
         .frame(width: w, height: 76)
         .overlay(alignment: .top) {
-            if let boost {
+            BoostBadge().offset(y: -14)
+        }
+    }
+}
+
+/// "2×" while a finger holds a skip button.
+struct BoostBadge: View {
+    @Environment(PlayerModel.self) private var player
+    var body: some View {
+        ZStack {
+            if let boost = player.boost {
                 Text(boost == 2 ? "2×" : "0.5×").type(13, .bold, em: 0).foregroundStyle(.black)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.white.opacity(0.92), in: Capsule())
-                    .offset(y: -14)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
-        .animation(Motion.spring(0.7, 420), value: boost)
-    }
-
-    /// Plays faster or slower while a finger holds the button, then goes back to the speed from the menu.
-    @State private var usual: Float = 1
-    private func setBoost(_ new: Float?) {
-        if let new, boost == nil { usual = player.rate; player.setRate(new) }
-        if new == nil, boost != nil { player.setRate(usual) }
-        boost = new
+        .animation(Motion.spring(0.7, 420), value: player.boost)
     }
 }
 
@@ -145,6 +145,7 @@ struct Transport: View {
 struct HoldButton<Label: View>: View {
     let label: String
     let hint: String
+    var size = CGSize(width: 76, height: 76)
     let tap: () -> Void
     let hold: (Bool) -> Void
     @ViewBuilder let content: Label
@@ -154,7 +155,7 @@ struct HoldButton<Label: View>: View {
 
     var body: some View {
         content
-            .frame(width: 76, height: 76)
+            .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .scaleEffect(pressing ? 0.88 : 1)
             .animation(Motion.spring(0.5, 520), value: pressing)
@@ -251,6 +252,8 @@ struct SeekBar: View {
 /// The two cards at the bottom of the player: the current lyric and the next song. Swipe up to swap them.
 struct CardDeck: View {
     let metrics: PlayerMetrics
+    /// The page that is open. The front card then leads to the other one.
+    let page: PlayerPage?
     let open: (PlayerPage) -> Void
     @Environment(PlayerModel.self) private var player
     @State private var front = PlayerPage.lyrics
@@ -277,6 +280,11 @@ struct CardDeck: View {
                 }
                 withAnimation(Motion.spring(0.78, 340)) { flip = front == .lyrics ? 0 : 1 }
             })
+        .onChange(of: page, initial: true) {
+            guard let page else { return }
+            front = page == .lyrics ? .queue : .lyrics
+            withAnimation(Motion.spring(0.78, 340)) { flip = front == .lyrics ? 0 : 1 }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(front == .lyrics ? "Lyrics" : "Queue")
         .accessibilityAddTraits(.isButton)
@@ -307,8 +315,7 @@ struct CardDeck: View {
 
     private var lyric: some View {
         HStack(spacing: 10) {
-            Image(systemName: "quote.bubble.fill").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
-            Text(line).type(14, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
+            Text(line).type(16, .bold, em: -0.04).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
                 .id(line)
                 .transition(.push(from: .bottom).combined(with: .opacity))
             Spacer(minLength: 0)
@@ -333,8 +340,10 @@ struct CardDeck: View {
         if let track = player.queue.upcoming.first?.track {
             HStack(spacing: 10) {
                 CoverImage(track.cover).frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 8.4))
-                Text("\(Text(track.title).foregroundStyle(.white))  \(Text(track.artist).foregroundStyle(.white.opacity(0.6)))")
-                    .type(14, .semibold, em: -0.03).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Next Song").type(11, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.6))
+                    Text("\(track.title) - \(track.artist)").type(14, .semibold, em: -0.03).foregroundStyle(.white).lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)

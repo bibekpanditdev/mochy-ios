@@ -25,7 +25,7 @@ struct LibraryView: View {
                 switch part {
                 case .all: all
                 case .local: TrackList(tracks: library.tracks.filter { $0.source != .youtube }, title: "Local", empty: "Import songs from the Files app to see them here.")
-                case .history: TrackList(tracks: library.recent, title: "History", empty: "Songs you play show up here.")
+                case .history: history
                 case .genres: genres
                 }
             } else {
@@ -61,8 +61,8 @@ struct LibraryView: View {
                 category("Albums", library.albums.count, library.albums.map(\.cover), .albums)
                 category("Artists", library.artists.count, library.artists.map(\.cover), .artists)
             }
-            wide("Liked", summary(library.liked), [.liked] + library.liked.map(\.cover), .liked)
-            wide("Recently added", summary(library.tracks), library.tracks.map(\.cover), .recentlyAdded)
+            category("Recently added", library.tracks.count, library.tracks.map(\.cover), .recentlyAdded, wide: true)
+            category("Liked", library.liked.count, [.liked] + library.liked.map(\.cover), .liked, wide: true)
             HStack(spacing: 9) {
                 LightPill(title: "Import music", icon: "plus") { router.importing = true }
                     .accessibilityIdentifier("import")
@@ -74,15 +74,15 @@ struct LibraryView: View {
         .padding(.horizontal, Theme.pageInset)
     }
 
-    private func category(_ title: String, _ count: Int, _ covers: [Cover], _ route: Route) -> some View {
+    private func category(_ title: String, _ count: Int, _ covers: [Cover], _ route: Route, wide: Bool = false) -> some View {
         Button { Haptic.tap(); router.open(route) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).type(15, .bold, em: -0.04).foregroundStyle(.white)
-                Text("\(count)").type(34, .bold).foregroundStyle(Theme.secondary)
+                Text("\(count)").type(32, .bold).foregroundStyle(Theme.secondary)
             }
             .padding(.leading, 14)
-            .frame(maxWidth: .infinity, minHeight: 78, maxHeight: 78, alignment: .leading)
-            .overlay(alignment: .bottomTrailing) { FannedCovers(covers: covers, size: 46).offset(x: 6, y: 12) }
+            .frame(maxWidth: .infinity, minHeight: wide ? 104 : 78, maxHeight: wide ? 104 : 78, alignment: .leading)
+            .overlay(alignment: .bottomTrailing) { FannedCovers(covers: covers, size: wide ? 60 : 46).offset(x: 6, y: 12) }
             .background(Theme.tile)
             .clipShape(RoundedRectangle(cornerRadius: 16))
         }
@@ -91,31 +91,35 @@ struct LibraryView: View {
         .accessibilityIdentifier("category-\(title)")
     }
 
-    private func wide(_ title: String, _ detail: String, _ covers: [Cover], _ route: Route) -> some View {
-        Button { Haptic.tap(); router.open(route) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).type(18, .bold).foregroundStyle(.white)
-                    Text(detail).type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary)
+    // MARK: History and genres
+
+    @ViewBuilder private var history: some View {
+        let songs = library.recent
+        let days = Dictionary(grouping: songs) { Calendar.current.startOfDay(for: $0.lastPlayed ?? .distantPast) }
+        if songs.isEmpty { NothingToShow(text: "Songs you play show up here.") }
+        LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                Text(day.formatted(date: .long, time: .omitted)).type(20, .bold).foregroundStyle(.white)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(days[day] ?? []) { track in
+                    TrackRow(track: track) { player.play(songs, at: songs.firstIndex(of: track) ?? 0, title: "History") }
                 }
-                Spacer()
-                FannedCovers(covers: covers, size: 60).padding(.trailing, 14)
             }
-            .padding(.leading, 16)
-            .frame(height: 104)
-            .background(Theme.tile)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
         }
-        .buttonStyle(PressBounce(scale: 0.97))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("wide-\(title)")
+        .padding(.horizontal, Theme.pageInset)
     }
 
     @ViewBuilder private var genres: some View {
         if library.genres.isEmpty {
             NothingToShow(text: "Genres of the songs you import show up here.")
         } else {
-            GenreTiles()
+            LazyVStack(spacing: 6) {
+                ForEach(library.genres, id: \.name) { genre in
+                    LinkRow(title: genre.name, subtitle: summary(genre.tracks), arrow: false, route: .genre(genre.name)) { CoverImage(genre.tracks[0].cover) }
+                }
+            }
+            .padding(.horizontal, Theme.pageInset)
         }
     }
 }
@@ -280,6 +284,7 @@ struct LinkRow<Art: View>: View {
     let title: String
     let subtitle: String
     var round = false
+    var arrow = true
     let route: Route
     @ViewBuilder let art: Art
     @Environment(Router.self) private var router
@@ -293,7 +298,7 @@ struct LinkRow<Art: View>: View {
                     Text(subtitle).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+                if arrow { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.35)) }
             }
         }
         .buttonStyle(RowPress())
@@ -327,7 +332,7 @@ struct PlainPage<Content: View>: View {
         }
         .clearsBars()
         .ignoresSafeArea(edges: .top)
-        .overlay(alignment: .topLeading) { BackButton().padding(.leading, 18).padding(.top, 6) }
+        .overlay(alignment: .topLeading) { BackButton().padding(.leading, 17).padding(.top, 6) }
         .background(.black)
     }
 }
@@ -335,21 +340,24 @@ struct PlainPage<Content: View>: View {
 /// The round back button. On detail pages it grows to hold the cover once the header has scrolled away.
 struct BackButton: View {
     var cover: Cover?
+    var plain = false
     @Environment(Router.self) private var router
 
     var body: some View {
         Button { Haptic.tap(); router.close() } label: {
             HStack(spacing: 10) {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 20)
                 if let cover {
                     CoverImage(cover).frame(width: 33, height: 33).clipShape(RoundedRectangle(cornerRadius: 9))
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, cover == nil ? 9 : 14)
-            .frame(height: cover == nil ? 38 : 47)
-            .background { Glass(shape: Capsule()) }
+            .padding(.horizontal, cover == nil ? 5 : 14)
+            .frame(height: cover == nil ? 30 : 47)
+            .background {
+                if cover != nil { Glass(shape: Capsule()) } else if !plain { Capsule().fill(Color(white: 0.24).opacity(0.7)) }
+            }
             .frame(minWidth: 44, minHeight: 47)
             .contentShape(Rectangle())
         }

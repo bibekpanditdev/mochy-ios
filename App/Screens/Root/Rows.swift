@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// One song in a list. Sizes differ between Home and the playlist pages.
+/// One song in a list. Sizes differ between Home, the playlist pages and search results.
 struct TrackRow: View {
     enum Style {
-        case home, page
-        var cover: CGFloat { self == .home ? 54 : 39 }
-        var corner: CGFloat { self == .home ? 14 : 9 }
-        var title: CGFloat { self == .home ? 15 : 14 }
+        case home, page, result
+        var cover: CGFloat { self == .home ? 54 : self == .page ? 39 : 46 }
+        var corner: CGFloat { self == .home ? 14 : self == .page ? 5 : 6 }
+        var title: CGFloat { self == .page ? 14 : 15 }
         var gap: CGFloat { self == .home ? 13 : 11 }
     }
 
@@ -42,7 +42,8 @@ struct TrackRow: View {
                             if track.source == .youtube {
                                 Image(systemName: "play.rectangle.fill").font(.system(size: 10)).accessibilityLabel("YouTube")
                             }
-                            Text(track.artist).type(12, .medium, em: -0.02).lineLimit(1)
+                            Text(style == .home || track.duration <= 0 ? track.artist : "\(track.artist) • \(track.duration.clock)")
+                                .type(12, .medium, em: -0.02).lineLimit(1)
                         }
                         .foregroundStyle(.white.opacity(0.55))
                     }
@@ -54,8 +55,10 @@ struct TrackRow: View {
             .accessibilityAddTraits(current ? .isSelected : [])
             .accessibilityIdentifier("track-\(track.id)")
             Button { showMenu() } label: {
-                Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold))
+                Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.white.opacity(0.78))
+                    .frame(width: 24, height: 24)
+                    .background(.white.opacity(style == .home ? 0.14 : 0), in: Circle())
                     .frame(width: 36, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressBounce(scale: 0.85))

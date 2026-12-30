@@ -18,8 +18,13 @@ struct PlayerSheet: View {
     @State private var swipe: CGFloat = 0
     @State private var axis: Axis?
     @State private var colors = CoverColors.fallback
+    /// A finger is on Poster's seek bar, so the sheet and the songs stay where they are.
+    @State private var seeking = false
+    @AppStorage(PlayerStyle.key) private var style = PlayerStyle.poster
 
-    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube) }
+    /// YouTube's video needs a clear rectangle, which Poster has no room for.
+    private var poster: Bool { style == .poster && !player.isYouTube }
+    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube, poster: poster) }
 
     var body: some View {
         if let track = player.current {
@@ -46,7 +51,7 @@ struct PlayerSheet: View {
     /// The glass capsule growing into the full-screen background.
     private var surface: some View {
         let frame = metrics.mini.mixed(with: CGRect(origin: .zero, size: screen.size), progress)
-        let shape = RoundedRectangle(cornerRadius: mix(32, 0, smoothstep(0.7, 1, progress)))
+        let shape = RoundedRectangle(cornerRadius: mix(20, 0, smoothstep(0.7, 1, progress)))
         return ZStack {
             Glass(shape: shape).opacity(1 - progress)
             ZStack {
@@ -71,19 +76,31 @@ struct PlayerSheet: View {
         cover(track)
         if progress > 0 {
             Group {
-                if !player.isYouTube { frost(track).opacity(opacity * (1 - pageProgress)) }
+                if !player.isYouTube, !poster { frost(track).opacity(opacity * (1 - pageProgress)) }
                 if pageProgress > 0 {
                     pageContent(track)
                         .opacity(opacity * pageProgress)
                         .offset(y: (1 - pageProgress) * 120)
                 }
-                songRow(track)
-                    .opacity(opacity * (1 - pageProgress))
-                    .offset(y: metrics.songRowTop + (1 - progress) * 160)
-                controls
-                    .opacity(controlsHidden && page != nil ? 0 : opacity)
-                    .offset(y: metrics.seekTop + (1 - progress) * 160 + (controlsHidden && page != nil ? 60 : 0))
-                    .allowsHitTesting(!(controlsHidden && page != nil))
+                if poster {
+                    PosterPlayer(track: track, visible: progress > 0.9 && pageProgress < 1 && player.active, swipe: swipe, seeking: $seeking,
+                                 show: { show($0) }, openArtist: { open(track) })
+                        .simultaneousGesture(sheetDrag)
+                        .opacity(opacity * (1 - pageProgress))
+                        .offset(y: (1 - progress) * 160)
+                        .allowsHitTesting(page == nil)
+                } else {
+                    songRow(track)
+                        .opacity(opacity * (1 - pageProgress))
+                        .offset(y: metrics.songRowTop + (1 - progress) * 160)
+                }
+                if !poster || pageProgress > 0 {
+                    let hidden = controlsHidden && page != nil
+                    controls(track)
+                        .opacity(hidden ? 0 : opacity * (poster ? pageProgress : 1))
+                        .offset(y: metrics.controlsTop(page: pageProgress) + (1 - progress) * 160 + (hidden ? 60 : 0))
+                        .allowsHitTesting(!hidden && (!poster || page != nil))
+                }
                 handle.opacity(opacity)
             }
             .allowsHitTesting(progress > 0.9)
@@ -93,11 +110,22 @@ struct PlayerSheet: View {
 
     private func cover(_ track: Track) -> some View {
         let frame = metrics.cover(open: progress, page: pageProgress)
-        let corner = mix(6, mix(0, 12, pageProgress), progress)
-        let scale = mix(1, player.isPlaying ? 1.05 : 1, progress * (1 - pageProgress))
+        let corner = mix(9, mix(0, 12, pageProgress), progress)
+        let full = progress * (1 - pageProgress)
+        let scale = mix(1, player.isPlaying && !poster ? 1.05 : 1, full)
         return CoverImage(track.cover, large: true)
             .frame(width: frame.width, height: frame.height)
+            .overlay {
+                // Poster's disc darkens toward its rim.
+                if poster {
+                    RadialGradient(colors: [.clear, .black.opacity(0.28)], center: UnitPoint(x: 0.13, y: 0.06 / 1.22),
+                                   startRadius: frame.width * 1.14 * 0.82, endRadius: frame.width * 1.14)
+                        .opacity(full)
+                }
+            }
+            .clipShape(Disc(round: poster ? full : 0))
             .clipShape(RoundedRectangle(cornerRadius: corner))
+            .shadow(color: .black.opacity(poster ? 0.3 * full : 0), radius: 14, y: 10)
             .scaleEffect(scale)
             .animation(Motion.spring(0.8, 260), value: player.isPlaying)
             .offset(x: frame.minX + swipe, y: frame.minY)
@@ -158,9 +186,11 @@ struct PlayerSheet: View {
                 HStack(spacing: 8) {
                     Text(track.title).type(22, .bold).lineLimit(1)
                     if !track.format.isEmpty {
-                        Text(track.format).type(9.5, .bold, em: 0)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                        Text(track.format).type(10, .bold, em: 0)
+                            .foregroundStyle(.white.opacity(0.55))
+                            .padding(.horizontal, 5.8)
+                            .frame(height: 20)
+                            .overlay { RoundedRectangle(cornerRadius: 6.2).strokeBorder(.white.opacity(0.55), lineWidth: 1.25) }
                             .fixedSize()
                     }
                 }
@@ -172,7 +202,7 @@ struct PlayerSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             LikeButton(track: track)
-            RoundButton(icon: "chevron.down", label: "More", lit: false) {
+            RoundButton(icon: "chevron.up", label: "More", lit: false) {
                 router.menu = MenuTarget(track: track, fromPlayer: true)
             }
             .accessibilityIdentifier("player-menu")
@@ -183,28 +213,35 @@ struct PlayerSheet: View {
         .gesture(sheetDrag)
     }
 
-    private var controls: some View {
+    private func controls(_ track: Track) -> some View {
         VStack(spacing: 0) {
             SeekBar()
             Transport(metrics: metrics)
                 .frame(maxHeight: .infinity)
-            CardDeck(metrics: metrics) { show($0) }
-                .opacity(1 - pageProgress)
+            CardDeck(metrics: metrics, page: page) { show($0) }
                 .frame(height: metrics.deckHeight)
-                .allowsHitTesting(page == nil)
         }
-        .frame(width: screen.size.width, height: metrics.controlsHeight)
+        .frame(width: screen.size.width, height: screen.size.height - metrics.controlsTop(page: pageProgress))
+        .overlay(alignment: .topTrailing) {
+            PageButtons(track: track, page: shownPage)
+                .padding(.trailing, Theme.playerInset)
+                // Its bottom edge sits just above the seek bar.
+                .alignmentGuide(.top) { $0[.bottom] + 6 }
+                .opacity(pageProgress)
+                .allowsHitTesting(page != nil)
+                .accessibilityHidden(page == nil)
+        }
     }
 
     private func pageContent(_ track: Track) -> some View {
         VStack(spacing: 0) {
-            PageHeader(track: track, page: shownPage, video: player.isYouTube) { show($0) }
+            PageHeader(track: track, page: shownPage, video: player.isYouTube)
                 .frame(height: 60)
                 .padding(.bottom, 10)
                 .padding(.top, metrics.pageHeaderBottom - 70)
             switch shownPage {
-            case .lyrics: LyricsPage(controlsHidden: $controlsHidden, bottom: metrics.controlsHeight - metrics.deckHeight)
-            case .queue: QueuePage(controlsHidden: $controlsHidden, bottom: metrics.controlsHeight - metrics.deckHeight)
+            case .lyrics: LyricsPage(controlsHidden: $controlsHidden, bottom: screen.size.height - metrics.pageSeekTop)
+            case .queue: QueuePage(controlsHidden: $controlsHidden, bottom: screen.size.height - metrics.pageSeekTop)
             }
         }
         .frame(width: screen.size.width, height: screen.size.height, alignment: .top)
@@ -215,7 +252,7 @@ struct PlayerSheet: View {
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title).type(14, .semibold, em: -0.03).foregroundStyle(.white).lineLimit(1)
-                Text(track.artist).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                Text(track.artist).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.94)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -272,6 +309,7 @@ struct PlayerSheet: View {
     private var sheetDrag: some Gesture {
         DragGesture(minimumDistance: 10)
             .onChanged { value in
+                guard !seeking else { return }
                 let x = value.translation.width, y = value.translation.height
                 if axis == nil { axis = abs(x) > abs(y) ? .horizontal : .vertical }
                 if axis == .horizontal {
@@ -284,6 +322,7 @@ struct PlayerSheet: View {
                 }
             }
             .onEnded { value in
+                guard axis != nil else { return }
                 defer { axis = nil }
                 let velocity = value.velocity
                 if axis == .horizontal {

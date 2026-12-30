@@ -74,6 +74,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the original stays")
     }
 
+    /// At this file's sample rate 440 Hz belongs in band 16 of the 40.
+    func testSoundBarsShowTheRealPitch() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Pitch.wav")
+        try Self.tone(seconds: 3).write(to: file)
+        let spectrum = Spectrum()
+        let found = await spectrum.levels(of: file, at: 1.5)
+        let levels = try XCTUnwrap(found)
+        let loudest = try XCTUnwrap(levels.indices.max { levels[$0] < levels[$1] })
+        XCTAssertEqual(levels.count, Spectrum.bands)
+        XCTAssertTrue((15...17).contains(loudest), "band \(loudest)")
+        XCTAssertLessThan(levels[35], levels[loudest] / 2)
+        let past = await spectrum.levels(of: file, at: 9)
+        XCTAssertNil(past, "past the end of the song")
+    }
+
     /// A quiet 440 Hz WAV file, 16-bit mono.
     private static func tone(seconds: Int) -> Data {
         let rate = 22_050

@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Title and buttons beside the small cover, above the lyrics and the queue.
+/// The song's name beside the small cover, above the lyrics and the queue.
 struct PageHeader: View {
     let track: Track
     let page: PlayerPage
     let video: Bool
-    let show: (PlayerPage?) -> Void
-    @Environment(PlayerModel.self) private var player
 
     var body: some View {
         HStack(spacing: 7) {
@@ -15,18 +13,32 @@ struct PageHeader: View {
                 Text(track.artist).type(14, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if page == .queue { LikeButton(track: track) }
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, video ? 36 : 36 + 60 + 18)
+        .padding(.trailing, Theme.playerInset)
+    }
+}
+
+/// The round buttons above the seek bar on the lyrics and the queue.
+struct PageButtons: View {
+    let track: Track
+    let page: PlayerPage
+    @Environment(PlayerModel.self) private var player
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        VStack(spacing: 7) {
+            RoundButton(icon: "chevron.up", label: "More", lit: false) { router.menu = MenuTarget(track: track, fromPlayer: true) }
             if page == .queue {
                 RoundButton(icon: "shuffle", label: "Shuffle", lit: player.queue.shuffled) { player.toggleShuffle() }
                 RoundButton(icon: player.queue.repeatMode == .one ? "repeat.1" : "repeat", label: repeatLabel,
                             lit: player.queue.repeatMode != .off) { player.cycleRepeat() }
             } else {
-                RoundButton(icon: "list.bullet", label: "Show queue", lit: false) { show(.queue) }
+                LikeButton(track: track)
             }
-            LikeButton(track: track)
         }
-        .foregroundStyle(.white)
-        .padding(.leading, video ? 36 : 36 + 60 + 14)
-        .padding(.trailing, Theme.playerInset)
     }
 
     private var repeatLabel: String {
@@ -55,7 +67,7 @@ struct LyricsPage: View {
                 ScrollView {
                     Text(text).type(22, .bold, em: -0.03).lineSpacing(9).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 44).padding(.vertical, 24)
+                        .padding(.horizontal, 36).padding(.vertical, 24)
                 }
                 .contentMargins(.bottom, bottom + 60, for: .scrollContent)
                 .scrollIndicators(.hidden)
@@ -71,17 +83,15 @@ struct LyricsPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: "\(touches)|\(isSynced)|\(player.current?.id ?? "")") {
+        .task(id: "\(touches)|\(player.lyrics.isSynced)|\(player.current?.id ?? "")") {
             // Three and a half quiet seconds: hide the controls and go back to the line being sung.
-            guard isSynced else { return }
+            guard player.lyrics.isSynced else { return }
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled else { return }
             browsing = false
             if player.isPlaying, !UIAccessibility.isVoiceOverRunning { withAnimation(Motion.tabs) { controlsHidden = true } }
         }
     }
-
-    private var isSynced: Bool { if case .synced = player.lyrics.state { true } else { false } }
 
     private func note(_ text: String) -> some View {
         Text(text).type(16, .semibold).foregroundStyle(.white.opacity(0.6)).padding(.bottom, bottom * 0.6)
@@ -94,7 +104,7 @@ struct LyricsPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
                         LyricRow(line: line, next: lines.indices.contains(line.id + 1) ? lines[line.id + 1].time : player.duration,
-                                 distance: line.id - (current ?? -1), sharp: browsing)
+                                 words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing)
                             .id(line.id)
                             .onTapGesture {
                                 browsing = false
@@ -139,9 +149,11 @@ struct LyricsPage: View {
 struct LyricRow: View {
     let line: LyricLine
     let next: TimeInterval
+    let words: [TimedWord]
     /// 0 is the line being sung, 1 the one after it.
     let distance: Int
     let sharp: Bool
+    @Environment(PlayerModel.self) private var player
 
     var body: some View {
         Group {
@@ -149,10 +161,17 @@ struct LyricRow: View {
                 // A short gap needs no dots.
                 if next - line.time >= 4 { InterludeDots(line: line, next: next, active: distance == 0) } else { Color.clear.frame(height: 1) }
             } else {
-                Text(line.text)
-                    .type(32, distance == 0 ? .extrabold : .bold, em: -0.045)
-                    .lineSpacing(1)
-                    .padding(.vertical, 10)
+                Group {
+                    if distance == 0 {
+                        // The words light up one after the other.
+                        TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { _ in lit(at: player.now) }
+                    } else {
+                        Text(line.text)
+                    }
+                }
+                .type(32, .bold, em: -0.045)
+                .lineSpacing(1)
+                .padding(.vertical, 10)
             }
         }
         .foregroundStyle(.white)
@@ -160,12 +179,19 @@ struct LyricRow: View {
         .opacity(opacity)
         .scaleEffect(scale, anchor: .leading)
         .blur(radius: sharp ? 0 : [0, 1.7, 4][min(abs(distance), 2)])
-        .padding(.horizontal, 44)
+        .padding(.horizontal, 36)
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.42), value: distance)
         .animation(.easeInOut(duration: 0.3), value: sharp)
         .accessibilityAddTraits(distance == 0 ? [.isButton, .isSelected] : .isButton)
         .accessibilityHidden(line.text.isEmpty)
+    }
+
+    private func lit(at time: TimeInterval) -> Text {
+        words.enumerated().reduce(Text("")) { text, item in
+            let word = Text((item.offset == 0 ? "" : " ") + item.element.text)
+            return text + word.foregroundStyle(.white.opacity(0.36 + 0.64 * item.element.sung(time)))
+        }
     }
 
     private var opacity: Double { distance == 0 ? 1 : distance == 1 ? 0.5 : distance < 0 ? 0.24 : 0.38 }
@@ -224,15 +250,15 @@ struct QueuePage: View {
                 }
             }
             if let current = queue.current {
-                header("Now playing") {}
+                header("Now Playing") {}
                 row(current, playing: true)
             }
             if queue.upcoming.isEmpty {
-                header("Continue playing") {}
+                header("Continue Playing") {}
                 Text("The queue is empty").type(14, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45))
                     .queueRow()
             } else {
-                header(manual.isEmpty ? "Continue playing" : "Next in queue", subtitle: manual.isEmpty ? from : nil) {}
+                header(manual.isEmpty ? "Continue Playing" : "Next in queue", subtitle: manual.isEmpty ? from : nil) {}
                 ForEach(Array(queue.upcoming)) { item in
                     row(item, handle: true)
                         .swipeActions(edge: .trailing) { removeButton(item) }
@@ -262,7 +288,7 @@ struct QueuePage: View {
         })
     }
 
-    private var from: String? { player.queue.title.isEmpty ? nil : "From \(player.queue.title)" }
+    private var from: String? { player.queue.title.isEmpty ? nil : "Queue from \(player.queue.title)" }
 
     private func removeButton(_ item: QueueItem) -> some View {
         Button(role: .destructive) { player.editQueue { $0.remove(id: item.id) } } label: { Label("Remove", systemImage: "minus.circle") }

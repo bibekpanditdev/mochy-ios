@@ -9,6 +9,8 @@ final class PlayerModel {
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var rate: Float = 1
+    /// The speed while a finger holds a skip button.
+    private(set) var boost: Float?
     private(set) var sleepAt: Date?
     var problem: String?
     let lyrics: LyricsModel
@@ -39,6 +41,8 @@ final class PlayerModel {
 
     var current: Track? { queue.current?.track }
     var isYouTube: Bool { current?.source == .youtube }
+    /// The exact position, for things drawn every frame. `time` moves ten times a second.
+    var now: TimeInterval { isPlaying ? source?.time ?? time : time }
 
     init(library: Library) {
         self.library = library
@@ -113,6 +117,12 @@ final class PlayerModel {
         self.rate = rate
         source?.setRate(rate)
         nowPlaying.update(self)
+    }
+
+    /// Plays slower or faster for a moment. Nil goes back to the speed from the menu.
+    func setBoost(_ boost: Float?) {
+        self.boost = boost
+        source?.setRate(boost ?? rate)
     }
 
     func cycleRepeat() { queue.repeatMode = queue.repeatMode.next }

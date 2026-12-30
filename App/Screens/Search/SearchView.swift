@@ -46,6 +46,12 @@ struct SearchView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
     @FocusState private var focused: Bool
+    @State private var filter = Filter.all
+
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All", songs = "Songs", artists = "Artists", albums = "Albums", playlists = "Playlists", youTube = "YouTube"
+        var id: String { rawValue }
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -107,44 +113,80 @@ struct SearchView: View {
         let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
 
-        if let top = songs.first {
-            header("Top result", rule: false)
+        chips
+        if filter == .all, let top = songs.first {
+            header("Top Results", rule: false)
             TopResult(track: top) { player.play(songs, title: "Search") }
         }
-        if songs.count > 1 {
-            header("From your library")
-            ForEach(Array(songs.enumerated().dropFirst().prefix(8)), id: \.element.id) { i, track in
-                TrackRow(track: track) { player.play(songs, at: i, title: "Search") }
-                    .padding(.vertical, 5)
-            }
-            .padding(.horizontal, Theme.pageInset)
+        if shows(.songs), songs.count > (filter == .all ? 1 : 0) {
+            header("Songs", rule: filter == .all)
+            rows(filter == .all ? Array(songs.prefix(6)) : songs, title: "Search")
         }
-        if !artists.isEmpty {
-            header("Artists")
+        if shows(.artists), !artists.isEmpty {
+            header("Artists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(artists) { artist in
                     CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
                 }
             }
         }
-        if !albums.isEmpty {
-            header("Albums")
+        if shows(.albums), !albums.isEmpty {
+            header("Albums", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(albums) { album in
                     CoverCard(title: album.title, subtitle: album.artist, action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
                 }
             }
         }
-        if !playlists.isEmpty {
-            header("Playlists")
+        if shows(.playlists), !playlists.isEmpty {
+            header("Playlists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(playlists) { playlist in
                     CoverCard(title: playlist.name, subtitle: "Playlist", action: { router.open(.playlist(playlist.id)) }) { PlaylistCover(playlist: playlist) }
                 }
             }
         }
-        header("YouTube", rule: !songs.isEmpty)
-        youTube
+        if shows(.youTube) {
+            header("YouTube", rule: filter == .all && !songs.isEmpty)
+            youTube
+        } else if (filter == .songs && songs.isEmpty) || (filter == .artists && artists.isEmpty) || (filter == .albums && albums.isEmpty) || (filter == .playlists && playlists.isEmpty) {
+            NothingToShow(text: "Nothing in your library matches “\(model.text)”.")
+        }
+    }
+
+    private func shows(_ part: Filter) -> Bool { filter == .all || filter == part }
+
+    private var chips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Filter.allCases) { item in
+                    Button { Haptic.tick(); withAnimation(Motion.tabs) { filter = item } } label: {
+                        Text(item.rawValue).type(15, .medium)
+                            .foregroundStyle(item == filter ? .black : .white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 34)
+                            .background(item == filter ? .white : Theme.field, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressBounce(scale: 0.95))
+                    .accessibilityAddTraits(item == filter ? .isSelected : [])
+                }
+            }
+        }
+        .contentMargins(.horizontal, Theme.pageInset, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .padding(.top, -4).padding(.bottom, 30)
+    }
+
+    private func rows(_ tracks: [Track], title: String) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, track in
+                if i > 0 { Theme.divider.frame(height: 1) }
+                TrackRow(track: track, style: .result) { focused = false; player.play(tracks, at: i, title: title) }
+                    .padding(.vertical, 8)
+            }
+        }
+        .padding(.horizontal, Theme.pageInset)
     }
 
     @ViewBuilder private var youTube: some View {
@@ -156,11 +198,7 @@ struct SearchView: View {
         case .found(let tracks) where tracks.isEmpty:
             note("YouTube found nothing.")
         case .found(let tracks):
-            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, track in
-                TrackRow(track: track) { focused = false; player.play(tracks, at: i, title: "YouTube") }
-                    .padding(.vertical, 5)
-            }
-            .padding(.horizontal, Theme.pageInset)
+            rows(tracks, title: "YouTube")
         case .failed(let message):
             VStack(alignment: .leading, spacing: 14) {
                 note(message)
@@ -230,20 +268,28 @@ struct TopResult: View {
 
     var body: some View {
         Button { Haptic.tap(); play() } label: {
-            HStack(spacing: 13) {
-                CoverImage(track.cover).frame(width: 76, height: 76).clipShape(RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).type(18, .bold).foregroundStyle(.white).lineLimit(1)
-                    Text("Song · \(track.artist)").type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                CoverImage(track.cover).frame(width: 108, height: 108).clipShape(RoundedRectangle(cornerRadius: 8))
+                Spacer(minLength: 0)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).type(18, .bold).foregroundStyle(.white)
+                        Text("Song • by \(track.artist)").type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary)
+                    }
+                    .lineLimit(1)
+                    Spacer()
+                    Image("playGlyph").resizable().scaledToFit().frame(height: 22).foregroundStyle(.black)
+                        .frame(width: 46, height: 46).background(.white, in: Circle())
                 }
-                Spacer()
-                Image("playGlyph").resizable().scaledToFit().frame(height: 15).foregroundStyle(Theme.pillContent)
-                    .frame(width: 40, height: 40).background(Theme.pill, in: Circle())
             }
-            .padding(12)
-            .background(Theme.tile, in: RoundedRectangle(cornerRadius: 18))
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 200, maxHeight: 200, alignment: .leading)
+            .background { CoverImage(track.cover).blur(radius: 40, opaque: true).overlay(.black.opacity(0.62)) }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.06), lineWidth: 1) }
         }
         .buttonStyle(PressBounce(scale: 0.97))
+        .accessibilityElement(children: .combine)
         .padding(.horizontal, Theme.pageInset)
     }
 }

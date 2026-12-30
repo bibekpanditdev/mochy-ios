@@ -10,8 +10,8 @@ final class ScreenTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(_ argument: String) {
-        app.launchArguments = [argument, "-profileName", "Mochy fan"]
+    private func launch(_ argument: String, style: String = "Poster") {
+        app.launchArguments = [argument, "-profileName", "Mochy fan", "-playerStyle", style]
         app.launch()
     }
 
@@ -73,10 +73,10 @@ final class ScreenTests: XCTestCase {
         tap("category-Playlists")
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'Late drive'")).firstMatch.tap(); shot("playlist", after: 2)
         tap("back"); tap("back")
-        tap("wide-Liked"); shot("liked", after: 2); tap("back")
+        tap("category-Liked"); shot("liked", after: 2); tap("back")
 
         tap("tab-Settings"); shot("settings")
-        tap("tile-Settings"); shot("settings-preferences"); tap("back")
+        tap("tile-Open settings"); shot("settings-preferences"); tap("back")
         tap("tile-About"); shot("about"); tap("back")
     }
 
@@ -91,14 +91,16 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(element("play-pause").label, "Play")
         tap("play-pause")
         tap("like")
-        tap("player-menu"); shot("player-menu", after: 2)
+        // The song starts with a six-second break, so wait for a few lines.
+        shot("player-words", after: 6)
+        tap("player-menu"); shot("player-menu")
+        tap("menu-Other menu"); shot("song-menu", after: 2)
         app.swipeDown(velocity: .fast)
 
-        // The song starts with a six-second break, so wait for a few lines.
-        tap("card-deck"); shot("lyrics", after: 8)
+        tap("player-menu"); tap("menu-Lyrics"); shot("lyrics", after: 2)
         shot("lyrics-controls-hidden", after: 5)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        app.buttons["Show queue"].tap(); shot("queue", after: 2)
+        tap("card-deck"); shot("queue", after: 2)
         tap("player-handle"); shot("player-after-queue")
 
         // Swipe the cover for the next song, then pull the player down.
@@ -106,6 +108,14 @@ final class ScreenTests: XCTestCase {
         drag(CGVector(dx: 0.5, dy: 0.3), CGVector(dx: 0.5, dy: 0.95))
         XCTAssertTrue(element("mini-player").waitForExistence(timeout: 5))
         shot("mini-player-next-song")
+    }
+
+    func testFlagshipPlayer() {
+        launch("-demo", style: "Flagship")
+        tap("tab-Library"); tap("category-Albums")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+        tap("play-all"); tap("mini-player"); shot("player-flagship", after: 2)
+        tap("card-deck"); shot("lyrics-flagship", after: 6)
     }
 
     /// Needs the network. What YouTube shows is not checked, only that the player is on screen with room around it.
