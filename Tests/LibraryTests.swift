@@ -1,0 +1,89 @@
+import AVFoundation
+import XCTest
+@testable import MochyIOS
+
+@MainActor
+final class LibraryTests: XCTestCase {
+    private func song(_ id: String) -> Track { Track(id: id, title: "Song \(id)", artist: "Ada", album: "One", source: .demo) }
+
+    func testAddsEachSongOnceAndLikesSongsFromASearch() {
+        let library = Library(inMemory: true)
+        XCTAssertEqual(library.add([song("a"), song("b"), song("a")]), 2)
+        library.toggleLike(song("c"))
+        XCTAssertEqual(library.liked.map(\.id), ["c"])
+        XCTAssertEqual(library.tracks.count, 3)
+        XCTAssertEqual(library.albums.first?.tracks.count, 3)
+    }
+
+    func testDeletingASongTakesItOutOfPlaylists() {
+        let library = Library(inMemory: true)
+        let playlist = library.createPlaylist("Mix", tracks: [song("a"), song("b")])
+        library.add(song("b"), to: playlist)
+        XCTAssertEqual(library.playlist(playlist.id)?.trackIDs, ["a", "b"])
+        library.delete(song("a"))
+        XCTAssertEqual(library.playlist(playlist.id)?.trackIDs, ["b"])
+    }
+
+    func testReadsYouTubeReplies() throws {
+        let found = Data("""
+        {"items":[{"id":{"videoId":"aqz-KE-bpKQ"},"snippet":{"title":"Ada &amp; Bo - It&#39;s Us (Official Audio)","channelTitle":"Ada"}},
+                  {"id":{},"snippet":{"title":"A channel","channelTitle":"x"}}]}
+        """.utf8)
+        let tracks = try YouTubeSearch.tracks(from: found)
+        XCTAssertEqual(tracks.map(\.title), ["It's Us"])
+        XCTAssertEqual(tracks.map(\.artist), ["Ada & Bo"])
+        XCTAssertEqual(tracks.map(\.location), ["aqz-KE-bpKQ"])
+        XCTAssertEqual(YouTubeSearch.seconds("PT1H2M3S"), 3723)
+        XCTAssertEqual(YouTubeSearch.seconds("PT45S"), 45)
+        XCTAssertEqual(YouTubeSearch.seconds("live"), 0)
+    }
+
+    /// The whole path of source A: pick a file, copy it in, play it, delete it.
+    func testImportsAndPlaysAFile() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Test tone.wav")
+        try Self.tone(seconds: 3).write(to: file)
+        let junk = FileManager.default.temporaryDirectory.appending(path: "broken.mp3")
+        try Data("not music".utf8).write(to: junk)
+
+        let read = await ImportedMusic.read([file, junk, file])
+        XCTAssertEqual(read.failed, ["broken.mp3"])
+        let library = Library(inMemory: true)
+        XCTAssertEqual(library.add(read.tracks), 1, "the same file twice is one song")
+        let track = try XCTUnwrap(library.tracks.first)
+        XCTAssertEqual(track.title, "Test tone")
+        XCTAssertEqual(track.duration, 3, accuracy: 0.1)
+
+        let player = PlayerModel(library: library)
+        player.play([track], title: "Test")
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNil(player.problem)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertGreaterThan(player.time, 0.3)
+        player.seek(to: 2)
+        player.pause()
+        XCTAssertEqual(player.time, 2, accuracy: 0.2)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(library.tracks.first?.plays, 1)
+
+        let copy = ImportedMusic.folder.appending(path: track.location)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        player.forget(track)
+        library.delete(track)
+        XCTAssertNil(player.current)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the original stays")
+    }
+
+    /// A quiet 440 Hz WAV file, 16-bit mono.
+    private static func tone(seconds: Int) -> Data {
+        let rate = 22_050
+        var data = Data()
+        func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        let bytes = rate * seconds * 2
+        data.append(Data("RIFF".utf8)); put(UInt32(36 + bytes)); data.append(Data("WAVEfmt ".utf8))
+        put(UInt32(16)); put(UInt16(1)); put(UInt16(1)); put(UInt32(rate)); put(UInt32(rate * 2)); put(UInt16(2)); put(UInt16(16))
+        data.append(Data("data".utf8)); put(UInt32(bytes))
+        for i in 0..<(rate * seconds) { put(Int16(3000 * sin(Double(i) * 2 * .pi * 440 / Double(rate)))) }
+        return data
+    }
+}

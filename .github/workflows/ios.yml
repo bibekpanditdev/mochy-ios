@@ -1,0 +1,80 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Without pipefail a failed build would look green behind xcbeautify.
+    shell: bash -eo pipefail {0}
+
+jobs:
+  test:
+    name: Tests and screenshots
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVICE: platform=iOS Simulator,name=iPhone 16 Pro,OS=18.5
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild build-for-testing -project MochyIOS.xcodeproj -scheme MochyIOS \
+            -destination "$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Unit tests
+        run: |
+          xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
+            -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSTests \
+            -resultBundlePath unit.xcresult | xcbeautify --renderer github-actions
+      - name: Screenshots of every screen
+        run: |
+          mkdir -p shots
+          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl status_bar "iPhone 16 Pro" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
+            -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests \
+            -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-reports
+          path: "*.xcresult"
+          retention-days: 7
+
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for iPhone
+        run: |
+          xcodebuild build -project MochyIOS.xcodeproj -scheme MochyIOS -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Pack
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/MochyIOS.app Payload/
+          zip -qry MochyIOS-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MochyIOS-unsigned
+          path: MochyIOS-unsigned.ipa

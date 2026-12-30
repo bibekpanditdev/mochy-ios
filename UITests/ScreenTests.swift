@@ -1,0 +1,126 @@
+import XCTest
+
+/// Walks through the app with demo songs and saves a picture of every screen.
+/// The workflow passes the folder as TEST_RUNNER_SHOTS; without it the pictures only go into the test report.
+final class ScreenTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+    }
+
+    private func launch(_ argument: String) {
+        app.launchArguments = [argument, "-profileName", "Mochy fan"]
+        app.launch()
+    }
+
+    private func shot(_ name: String, after seconds: TimeInterval = 1.2) {
+        Thread.sleep(forTimeInterval: seconds)
+        let picture = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: picture)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        do { try picture.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png")) }
+        catch { XCTFail("Could not save \(name): \(error)") }
+    }
+
+    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let target = element(id)
+        guard target.waitForExistence(timeout: 8) else { return XCTFail("No \(id) on screen", file: file, line: line) }
+        target.tap()
+    }
+
+    private func drag(_ from: CGVector, _ to: CGVector) {
+        app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
+    }
+
+    func testEmptyApp() {
+        launch("-empty")
+        shot("home-empty", after: 3)
+        tap("tab-Search"); shot("search-empty")
+        tap("tab-Library"); shot("library-empty")
+    }
+
+    func testBrowsing() {
+        launch("-demo")
+        shot("home", after: 3)
+        app.swipeUp(); shot("home-scrolled")
+        app.swipeUp(); shot("home-end")
+
+        tap("tab-Search"); shot("search")
+        tap("search-field"); shot("search-focused")
+        element("search-field").typeText("light"); shot("search-results")
+        element("search-field").typeText("\n"); shot("search-youtube-no-key", after: 2)
+
+        tap("tab-Library"); shot("library")
+        tap("part-History"); shot("library-history")
+        tap("part-Genres"); shot("library-genres")
+        tap("part-All")
+        tap("category-Songs"); shot("songs"); tap("back")
+        tap("category-Albums"); shot("albums")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap(); shot("album", after: 2)
+        app.swipeUp(); shot("album-scrolled")
+        tap("back"); tap("back")
+        tap("category-Artists")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Mira Sol'")).firstMatch.tap(); shot("artist", after: 2)
+        app.swipeUp(); shot("artist-scrolled")
+        tap("back"); tap("back")
+        tap("category-Playlists")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Late drive'")).firstMatch.tap(); shot("playlist", after: 2)
+        tap("back"); tap("back")
+        tap("wide-Liked"); shot("liked", after: 2); tap("back")
+
+        tap("tab-Settings"); shot("settings")
+        tap("tile-Settings"); shot("settings-preferences"); tap("back")
+        tap("tile-About"); shot("about"); tap("back")
+    }
+
+    func testPlayer() {
+        launch("-demo")
+        tap("tab-Library"); tap("category-Albums")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+        tap("play-all"); shot("mini-player", after: 2)
+        tap("mini-player"); shot("player", after: 2)
+
+        tap("play-pause"); shot("player-paused")
+        XCTAssertEqual(element("play-pause").label, "Play")
+        tap("play-pause")
+        tap("like")
+        tap("player-menu"); shot("player-menu", after: 2)
+        app.swipeDown(velocity: .fast)
+
+        // The song starts with a six-second break, so wait for a few lines.
+        tap("card-deck"); shot("lyrics", after: 8)
+        shot("lyrics-controls-hidden", after: 5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.buttons["Show queue"].tap(); shot("queue", after: 2)
+        tap("player-handle"); shot("player-after-queue")
+
+        // Swipe the cover for the next song, then pull the player down.
+        drag(CGVector(dx: 0.8, dy: 0.3), CGVector(dx: 0.2, dy: 0.3)); shot("player-next-song", after: 2)
+        drag(CGVector(dx: 0.5, dy: 0.3), CGVector(dx: 0.5, dy: 0.95))
+        XCTAssertTrue(element("mini-player").waitForExistence(timeout: 5))
+        shot("mini-player-next-song")
+    }
+
+    /// Needs the network. What YouTube shows is not checked, only that the player is on screen with room around it.
+    func testYouTubePlayer() {
+        launch("-demo")
+        tap("tab-Search"); tap("search-field")
+        element("search-field").typeText("bunny")
+        tap("track-yt-aqz-KE-bpKQ")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+        shot("player-youtube", after: 10)
+        let frame = app.webViews.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(frame.width, 200)
+        XCTAssertGreaterThanOrEqual(frame.height, 200)
+        if app.alerts.firstMatch.exists { app.alerts.buttons["OK"].tap() }
+        tap("player-handle")
+        XCTAssertTrue(element("mini-player").waitForExistence(timeout: 5))
+    }
+}

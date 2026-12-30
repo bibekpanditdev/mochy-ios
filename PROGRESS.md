@@ -21,10 +21,19 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 
 - Build new in SwiftUI. Do the phone capture when the phone is connected.
 
+## Steps 3 and 4: the app
+
+- Written: every screen in PLAN.md, file and YouTube playback, queue, lyrics, playlists and likes.
+- Written: unit tests, a UI test that photographs every screen, the GitHub Actions workflow, README and INSTALL.
+- **Nothing has been compiled or run yet.** This PC has no Swift compiler; the first build happens on GitHub.
+- Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
+
 ## Next
 
-Step 3: SwiftUI design system, then the screens in [PLAN.md](PLAN.md).
+Step 5: create the GitHub repository (needs an OK), push, and fix the build until it is green.
+Then steps 6 and 7: compare with the Android app, fix the differences, hand over.
 
 ## Waiting on
 
-- Phone connected with USB debugging allowed.
+- An OK to create the GitHub repository, public or private.
+- Phone connected with USB debugging allowed. Last check: not detected.
