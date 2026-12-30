@@ -185,7 +185,7 @@ struct HomeView: View {
             content()
         }
         // The rows come in one after the other, the first six of them.
-        .reveal(min(order.shown.firstIndex(of: part) ?? 0, 6))
+        .reveal(order.shown.firstIndex(of: part) ?? 0)
     }
 
     private func songCard(_ track: Track, in list: [Track], _ title: String) -> some View {

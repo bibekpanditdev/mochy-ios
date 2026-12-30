@@ -58,7 +58,7 @@ struct LibraryView: View {
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 category("Songs", kept.count, kept.map(\.cover), .songs)
-                category("Playlists", library.playlists.count, library.playlists.flatMap(library.tracks(in:)).map(\.cover), .playlists)
+                category("Playlists", library.playlists.count, library.playlists.flatMap { library.tracks(in: $0) }.map(\.cover), .playlists)
                 category("Albums", library.albums.count, library.albums.map(\.cover), .albums)
                 category("Artists", library.artists.count, library.artists.map(\.cover), .artists)
             }
