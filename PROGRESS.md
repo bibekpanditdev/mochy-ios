@@ -12,11 +12,19 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - `reference/Mochy-Music`: main at 079c5e5, version 10.6.7, package `com.mochy.mochymusic`.
 - `reference/NatuneGroup-Mochy`: dev at e4cd647. Its Mochy UI is on `dev`; `main` is plain Metrolist.
 
-## Waiting on
+## Step 1: study
 
-1. Phone connected and authorised for USB debugging.
-2. Decision: use the NatuneGroup client, or build new in SwiftUI.
+- Done from source: [docs/UI_SPEC.md](docs/UI_SPEC.md).
+- Not done: phone screenshots and clips in `docs/ui/`. The phone was still not detected on the last check.
+
+## Decisions
+
+- Build new in SwiftUI. Do the phone capture when the phone is connected.
 
 ## Next
 
-Step 1: capture every screen to `docs/ui/`, then write `docs/UI_SPEC.md`.
+Step 3: SwiftUI design system, then the screens in [PLAN.md](PLAN.md).
+
+## Waiting on
+
+- Phone connected with USB debugging allowed.

@@ -1,0 +1,274 @@
+# Mochy UI spec
+
+What the iOS app has to look and move like, with the file each value came from.
+
+- **Source:** [realidkroo/Mochy-Music](https://github.com/realidkroo/Mochy-Music) v10.6.7, commit `079c5e5`, GPL-3.0.
+- **Paths** are relative to `app/src/main/kotlin/com/mochyy/mochymusic/` unless they start with `res/`.
+- **Units:** Android dp and sp are written as pt. ζ is the damping ratio, s the stiffness.
+- **Status:** read from source only. No screen has been checked on the phone yet. Anything marked *(check on phone)* is a reading of the code that a screenshot should confirm.
+
+## 1. Rules that apply everywhere
+
+| Topic | Value | Source |
+|---|---|---|
+| Appearance | Dark only: `ForceDarkTheme = true`. There is no light mode to copy. | `ui/theme/Theme.kt` |
+| Spring conversion | SwiftUI `spring(response: 2π/√s, dampingFraction: ζ)` | n/a |
+| Bounce setting | Springs built with a motion group's plain `spring()` get half the bounce: ζ' = 1 − (1 − ζ)·0.5 | `ui/motion/*` |
+| Tween setting | Standard-easing tweens run 1.25× longer than written | `ui/motion/*` |
+| Reduce Motion | iOS only: replace moves, parallax and the ambient loop with fades | our addition |
+
+### Motion groups (`ui/motion/*`, `ui/utils/MochyMotion.kt`)
+
+| Group | Duration (s) | Bounce | Used for |
+|---|---|---|---|
+| SHEETS | .42 | .05 | sheets and overlays; closing never overshoots |
+| PLAYER | .46 | 0 | player opening and closing |
+| PAGES | .40 | .05 | page slides; the crossfade is 0.9× as long |
+| BARS | .38 | .05 | collapsing headers, bars |
+| TABS | .40 | .08 | pills, page switches, morphs |
+| TAPS | .30 | .12 | presses, badges |
+| FADES | .35 | bezier(.3,.7,.1,1) | fades |
+
+## 2. Design tokens
+
+### Colour (`ui/theme/Theme.kt`, `ui/screens/search/SearchDesign.kt`, `ui/component/detail/PlaylistDetail.kt`)
+
+| Token | Value |
+|---|---|
+| Background, surface | `#000000` |
+| Text | white |
+| Primary / on primary | `#E0E0E0` / black |
+| Primary container | `#333333` |
+| Secondary / container | `#B0B0B0` / `#2C2C2C` |
+| Surface variant | `#1A1A1A` |
+| Default theme colour | `#8E8E8E` |
+| Skeleton "bone" | `#D9D9D9` at 22% |
+| Gradient fallback | `#595959` → `#0D0D0D` |
+| Search field / focused | `#141416` / `#1E1E21` |
+| Tile / high tile | `#121214` / `#1C1C1F` |
+| Divider | `#232326` |
+| Secondary text / placeholder | `#9A9AA0` / `#77777D` |
+| Light pill fill / content | white 64% / `#2F2F2F` |
+| Chip track / chip / selected | `#161618` / `#232326` / `#3D3D41` |
+| Settings card / selected | `#171718` / `#2B2B2F` |
+| Profile card | `#131313` |
+
+### Type (`ui/theme/Type.kt`)
+
+Inter, bundled, SIL Open Font License 1.1 (`app/src/main/assets/licenses/ofl-1.1.txt`), so it may be reused with its licence text. Default weight SemiBold, letter spacing −0.05em.
+
+| Style | Size / line |
+|---|---|
+| Display | 57/64, 45/52, 36/44 |
+| Headline | 32/40, 28/36, 24/32 |
+| Title | 22/28, 16/24, 14/20 |
+| Body | 16/24, 14/20, 12/16 |
+| Label | 14/20, 12/16, 11/16 |
+
+### Shape and size (`constants/Dimensions.kt`, `ui/component/ContainerTransform.kt`)
+
+Corner scale 4, 8, 12, 16, 28. Home card corner 25. List thumbnail 48 with corner 6. Grid thumbnail corner 12. Mini player and tab bar 64 high. Player side padding 32.
+
+### Glass chrome (`ui/component/FrostedGlass.kt`, `GlassKit.kt`)
+
+Fill `#131313` at 78% over a blur of radius 48. Inside edge: 2 physical px, white 5%. Shadow: radius 6.3, spread 2, black 12%. Top highlight white 10%. Grain alpha .035.
+
+### Press feedback
+
+- `pressBounce`: scales down with ζ1 s1600, back up with ζ.38 s520.
+- `press3D`: tilts 7° and scales to .97 toward the finger, ζ1 s420. The tab bar uses 4° and .985.
+
+### Icons
+
+The tab icons, play, skip, heart and Mochy mark are vector paths in the GPL-3.0 repo (`res/raw/*.svg`, `res/drawable/*.xml`) and are redrawn as SwiftUI shapes. Other icons are Material Symbols on Android; iOS uses SF Symbols instead. The anime artwork and brand logos in `res/drawable-nodpi` are **not** copied, because their reuse rights are unclear.
+
+## 3. Tab bar
+
+`ui/component/AppNavigation.kt`, `ui/component/NavPill.kt`, `ui/screens/Screens.kt`
+
+- Tabs: Home, Search, Library, Settings. Icons only, 22 for the first two and 24 for the last two.
+- Glass capsule 64 high, 24 from the sides, 8 from the bottom inset.
+- Unlit icons 70% opacity. The lit (filled) icon crossfades in over 200ms.
+- Lit pill sits 8 inside the bar with a gap of 4. Its leading edge uses ζ.93 s560 and its trailing edge ζ.95 s270, so it stretches as it travels.
+- Touching the pill lifts it (ζ.74 s420): it grows 3 and gets 1.7× brighter. It settles with ζ.88 s260. It can be dragged across tabs, with a haptic tick at each.
+- A tapped icon bounces to .85.
+- Tapping the current tab pops to its root, then scrolls to the top. Double-tapping Search focuses the field.
+
+## 4. Mini player
+
+`ui/player/MorphingCover.kt`, `ui/component/BottomSheet.kt`
+
+- Same glass, 64 high, 4 above the tab bar.
+- Art 48×48, 8 from the edge. Text starts 12 after it. Play and skip have 36pt targets, 8 apart, 12 from the end.
+- The art is the full player's cover: it grows with the sheet's progress.
+- Swipe up or tap to open. Swipe sideways to change song: commits at 40pt or a 500–600pt/s fling.
+
+## 5. Full player ("Flagship", the default)
+
+`ui/player/BottomSheetPlayer.kt`, `ui/player/flagship/*`
+
+### Layout, top to bottom
+
+1. **Handle** (`PlayerHandle.kt`): 100×5 bar, its centre 10 below the status bar. Bends into a 44×10 chevron while dragged (ζ.82 s420). Opacity .6, fading to .15 after 4s. Target 150×28. Tap closes.
+2. **Cover:** edge to edge, top 63% of the height (limits .42 to .74). Scale 1.05 playing. The alternative square card is width − 64, corner 22, scale .94 paused.
+3. **Frost** over the cover's lower part: starts at .50H, 70% at .565H, full just below, radius 40. Black shade from 0 to .34, smoothstep .45H to .6H.
+4. **Song row:** padding 32. Title 22 bold white, artist 16 white 70%. Format badge 8 after the title. Two 34pt round buttons 7 apart (like, menu): fill white 22%, lit 38%; press .86, ζ.54 s720. The menu chevron turns 180° (ζ.55 s380).
+5. **Seek bar**, 16 below (`PlayerProgressSlider.kt`, `SeekBarStyles.kt`): row 28; track 7, growing to 14 while held (ζ.72 s520). Played part white, rest white 34%. Times 12pt white 85%, inset 36; they drop 4 and grow 10% while held. Pulling past an end stretches it up to 26 and springs back (ζ.45 s420).
+6. **Transport:** unit = width/1172, clamped to .18–.42. Button centres at .215, .5 and .785 of the width, 76pt targets.
+   - Play/pause swap: squash to .5 in 110ms, swap, spring back (ζ.34 s420).
+   - Skip triangles travel one step per tap (ζ.6 s320). Disabled opacity .36.
+   - Hold previous for 0.5× and next for 2×, with a badge (13 bold black on white 92%).
+7. **Card deck** (`PlayerBottomCardStack.kt`): see below.
+
+### Card deck
+
+- Two stacked cards at the bottom, Lyrics and Queue. Front card 46 high, corner 24; the back card peeks 7 above it, scaled .94, inset 10. Both run off the bottom of the screen.
+- Front: fill white 2.5%, border 1.15 white 8%. Back: fill 1.2%, border 4%.
+- Swipe up flips the deck: travel 70, commits at 35% or 1.8 progress/s; ζ.78 s340; tick haptic.
+- Tap opens the front card's page. The card grows into the page.
+- Lyrics card: the current line, inset 18. Queue card: next song with 28pt art, corner 8.4, inset 14.
+
+### Ambient background (`AmbientBackdrop.kt`)
+
+A 4×4 grid of colours taken from the cover, drifting on a 100s loop at 30fps and quarter resolution. Formula, with p the point relative to the centre and t the loop phase:
+
+- rotate by `.32·sin(t) + .12·sin(3t+1.1)`, scale by `1 + .07·sin(2t+.6)`
+- warp by `.06·(sin(4.5y+2t), cos(4x−3t)) + .035·(sin(7(x+y)−4t), cos(6(x−y)+5t))`
+- blend grid colours with weights `exp(−1.25·d²)`, then darken by `1 − .16·smoothstep(.6, 1, y)`
+
+### Opening and closing
+
+Sheet springs ζ.90 s320 and ζ1 s420. The Lyrics and Queue pages open with ζ.92 s230 and close with ζ.98 s260 (`PlayerPageTransition.kt`). While a page opens, the player behind dims by up to 22%. Page rows rise from 120 lower, plus 26 for each further row, and fade in between 14% and 69% of the move.
+
+## 6. Home
+
+`ui/screens/HomeScreen.kt`, `ui/component/HomeCards.kt`, `HeroCarousel.kt`, `RevealOnAppear.kt`
+
+- Content inset 36, card spacing 15, 34 between sections.
+- **Top bar:** Mochy mark 31×34 at the left, 14 below the status bar; 36 round avatar at the right. Row 44.
+- **Hero:** 60% of the screen height, edge to edge. Advances every 5.5s; the slide takes 1150ms with bezier(.32,0,.15,1). Dimmed 36% with top and bottom scrims.
+  - Text is bottom left, 64 from the bottom: label (white 69%), title 24/28 bold up to 2 lines, then 11 below a 33pt pill (white 64%, content `#2F2F2F`). The pill resizes with ζ.75 s520. Page dots below.
+- **Section title:** 16/19 bold, −.06em, white 69%, with an 18pt chevron at 55%.
+- **Cover card:** 137 wide, corner 25, circular for artists. 8 below: title 14/17 semibold 92%, subtitle 12/15 medium 50%.
+- **Track grid:** 3 rows, scrolling sideways with snapping, columns 39 apart. Row 54 high, cover 54 with corner 14, title 15, 24pt more button (white 14%). Ranked rows add a 37pt-wide number, 22 bold.
+- **Video card:** aspect 314:247.
+- **Section order:** Recently played, Pinned, Most played, Recommendations, community, History, Live shows, Artists, Your playlists, Don't forget these songs, Music videos, All-time hits, Discover.
+- **Reveal:** skeletons fade out in 280ms, then content fades in over 520ms with bezier(.2,0,0,1), sliding up 20. Items follow 60ms apart, for the first 6.
+
+## 7. Search
+
+`ui/screens/search/SearchDesign.kt`, `SearchScreen.kt`, `OnlineSearchResult.kt`
+
+- Side padding 24. Title "Search" 34 bold in a 62pt block, 18 below the status bar; the avatar is at the right.
+- **Field:** capsule 48 high, `#141416`, `#1E1E21` when focused (220ms). Padding 16, text 15.
+- **Collapsing header** (Search, Library and Settings): past 24pt of scroll the title fades (gone at 62%), shrinks to 82% and moves up, and the field takes its place beside the avatar. It comes back below 6pt. BARS spring. A glass fade sits behind.
+- **Browse tiles:** 76 high, corner 14, two columns 10 apart. Horizontal gradient of the mood tint, 55% to 16%, over `#121214`. Title 15/17 semibold at 14; two fanned covers, −24° at 44pt and −6° at 48pt, at the right.
+- **Section header:** 1pt rule, 18 gap, 22 bold, 16 gap.
+- **While typing**, sections in order: from your library, top matches, suggestions, top result.
+- **Results:** top result card, songs, artists, albums, playlists. Rows: card with corner 18, 48pt art, padding 12/10.
+- **Empty field:** search history with remove buttons (48pt art, corner 8).
+
+## 8. Library
+
+`ui/screens/library/LibraryDesign.kt`, `LibraryHomeScreen.kt`, `LibraryTabs.kt`
+
+- Title "Library" with the Search header. The field filters the library.
+- **Tabs:** All, Local, Offline, History, Genres, Imported. Pills in a track (padding 3, gap 4), 13 semibold, minimum height 28.
+- **All tab, in order:** pinned grid (3 wide, corner 18, art only), category cards two across, then wide cards.
+  - Category card: 78 high, corner 16, `#121214`; label 15 bold, count 34/36 bold `#9A9AA0`; two fanned covers tucked into the bottom-right corner, 46pt, rotated −9° and 7°, the back one at 55%.
+  - Wide card: 104 high, corner 18, 60pt covers. Used for Liked and Recently added.
+- **Lists** (songs, albums, artists, playlists): the Home track row with a 54pt cover, grouped under 22 bold letter headers.
+- **Empty states:** "Nothing to show" centred, 14 medium `#9A9AA0`.
+
+The iOS app has no downloads, so it leaves out **Offline**. It also leaves out **Imported**, which is about other music services.
+
+## 9. Playlist, album and artist
+
+`ui/component/detail/PlaylistDetail.kt` holds the pages in use. `PlaylistScreenHeader.kt`, `DetailActionRow.kt`, `DetailTrackRow.kt` and `DetailCollapsingTopBar.kt` are referenced nowhere else in the UI folder, so they are ignored.
+
+### Playlist and album
+
+- Page colour comes from the cover. The cover is edge to edge at 60% of the screen height, with a black 34% fade over its top 24%, melting into the page colour from 56% to 100%.
+- It moves up at 80% of scroll speed and softens as it leaves.
+- **Header text**, inset 36, bottom left: title 24/28 bold −.06em, creators 15 bold with 16pt avatars overlapping at 11, stats 11 semibold white 62%.
+- **Buttons**, 16 below: 33pt play pill (icon 15, label 16 bold, white 64%), then round 33pt shuffle (spins 360° in 520ms), search and save.
+- **Track row:** 39pt cover, corner 9, padding 9. Title 14/17 semibold white 94%, subtitle 11.5/14 medium 55%. More button 36. A press lights a pill across the row.
+- **Collapsed bar:** the 30pt back circle grows into a 99×47 pill holding a small cover.
+- **End of list:** a till-receipt line in monospace type, with the song count and total time.
+
+### Artist (`ui/screens/artist/ArtistScreen.kt`, `ArtistDesign.kt`)
+
+- Banner with frosted edges. Avatar 96 round, then name 36/40 bold, stats, and play and like pills.
+- Latest release card: 98 high, corner 22, white 8% with a 13% border.
+- Then: top songs (Home track grid), albums, singles and EPs, videos, featured on, similar artists, in your library, about.
+
+## 10. Lyrics
+
+`ui/player/LyricsScreen.kt`, `LyricsGlowLine.kt`, `LyricsInterludeDots.kt`, `LyricsStagger.kt`
+
+- Header: the cover shrinks to 60×60 at x 36, 28 below the status bar, corner 12, with title and artist beside it.
+- Lines 32/40 bold, padding 44.
+
+| Line | Opacity | Scale |
+|---|---|---|
+| Current (extra bold) | 100% | 1.06 |
+| Next | 50% | .98 |
+| Sung | 24% | .93 |
+| Others | 38% | .95 |
+
+- Lines blur with distance from the current one: 0, 5, then 12 px.
+- The list recentres over 950ms with bezier(.5,.45,0,1). Each row starts 55ms after the one above, for up to 9 rows.
+- The current line sits near the top. The list fades out over its top 10% and its last 38%.
+- After 3.5s without a touch the controls hide, and a scrolled list returns to the current line. Tap a line to seek.
+- Gaps of 4s or more show three 12pt dots, 7 apart, that fill and bob 1.8pt on a 2.6s cycle.
+- Lyrics with no timing show every line at full strength.
+
+## 11. Queue
+
+`ui/player/QueueScreen.kt`
+
+- Same header as Lyrics, with a like button at the right.
+- Sections: History (dimmed 60%, with a Clear pill), Now playing, Next in queue, Continue playing ("From …"), Autoplay.
+- Section title 17/22 bold; subtitle 13/17 white 60%.
+- Row 60 high: 44pt art, corner 8; title 15/19 semibold, artist 13/17 at 60%. Now playing has a white 7% highlight, corner 14, and moving bars over its art.
+- Drag handle: three bars, 22pt, in a 44pt target, on songs still to come. A lifted row is scaled 1.02 with white 12%.
+- Swipe one way to remove, the other to play next.
+- The list fades over its top 18 and bottom 96. Scrolling down 24pt hides the controls.
+
+Autoplay suggests songs from a streaming catalogue, so iOS leaves it out.
+
+## 12. Settings
+
+`ui/screens/settings/ProfileScreen.kt`, `SettingsGridView.kt`, `ui/component/SettingsGroup.kt`
+
+- **Tab page:** a dark header (`#0A0A0A`, dot grid) with a tilting profile card (corner 22) and a giant "MOCHY" sliding up the right edge. Below, a sheet with corner 32: section headings 20 bold `#D6D6D6`, then tiles 114 high on `#131313` with a 24pt icon and 16 semibold label, then version, developer and social cards.
+- **Settings page:** a two-column grid of cards 108 high, corner 20, `#171718`, 10 apart, inset 20: 19pt icon, title 14.5 semibold.
+- **Sub-pages:** rows on `#141416` cards, corner 20 or 28. Row padding 20/14, a 32pt round icon badge `#E5E5EA` with a 16pt dark icon, title 16, description below.
+
+The profile card on Android is tied to a Mochy account and a monthly recap. iOS keeps the look with a local name only.
+
+## 13. Menus and sheets
+
+`ui/component/PopupSheet.kt`, `ui/menu/SongMenu.kt`, `ui/player/menu/PlayerActionMenu.kt`
+
+- Sheets rise with the SHEETS spring, up to 86% of the height. The page behind scales down 8% and dims 50%. Closes at 35% of a drag or 1200pt/s.
+- **Song menu:** header with 52pt art (corner 12), title 16 and artist 12 `#B3B3B3`; then rows with padding 14/14, corner 16, text 14.
+- Items kept on iOS: play next, add to queue, add to playlist, like, view album, view artist, share, remove from playlist. The player's menu adds sleep timer and playback speed.
+
+## 14. States
+
+- **Loading:** bone shapes the size of the real content.
+- **Empty:** centred 64pt icon, 12 gap, body text (`ui/component/EmptyPlaceholder.kt`).
+- **Error:** message with a Retry button.
+
+## 15. Left out on purpose
+
+Mochy has around 270,000 lines of UI code. These are outside the request: other player and home styles, theme editor, Audio Lab, modules, TV and tablet layouts, video mode, listening rooms, recap stories, account sign-in, downloads and stream extraction.
+
+## 16. To confirm on the phone
+
+- Edge-to-edge cover against the square card, and exactly where the frost begins
+- Where the current lyric line sits
+- Fanned cover positions on the Library cards
+- Settings tab header
+- Tab bar brightness over bright artwork
