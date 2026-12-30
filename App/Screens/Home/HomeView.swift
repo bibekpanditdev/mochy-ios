@@ -6,10 +6,13 @@ struct HomeView: View {
     @Environment(Router.self) private var router
     @Environment(Discover.self) private var discover
     @Environment(\.screen) private var screen
+    @State private var summoned = false
 
     var body: some View {
         let feed = HomeFeed(library)
-        let heroes = Array((feed.heroes + discover.heroes).prefix(7))
+        let dial = fullDial(from: feed.dial)
+        let pool = library.tracks.filter { $0.source != .youtube } + discover.trending
+        let heroes = cards(feed, dial: !dial.isEmpty, random: pool.count >= 4)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
@@ -17,7 +20,7 @@ struct HomeView: View {
                         if discover.enabled, discover.problem == nil { bones } else { empty }
                     } else {
                         // Starts over when the online songs arrive, because the pages are counted from the middle.
-                        HeroCarousel(items: heroes).id(heroes.count)
+                        HeroCarousel(items: heroes, dial: dial, pool: pool) { summoned = true }.id(heroes.count)
                         sections(feed)
                         online
                     }
@@ -28,6 +31,7 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .top) { topBar }
             .background(.black)
+            .sheet(isPresented: $summoned) { SpeedDialSheet(items: dial) }
             .task(id: player.active) {
                 if player.active { await discover.load(favourite: library.mostPlayed.first { Audius.genres.contains($0.genre) }?.genre) }
             }
@@ -35,6 +39,23 @@ struct HomeView: View {
                 if router.tab == .home { withAnimation(Motion.fade) { proxy.scrollTo("top", anchor: .top) } }
             }
         }
+    }
+
+    /// Trending songs fill the first page of the speed dial while the user has played little.
+    private func fullDial(from own: [DialItem]) -> [DialItem] {
+        guard own.count < 9 else { return own }
+        let known = Set(own.map(\.id))
+        let extra = discover.trending.filter { !known.contains($0.id) }.prefix(9 - own.count)
+        return own + extra.map { DialItem($0) }
+    }
+
+    /// Speed dial and Random plays follow the first card, as in Mochy.
+    private func cards(_ feed: HomeFeed, dial: Bool, random: Bool) -> [HomeFeed.Hero] {
+        var cards = Array((feed.heroes + discover.heroes).prefix(6))
+        guard !cards.isEmpty else { return [] }
+        if random { cards.insert(HomeFeed.Hero(kind: .random, id: "random", label: "", title: "Random plays", cover: .liked, tracks: [], route: nil), at: 1) }
+        if dial { cards.insert(HomeFeed.Hero(kind: .speedDial, id: "dial", label: "", title: "Speed Dial", cover: .liked, tracks: [], route: nil), at: 1) }
+        return cards
     }
 
     private var topBar: some View {
@@ -187,6 +208,8 @@ struct HomeView: View {
 /// What Home shows, worked out from the library.
 struct HomeFeed {
     struct Hero: Identifiable {
+        enum Kind { case pick, speedDial, random }
+        var kind = Kind.pick
         let id: String
         let label: String
         /// The song the label talks about, shown with its cover.
@@ -205,6 +228,7 @@ struct HomeFeed {
     var artists: [Artist] = []
     var forgotten: [Track] = []
     var videos: [Track] = []
+    var dial: [DialItem] = []
 
     @MainActor init(_ library: Library, now: Date = Date()) {
         recent = Array(library.recent.prefix(12))
@@ -215,6 +239,9 @@ struct HomeFeed {
         let recently = now.addingTimeInterval(-12 * 3600)
         forgotten = Array(library.liked.filter { ($0.lastPlayed ?? .distantPast) < recently }.prefix(9))
         videos = library.tracks.filter { $0.source == .youtube }
+        dial = pinned.map { DialItem($0, cover: library.tracks(in: $0).first?.cover ?? .generated($0.name)) }
+        for song in library.mostPlayed.prefix(20) + library.recent.prefix(20) where !dial.contains(where: { $0.id == song.id }) { dial.append(DialItem(song)) }
+        dial = Array(dial.prefix(27))
 
         if let top = mostPlayed.first, let artist = artists.first(where: { $0.name == top.artist }) {
             heroes.append(Hero(id: "artist", label: "Because you like", seed: top, title: artist.name, cover: top.cover,
@@ -240,9 +267,10 @@ struct HomeFeed {
 struct ProfileButton: View {
     @Environment(Router.self) private var router
     var body: some View {
-        Button { router.select(.settings, double: false) } label: { Avatar(size: 36) }
+        Button { Haptic.tap(); withAnimation(Motion.spring(0.8, 420)) { router.account = true } } label: { Avatar(size: 36) }
             .buttonStyle(PressBounce())
             .accessibilityLabel("Profile and settings")
+            .accessibilityIdentifier("profile")
     }
 }
 

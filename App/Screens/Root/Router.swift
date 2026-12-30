@@ -47,6 +47,8 @@ final class Router {
     var paths: [AppTab: [Route]] = [:]
     var menu: MenuTarget?
     var importing = false
+    /// The popup behind the picture in the corner.
+    var account = false
     private(set) var message: String?
     /// Goes up when the current tab is tapped at its root.
     private(set) var scrollToTop = 0

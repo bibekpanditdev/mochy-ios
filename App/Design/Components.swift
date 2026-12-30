@@ -44,17 +44,19 @@ struct LightPill: View {
     let title: String
     var icon: String?
     var glyph: String?
+    var arrow = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
+            HStack(spacing: arrow ? 5 : 9) {
                 if let glyph {
                     Image(glyph).resizable().scaledToFit().frame(width: 14, height: 14)
                 } else if let icon {
                     Image(systemName: icon).font(.system(size: 14, weight: .bold))
                 }
                 Text(title).type(16, .bold, em: -0.06).lineLimit(1).fixedSize()
+                if arrow { Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold)) }
             }
             .foregroundStyle(Theme.pillContent)
             .padding(.leading, 18).padding(.trailing, 17)

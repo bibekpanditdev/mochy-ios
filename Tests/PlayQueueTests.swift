@@ -49,6 +49,16 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(q.index, 3)
     }
 
+    func testTheReelStopsOnTheWinner() {
+        for (start, winner, count) in [(0, 3, 10), (7, 7, 10), (41, 0, 6), (5, 4, 5)] {
+            let end = Reel.landing(from: start, winner: winner, of: count, seconds: 4)
+            XCTAssertEqual(end % count, winner)
+            XCTAssertGreaterThanOrEqual(end - start, count * 3)
+            XCTAssertEqual(Reel.distance(winner, at: Double(end), of: count), 0)
+        }
+        XCTAssertEqual(Reel.distance(9, at: 0, of: 10), -1, "the last cover sits just above the first")
+    }
+
     func testRemoveMoveAndClearKeepTheCurrentSong() {
         var q = queue("abcdef", at: 2)
         q.remove(id: q.items[0].id)

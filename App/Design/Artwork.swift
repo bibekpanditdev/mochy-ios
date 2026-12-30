@@ -15,10 +15,13 @@ struct CoverColors: Hashable {
     var grid: [Color]
     /// One dark colour for playlist and album pages.
     var page: Color
+    /// A bright and a darker one for the Random plays card.
+    var light: Color
+    var deep: Color
 
     static let fallback = CoverColors(
         grid: (0..<16).map { Color(white: 0.35 - Double($0 / 4) * 0.09) },
-        page: Color(hex: 0x1A1A1A))
+        page: Color(hex: 0x1A1A1A), light: Color(hex: 0xDEA0AC), deep: Color(hex: 0x7C82B4))
 }
 
 enum Artwork {
@@ -117,7 +120,9 @@ enum Artwork {
             grid.append(Color(hue: h, saturation: s, brightness: min(b, 0.62)))
             if s * b > best.score { best = (s * b, h, s) }
         }
-        return CoverColors(grid: grid, page: Color(hue: best.hue, saturation: min(best.saturation, 0.7), brightness: 0.24))
+        return CoverColors(grid: grid, page: Color(hue: best.hue, saturation: min(best.saturation, 0.7), brightness: 0.24),
+                           light: Color(hue: best.hue, saturation: min(best.saturation, 0.8), brightness: 0.85),
+                           deep: Color(hue: best.hue, saturation: min(best.saturation, 0.85), brightness: 0.4))
     }
 }
 

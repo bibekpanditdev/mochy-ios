@@ -12,8 +12,7 @@ Reference: four screenshots and a screen recording of Mochy on an Android phone.
 | Discord, Last.fm and other accounts | Not built. |
 | Turntable, Bedside, Full video and other player styles | Poster and Flagship only. |
 | Rotate and Edit player in the player menu | Not built. The style is chosen in Settings. |
-| Random plays and Speed dial on Home | Not built. |
-| Account popup on the avatar | The avatar opens the Settings tab. |
+| Edit home and Socials in the account popup | The popup has Settings and About there instead. |
 
 ## Differences inside the screens that exist
 

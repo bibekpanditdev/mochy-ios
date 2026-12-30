@@ -2,6 +2,10 @@ import SwiftUI
 
 struct HeroCarousel: View {
     let items: [HomeFeed.Hero]
+    let dial: [DialItem]
+    /// What Random plays picks from.
+    let pool: [Track]
+    let summon: () -> Void
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
@@ -9,18 +13,21 @@ struct HeroCarousel: View {
     /// Counts across many repeats of the items, so the carousel never has to jump back to the first.
     @State private var place: Int?
     @State private var touching = false
+    @State private var reel = Reel()
 
     private var count: Int { max(items.count, 1) }
     private var height: CGFloat { screen.size.height * 0.6 }
     private var moves: Bool {
-        items.count > 1 && !touching && !reduceMotion && router.tab == .home && !player.expanded && player.active && router.path(.home).wrappedValue.isEmpty
+        items.count > 1 && !touching && !reduceMotion && visible && !(front?.kind == .random && reel.phase != .idle)
     }
+    private var visible: Bool { router.tab == .home && !player.expanded && player.active && !router.account && router.path(.home).wrappedValue.isEmpty }
+    private var front: HomeFeed.Hero? { items.isEmpty ? nil : items[(place ?? 0) % count] }
 
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(0..<(items.count > 1 ? count * 100 : 1), id: \.self) { i in
-                    page(items[i % count]).frame(width: screen.size.width, height: height)
+                    card(items[i % count], inFront: i == (place ?? 0)).frame(width: screen.size.width, height: height)
                 }
             }
             .scrollTargetLayout()
@@ -28,14 +35,65 @@ struct HeroCarousel: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $place)
         .scrollIndicators(.hidden)
+        // No swiping off a reel that is still spinning.
+        .scrollDisabled(reel.phase == .rolling)
         .frame(height: height)
+        .onChange(of: pool.count, initial: true) { reel.fill(from: pool) }
         .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in touching = true }.onEnded { _ in touching = false })
         .onAppear { if place == nil, items.count > 1 { place = count * 50 } }
         .task(id: "\(place ?? 0)|\(moves)") {
             guard moves else { return }
-            try? await Task.sleep(for: .seconds(5.5))
+            try? await Task.sleep(for: .seconds(front?.kind == .random ? 11 : 5.5))
             guard !Task.isCancelled else { return }
             withAnimation(.timingCurve(0.32, 0, 0.15, 1, duration: 1.15)) { place = (place ?? 0) + 1 }
+        }
+    }
+
+    @ViewBuilder private func card(_ item: HomeFeed.Hero, inFront: Bool) -> some View {
+        switch item.kind {
+        case .pick: page(item)
+        case .speedDial: dialPage
+        case .random: randomPage(moving: inFront && visible && !reduceMotion)
+        }
+    }
+
+    private var dialPage: some View {
+        SpeedDialWall(items: dial)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: summon)
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 11) {
+                    Text("Summon\nspeed dial").type(36, .bold, em: -0.06).foregroundStyle(.white).allowsHitTesting(false)
+                    LightPill(title: "Summon", arrow: true, action: summon).accessibilityIdentifier("summon")
+                }
+                .padding(.horizontal, Theme.homeInset)
+                .padding(.bottom, 64)
+            }
+    }
+
+    private func randomPage(moving: Bool) -> some View {
+        let rolling = reel.phase == .rolling
+        let result = rolling ? nil : reel.result
+        let playing = player.isPlaying && result != nil && player.current?.id == result?.id
+        return RandomPlays(reel: reel, moving: moving, roll: roll)
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(result == nil ? "Gacha here!" : playing ? "Now playing" : "You got")
+                        .type(14, .semibold, em: -0.04).foregroundStyle(.white.opacity(0.69))
+                    Text(result.map { "\($0.title) - \($0.artist)" } ?? "Random plays")
+                        .type(24, .bold, em: -0.06).foregroundStyle(.white).lineLimit(2)
+                        .padding(.bottom, 11)
+                    DiePill(title: rolling ? "rolling!!" : "roll!!", spinning: rolling, action: roll).accessibilityIdentifier("roll")
+                }
+                .padding(.horizontal, Theme.homeInset)
+                .padding(.bottom, 64)
+            }
+    }
+
+    private func roll() {
+        reel.roll(quick: reduceMotion) { song in
+            let others = pool.filter { $0.id != song.id }.shuffled().prefix(30)
+            player.play([song] + Array(others), title: "Random plays")
         }
     }
 

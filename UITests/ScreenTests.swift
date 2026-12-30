@@ -39,6 +39,14 @@ final class ScreenTests: XCTestCase {
         app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
     }
 
+    /// Home's cards also move on by themselves, so this looks for the card instead of counting swipes.
+    private func swipeCards(to id: String) {
+        for _ in 0..<12 where !(element(id).exists && element(id).isHittable) {
+            drag(CGVector(dx: 0.85, dy: 0.3), CGVector(dx: 0.1, dy: 0.3))
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
     func testEmptyApp() {
         launch("-empty")
         shot("home-empty", after: 3)
@@ -49,6 +57,12 @@ final class ScreenTests: XCTestCase {
     func testBrowsing() {
         launch("-demo")
         shot("home", after: 3)
+        // The second card is the speed dial, the third rolls for a random song.
+        swipeCards(to: "summon"); shot("home-speed-dial")
+        tap("summon"); shot("speed-dial", after: 2)
+        app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1)
+        swipeCards(to: "roll"); shot("home-random-plays")
+        tap("profile"); shot("account"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
         app.swipeUp(); shot("home-scrolled")
         app.swipeUp(); shot("home-end")
 

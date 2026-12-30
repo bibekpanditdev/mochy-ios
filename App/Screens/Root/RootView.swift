@@ -29,6 +29,7 @@ struct RootView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 message(screen)
+                if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .environment(\.screen, screen)
