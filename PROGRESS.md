@@ -39,3 +39,18 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 ## Then
 
 Step 6: three rounds in docs/DIFF.md. Step 7: hand over.
+
+## Where this stopped (31 December 2026)
+
+Everything is committed and pushed. **No build has run yet, so nothing has been compiled or tested.** GitHub's macOS runners were backed up and three builds were still queued.
+
+Added last:
+- Online music from Audius (`Audius.swift`, `Discover.swift`, `StreamSource.swift`, `OnlinePage.swift`): Home, Search, genres, artists, playlists.
+- Home's Random plays, Speed dial and the account popup (`RandomPlays.swift`, `SpeedDial.swift`).
+
+Next, in this order:
+1. Read the log of run 52842575074, the newest. The two older runs hold older code. Fix what it reports and repeat until green.
+2. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
+3. Poster's sound bars draw a made-up pattern for online songs. Real ones need an MTAudioProcessingTap on the AVPlayerItem.
+4. Compare the simulator screenshots with the recording, three rounds, in `docs/DIFF.md`.
+5. Bring `docs/UI_SPEC.md`, `README.md` and the PLAN.md checklist up to date, then hand over.
