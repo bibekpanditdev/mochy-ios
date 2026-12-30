@@ -1,6 +1,6 @@
 # Plan
 
-An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own music. The look comes from [docs/UI_SPEC.md](docs/UI_SPEC.md).
+An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own files, songs from the open catalogue Audius, and YouTube in its official player. The look comes from [docs/UI_SPEC.md](docs/UI_SPEC.md).
 
 ## Decisions
 
@@ -13,8 +13,8 @@ An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own musi
 | Layer | What it holds |
 |---|---|
 | `App/Design` | Colours, type, motion, glass, buttons, cover images and their colours, ambient shader |
-| `App/Model` | `Track`, `Playlist`, `Library` (SwiftData behind it), file import, demo data |
-| `App/Playback` | `MusicSource` protocol, `LocalFileSource`, `YouTubeSource`, `DemoSource`, `PlayQueue`, `PlayerModel`, lock screen controls |
+| `App/Model` | `Track`, `Playlist`, `Library` (SwiftData behind it), file import, the Audius catalogue, demo data |
+| `App/Playback` | `MusicSource` protocol, `LocalFileSource`, `StreamSource` (Audius), `YouTubeSource`, `DemoSource`, `PlayQueue`, `PlayerModel`, lock screen controls |
 | `App/Lyrics` | LRC parser, LRCLIB client, `LyricsModel` |
 | `App/Screens` | One folder per area: root, player, home, search, library, detail, settings |
 | `Tests` | Queue, LRC, title clean-up, library storage, YouTube reply parsing |
@@ -47,6 +47,8 @@ Rules that shape the code:
 | Settings tab and pages | [ ] | [ ] | [ ] |
 | About | [ ] | [ ] | [ ] |
 | Song menu | [ ] | [ ] | [ ] |
+| Home's speed dial, Random plays and account popup | [ ] | [ ] | [ ] |
+| Online playlist, genre and artist | [ ] | [ ] | [ ] |
 
 ## Risks
 
@@ -56,6 +58,7 @@ Rules that shape the code:
 | The spec comes from source, not the real screen | Compare with phone screenshots before calling anything a match |
 | Simulator can't prove background audio, lock screen or real speakers | List them as untested until tried on the iPhone |
 | YouTube refuses some embeds, and the key has a daily quota | Clear error with Skip; search only when Search is pressed |
+| Audius is down or lacks a song | Home and Search say so with a retry; own files keep working |
 | LRCLIB has no match, or a wrong one | Match on duration; show "No lyrics found" |
 | Free signing lasts 7 days | Say so in INSTALL.md |
 | GPL-3.0 and Apple's App Store terms conflict | Sideload only; publish the source |

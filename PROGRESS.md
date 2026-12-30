@@ -30,27 +30,14 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - Written: unit tests, a UI test that photographs every screen, the GitHub Actions workflow, README and INSTALL.
 - **Nothing has been compiled or run yet.** This PC has no Swift compiler; the first build happens on GitHub.
 - Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
+- Online music from Audius: Home, Search, genres, artists and playlists. Checked from the PC with real requests, not yet in the app.
+- Home's Random plays, Speed dial and account popup. Poster's sound bars listen to online songs too (`StreamTap.swift`).
 
 ## Step 5: build
 
-- The first run waited more than 25 minutes for a GitHub Mac and never started. GitHub reported delays that evening.
-- Next: read the logs, fix, push, until it is green. Then download the simulator screenshots.
+- GitHub's macOS runners were delayed on the evening of 30 December (UTC). Runs waited for hours without starting.
+- Next: read the log of the newest run (`gh run list`), fix, push, until it is green. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
 
 ## Then
 
-Step 6: three rounds in docs/DIFF.md. Step 7: hand over.
-
-## Where this stopped (31 December 2026)
-
-Everything is committed and pushed. **No build has run yet, so nothing has been compiled or tested.** GitHub's macOS runners were backed up and three builds were still queued.
-
-Added last:
-- Online music from Audius (`Audius.swift`, `Discover.swift`, `StreamSource.swift`, `OnlinePage.swift`): Home, Search, genres, artists, playlists.
-- Home's Random plays, Speed dial and the account popup (`RandomPlays.swift`, `SpeedDial.swift`).
-
-Next, in this order:
-1. Read the log of run 52842575074, the newest. The two older runs hold older code. Fix what it reports and repeat until green.
-2. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
-3. Poster's sound bars now listen to online songs through `StreamTap.swift`. `testStreamsAnOnlineSong` checks that sound arrives.
-4. Compare the simulator screenshots with the recording, three rounds, in `docs/DIFF.md`.
-5. Bring `docs/UI_SPEC.md`, `README.md` and the PLAN.md checklist up to date, then hand over.
+Step 6: three rounds against the recording, in docs/DIFF.md. Tick PLAN.md's checklist. Step 7: hand over.

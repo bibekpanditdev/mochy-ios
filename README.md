@@ -7,9 +7,12 @@ An iPhone app that recreates the interface of [Mochy Music](https://github.com/r
 | Source | How it plays | In the background |
 |---|---|---|
 | Your own audio files, imported from the Files app | AVFoundation | Yes, with lock screen controls |
+| Full songs from [Audius](https://audius.co), an open catalogue. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
 | YouTube songs, found with your own Data API key | YouTube's official embedded player, always visible | No |
 
-The app does not extract, download or cache YouTube streams, and it does not block ads. Lyrics come from [LRCLIB](https://lrclib.net). Playlists, likes and lyrics are stored on the iPhone.
+Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers.
+
+Mochy itself takes the sound out of YouTube. This app doesn't: it does not extract, download or cache YouTube streams, and it does not block ads. Lyrics come from [LRCLIB](https://lrclib.net). Playlists, likes and lyrics are stored on the iPhone.
 
 ## Build
 
@@ -21,7 +24,7 @@ xcodegen generate
 open MochyIOS.xcodeproj
 ```
 
-To run with invented demo songs, start the app with the argument `-demo`. `-empty` starts it with an empty library. Neither one touches your saved music.
+To run with invented demo songs, start the app with the argument `-demo`. `-empty` starts it with an empty library, and `-fresh` as a new user with online music. None of them touches your saved music.
 
 The workflow runs the tests, takes a screenshot of every screen and builds an unsigned IPA. [INSTALL.md](INSTALL.md) explains how to put that on an iPhone.
 
@@ -47,7 +50,7 @@ The design and the logo come from **Mochy Music** by realidkroo (GPL-3.0). Mochy
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori
 - [Tryptify](https://github.com/tryptz/Tryptify) by tryptz
 
-The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. The demo songs, artists, lyrics and covers are invented.
+The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Online music comes from Audius and belongs to the artists who share it there. The demo songs, artists, lyrics and covers are invented.
 
 ## Licence
 

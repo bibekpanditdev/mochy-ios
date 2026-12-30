@@ -128,7 +128,7 @@ struct RandomPlays: View {
     }
 
     private func layer(_ tint: CoverColors, _ time: Double, _ glow: UnitPoint, _ focus: CGFloat) -> some View {
-        let sway = 0.12 * sin(time * 0.35), breath = 1.05 + 0.05 * sin(time * 1.4)
+        let sway: Double = 0.12 * sin(time * 0.35), breath: Double = 1.05 + 0.05 * sin(time * 1.4)
         return tint.deep
             .overlay {
                 LinearGradient(colors: [tint.light.opacity(0.55), tint.light.opacity(0.22), .clear],
@@ -137,7 +137,7 @@ struct RandomPlays: View {
             .overlay {
                 RadialGradient(stops: [.init(color: tint.light.opacity(0.75), location: 0), .init(color: tint.light.opacity(0.32), location: 0.45),
                                        .init(color: tint.light.opacity(0), location: 1)],
-                               center: glow, startRadius: 0, endRadius: focus * breath)
+                               center: glow, startRadius: 0, endRadius: focus * CGFloat(breath))
             }
     }
 
@@ -145,26 +145,27 @@ struct RandomPlays: View {
 
     private func covers(_ at: Double, _ date: Date, _ middle: CGPoint, _ unit: CGFloat) -> some View {
         let sinceWin = date.timeIntervalSince(reel.won)
-        let pop = sinceWin < 2 ? 1 + 0.1 * exp(-5 * sinceWin) * cos(17 * sinceWin) : 1
+        let bounce: Double = exp(-5 * sinceWin) * cos(17 * sinceWin)
+        let pop: Double = sinceWin < 2 ? 1 + 0.1 * bounce : 1
         return ForEach(Array(reel.candidates.enumerated()), id: \.element.id) { index, song in
             let away = Reel.distance(index, at: at, of: reel.candidates.count)
-            let near = max(1 - abs(away), 0)
-            let slide = away * 207 + 17 * min(max(away, -1), 1)
-            let scale = (187 + 34 * near) / 221 * (near > 0.5 ? pop : 1)
+            let near: Double = max(1 - abs(away), 0)
+            let slide: Double = away * 207 + 17 * min(max(away, -1), 1)
+            let scale: Double = (187 + 34 * near) / 221 * (near > 0.5 ? pop : 1)
             CoverImage(song.cover)
                 .frame(width: 221 * unit, height: 221 * unit)
                 .clipShape(RoundedRectangle(cornerRadius: 25 * unit))
                 .rotation3DEffect(.degrees(min(max(-away * 18, -50), 50)), axis: (x: 1, y: 0, z: 0), perspective: 0.3)
                 .scaleEffect(scale, anchor: .trailing)
                 .opacity(min(max(2.7 - abs(away), 0), 1))
-                .position(x: middle.x, y: middle.y + slide * unit)
+                .position(x: middle.x, y: middle.y + CGFloat(slide) * unit)
         }
     }
 
     /// Every cover that passes knocks the pointer back a little.
     private func pointer(_ date: Date, _ unit: CGFloat) -> some View {
         let since = date.timeIntervalSince(reel.ticked)
-        let kick = since < 1 ? exp(-12 * since) * cos(27.5 * since) : 0
+        let kick: Double = since < 1 ? exp(-12 * since) * cos(27.5 * since) : 0
         return Image("playGlyph").resizable().scaledToFit()
             .foregroundStyle(Color(hex: 0xF0908D))
             .frame(width: 68 * unit, height: 75 * unit)
@@ -205,7 +206,8 @@ struct DiePill: View {
     private var die: some View {
         Canvas { context, size in
             context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4.5), with: .color(.white))
-            for spot in [(0.28, 0.28), (0.72, 0.28), (0.5, 0.5), (0.28, 0.72), (0.72, 0.72)] {
+            let spots: [(CGFloat, CGFloat)] = [(0.28, 0.28), (0.72, 0.28), (0.5, 0.5), (0.28, 0.72), (0.72, 0.72)]
+            for spot in spots {
                 let dot = CGRect(x: size.width * spot.0 - 2.1, y: size.height * spot.1 - 2.1, width: 4.2, height: 4.2)
                 context.fill(Path(ellipseIn: dot), with: .color(Color(hex: 0x3C3C3C)))
             }

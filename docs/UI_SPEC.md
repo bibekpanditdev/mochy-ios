@@ -148,6 +148,10 @@ Sheet springs ζ.90 s320 and ζ1 s420. The Lyrics and Queue pages open with ζ.9
 - **Top bar:** Mochy mark 31×34 at the left, 14 below the status bar; 36 round avatar at the right. Row 44.
 - **Hero:** 60% of the screen height, edge to edge. Advances every 5.5s; the slide takes 1150ms with bezier(.32,0,.15,1). Dimmed 36% with top and bottom scrims.
   - Text is bottom left, 64 from the bottom: label (white 69%), title 24/28 bold up to 2 lines, then 11 below a 33pt pill (white 64%, content `#2F2F2F`). The pill resizes with ζ.75 s520. Page dots below.
+- **Speed dial card** (`SpeedDialHero.kt`): the second card. A wall of covers, 44% of the width each, 5% apart, tilted −17°, over a blurred cover. "Summon / speed dial", 36 bold, and a "Summon" pill.
+  - Its sheet (`SpeedDialSheet.kt`): avatar 52, "Name's / Speed Dial", nine tiles a page with corner 12 in a card with corner 26. "Random" hops nine times, 45 ms plus 20 ms more each time, and plays the pick.
+- **Random plays card** (`HeroCarousel.kt`): the third card. A vertical reel of ten covers, 221 in the middle and 187 beside it, 207 apart, tilted up to 50°. A coral pointer knocks back 9° for each cover that passes. A roll takes 3.5 to 9 s with bezier(.15,.45,.2,1). The colours come from the two nearest covers.
+- **Account popup:** the avatar opens it. 251 wide, corner 32, avatar 68, name 20 bold, a "Mochy page" pill, then rows 46 high.
 - **Section title:** 16/19 bold, −.06em, white 69%, with an 18pt chevron at 55%.
 - **Cover card:** 137 wide, corner 25, circular for artists. 8 below: title 14/17 semibold 92%, subtitle 12/15 medium 50%.
 - **Track grid:** 3 rows, scrolling sideways with snapping, columns 39 apart. Row 54 high, cover 54 with corner 14, title 15, 24pt more button (white 14%). Ranked rows add a 37pt-wide number, 22 bold.
