@@ -142,11 +142,12 @@ struct AppManagerView: View {
                     }
                     tool("Show everything", on: false) { withAnimation(Motion.bars) { fit() } } icon: { c, w in
                         var corners = Path()
-                        for (x, y) in [(0.0, 0.0), (1, 0), (0, 1), (1, 1)] {
-                            let at = CGPoint(x: 2 + x * (w - 4), y: 2 + y * (w - 4)), reach = w * 0.3
-                            corners.move(to: CGPoint(x: at.x + (x == 0 ? reach : -reach), y: at.y)); corners.addLine(to: at)
-                            corners.addLine(to: CGPoint(x: at.x, y: at.y + (y == 0 ? reach : -reach)))
-                        }
+                        let sides: [CGFloat] = [2, w - 2], reach = w * 0.3
+                        for x in sides { for y in sides {
+                            let at = CGPoint(x: x, y: y)
+                            corners.move(to: CGPoint(x: at.x + (x < reach ? reach : -reach), y: at.y)); corners.addLine(to: at)
+                            corners.addLine(to: CGPoint(x: at.x, y: at.y + (y < reach ? reach : -reach)))
+                        } }
                         c.stroke(corners, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     }
                     .accessibilityIdentifier("nodes-fit")
