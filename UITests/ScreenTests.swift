@@ -239,7 +239,7 @@ final class SettingsTests: ScreenCase {
 
     func testASwitchKeepsItsState() {
         launch("-demo", more: ["-place", "playback"])
-        let id = "row-Pause music when media is muted"
+        let id = "switch-pauseWhenMuted"
         XCTAssertTrue(element(id).waitForExistence(timeout: 8))
         let before = element(id).value as? String
         reveal(id); Thread.sleep(forTimeInterval: 0.5)
