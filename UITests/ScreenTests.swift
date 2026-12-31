@@ -29,10 +29,24 @@ final class ScreenTests: XCTestCase {
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
+    /// The middle of the element with this name, if that is on the screen.
+    private func place(of id: String) -> CGPoint? {
+        guard let root = try? app.snapshot() else { return nil }
+        func find(_ node: XCUIElementSnapshot) -> CGPoint? {
+            let middle = CGPoint(x: node.frame.midX, y: node.frame.midY)
+            if node.identifier == id, root.frame.contains(middle) { return middle }
+            for child in node.children { if let found = find(child) { return found } }
+            return nil
+        }
+        return find(root)
+    }
+
+    /// Touches the screen where the element is. XCUITest's own tap gives up on views that never stop moving, like the player.
     private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
-        let target = element(id)
-        guard target.waitForExistence(timeout: 8) else { return XCTFail("No \(id) on screen", file: file, line: line) }
-        target.tap()
+        guard element(id).waitForExistence(timeout: 8) else { return XCTFail("No \(id) on screen", file: file, line: line) }
+        // Off the screen: let XCUITest scroll to it.
+        guard let place = place(of: id) else { return element(id).tap() }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap()
     }
 
     private func drag(_ from: CGVector, _ to: CGVector) {
@@ -41,7 +55,7 @@ final class ScreenTests: XCTestCase {
 
     /// Home's cards also move on by themselves, so this looks for the card instead of counting swipes.
     private func swipeCards(to id: String) {
-        for _ in 0..<12 where !(element(id).exists && element(id).isHittable) {
+        for _ in 0..<12 where place(of: id) == nil {
             drag(CGVector(dx: 0.85, dy: 0.3), CGVector(dx: 0.1, dy: 0.3))
             Thread.sleep(forTimeInterval: 1)
         }

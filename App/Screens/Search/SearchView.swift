@@ -169,7 +169,7 @@ struct SearchView: View {
         chips
         if filter == .all, let top = songs.first {
             header("Top Results", rule: false)
-            TopResult(track: top) { player.play(songs, title: "Search") }
+            TopResult(track: top) { focused = false; player.play(songs, title: "Search") }
         }
         if shows(.songs), songs.count > (filter == .all ? 1 : 0) {
             header("Songs", rule: filter == .all)
@@ -369,6 +369,7 @@ struct TopResult: View {
         }
         .buttonStyle(PressBounce(scale: 0.97))
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("track-\(track.id)")
         .padding(.horizontal, Theme.pageInset)
     }
 }

@@ -137,13 +137,19 @@ struct PosterRing: View {
         .onChange(of: "\(player.isPlaying) \(player.current?.id ?? "") \(visible)") {
             if player.isPlaying, visible, !touching { peek(3) }
         }
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue("\(player.time.clock) of \(length.clock)")
-        .accessibilityAdjustableAction { direction in
-            player.seek(to: player.time + (direction == .increment ? 10 : -10))
+        .accessibilityHidden(true)
+        .overlay(alignment: .top) {
+            // VoiceOver gets a band along the rim. The drawing fills the screen and would cover the buttons.
+            Color.clear.frame(height: 96).padding(.top, ring.center.y + ring.radius - 48)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("Position")
+                .accessibilityValue("\(player.time.clock) of \(length.clock)")
+                .accessibilityAdjustableAction { direction in
+                    player.seek(to: player.time + (direction == .increment ? 10 : -10))
+                }
+                .accessibilityIdentifier("seek-bar")
         }
-        .accessibilityIdentifier("seek-bar")
     }
 
     private func move(out open: Bool) {

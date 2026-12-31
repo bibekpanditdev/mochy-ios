@@ -37,7 +37,7 @@ jobs:
       - name: Screenshots of every screen
         run: |
           mkdir -p shots
-          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl bootstatus "iPhone 16 Pro" -b
           xcrun simctl status_bar "iPhone 16 Pro" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests \
