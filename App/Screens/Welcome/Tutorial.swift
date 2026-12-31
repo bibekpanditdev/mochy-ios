@@ -140,10 +140,10 @@ private struct TutorialLesson: View {
                 .background(Color(hex: 0x3B3B3B), in: RoundedRectangle(cornerRadius: 38))
                 .offset(y: y + (risen ? 0 : 28))
                 .opacity(risen ? 1 : 0)
-            fade([(0, 1), (0.18, 0.94), (0.4, 0.72), (0.64, 0.36), (0.84, 0.1), (1, 0)]).frame(height: fadeTop).opacity(topShare)
+            fade([(0, 1), (0.18, 0.94), (0.4, 0.72), (0.64, 0.36), (0.84, 0.1), (1, 0)]).frame(height: fadeTop).opacity(Double(topShare))
             let solid: CGFloat = min(max((fadeBottom + 27.5) / (buttons + fadeBottom), 0.45), 0.92)
             fade([(0, 0), (solid * 0.22, 0.1), (solid * 0.45, 0.34), (solid * 0.68, 0.68), (solid * 0.88, 0.92), (solid, 1), (1, 1)])
-                .frame(height: buttons + fadeBottom).opacity(bottomShare).frame(maxHeight: .infinity, alignment: .bottom)
+                .frame(height: buttons + fadeBottom).opacity(Double(bottomShare)).frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipped()
@@ -223,8 +223,8 @@ private struct HintDot: View {
         let dot = 13 * scale, end = 1 - part(0.82, 0.18)
         if move == .press {
             let press = part(0, 0.25), ring = part(0.2, 0.6)
-            c.stroke(circle(middle, dot + 26 * scale * ring), with: .color(.white.opacity(0.35 * (1 - ring))), lineWidth: 2.5 * scale)
-            c.fill(circle(middle, dot * (1.1 - 0.15 * press)), with: .color(.white.opacity(0.9 * press * end)))
+            c.stroke(circle(middle, dot + 26 * scale * ring), with: .color(.white.opacity(0.35 * Double(1 - ring))), lineWidth: 2.5 * scale)
+            c.fill(circle(middle, dot * (1.1 - 0.15 * press)), with: .color(.white.opacity(0.9 * Double(press * end))))
             return
         }
         let way = part(0.12, 0.6), moved = way < 0.5 ? 2 * way * way : 1 - pow(2 - 2 * way, 2) / 2, shown = part(0, 0.12) * end
@@ -233,8 +233,8 @@ private struct HintDot: View {
         let now = CGPoint(x: from.x + 2 * x * far * moved, y: from.y + 2 * y * far * moved)
         var trail = Path()
         trail.move(to: from); trail.addLine(to: now)
-        c.stroke(trail, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.4 * shown)]), startPoint: from, endPoint: now), style: StrokeStyle(lineWidth: dot * 1.4, lineCap: .round))
-        c.fill(circle(now, dot), with: .color(.white.opacity(0.9 * shown)))
+        c.stroke(trail, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.4 * Double(shown))]), startPoint: from, endPoint: now), style: StrokeStyle(lineWidth: dot * 1.4, lineCap: .round))
+        c.fill(circle(now, dot), with: .color(.white.opacity(0.9 * Double(shown))))
     }
 }
 
@@ -272,22 +272,25 @@ private struct TutorialPlayer: View {
     private var coverHeight: CGFloat { h * 0.63 }
     /// The bottom of the transport buttons, and of the row with the title: TutorialPlayer.kt adds these up from below.
     private var transportBottom: CGFloat { h - 53 - (h * 0.19 + 4) / 2 }
+    /// What makes room for the lyrics.
+    private func gone(_ speed: CGFloat) -> Double { Double(max(1 - lyrics * speed, 0)) }
+
     private var rowMiddle: CGFloat { transportBottom - (h * 0.19 + 4) / 2 - 157 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                AmbientBackground(colors: colors, running: false).blur(radius: 24 * lyrics).overlay(.black.opacity(0.32 * lyrics))
-                covers.opacity(1 - lyrics * 2.5)
+                AmbientBackground(colors: colors, running: false).blur(radius: 24 * lyrics).overlay(.black.opacity(0.32 * Double(lyrics)))
+                covers.opacity(gone(2.5))
                 LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.24), location: 0.46), .init(color: .black.opacity(0.24), location: 1)], startPoint: .top, endPoint: .bottom)
                     .frame(height: h * 0.462).offset(y: h * 0.538).allowsHitTesting(false)
-                row.opacity(1 - lyrics * 2)
+                row.opacity(gone(2))
                 seek.offset(y: rowMiddle + 27 + 16 - 6)
                 transport.offset(y: transportBottom - 76)
                 if task == .openLyrics || task == .closeLyrics { controls }
                 TutorialDeck(lyric: song.lyric, next: TutorialSong.all[1 - index & 1], active: task == .card, lyricsInFront: task == .openLyrics && noted, flipped: passed)
                     .overlay { if task == .card { HintDot(move: .down, scale: hint) } }
-                    .padding(.horizontal, 26).opacity(1 - lyrics * 2).offset(y: h - 53)
+                    .padding(.horizontal, 26).opacity(gone(2)).offset(y: h - 53)
                 page.allowsHitTesting(task == .closeLyrics)
                 quickMenu
             }
@@ -433,18 +436,18 @@ private struct TutorialPlayer: View {
                 Text(song.lyric).type(32, .bold).accessibilityHidden(true)
                 ForEach([0.82, 0.64, 0.74] as [CGFloat], id: \.self) { RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.14)).frame(width: (w - 72) * $0, height: 26) }
             }
-            .padding(.horizontal, 36).offset(y: top + 106 + (1 - lyrics) * 48).opacity(lyrics)
+            .padding(.horizontal, 36).offset(y: top + 106 + (1 - lyrics) * 48).opacity(Double(lyrics))
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title).type(17, .bold)
                 Text(song.artist).type(14).foregroundStyle(.white.opacity(0.6))
             }
-            .lineLimit(1).frame(height: 60).offset(x: 114, y: top).opacity(lyrics)
+            .lineLimit(1).frame(height: 60).offset(x: 114, y: top).opacity(Double(lyrics))
             Button { if task == .closeLyrics { Haptic.tap(); turnLyrics(false, 0.38) } } label: { CoverImage(song.cover, large: true).frame(width: 60, height: 60).clipShape(RoundedRectangle(cornerRadius: 10)) }
                 .buttonStyle(.plain)
                 .scaleEffect(mix(w / 60, 1, lyrics), anchor: .topLeading)
                 .overlay { if task == .closeLyrics { HintDot(move: .press, scale: hint) } }
                 .offset(x: 36 * lyrics, y: top * lyrics)
-                .opacity(min(lyrics * 3, 1))
+                .opacity(Double(min(lyrics * 3, 1)))
                 .accessibilityLabel("Close lyrics").accessibilityIdentifier("tutorial-close")
                 .accessibilityHidden(task != .closeLyrics)
         }
@@ -530,7 +533,7 @@ private struct TutorialDeck: View {
                 .background { face(24, 0.025, 0.08) }
                 .scaleEffect(mix(0.94, 1, rise), anchor: .top)
                 .offset(y: Self.peek + drag - (1 - rise) * Self.peek)
-                .opacity(1 - abs(drag) / (Self.height * 1.4))
+                .opacity(Double(1 - abs(drag) / (Self.height * 1.4)))
         }
         .frame(height: 53, alignment: .top)
         .contentShape(Rectangle())
@@ -591,9 +594,9 @@ private struct TutorialEditor: View {
                 passed()
             }, scale).offset(y: up)
             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.9), location: 64 / max(h - rest, 65)), .init(color: .black.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
-                .frame(height: h - rest).offset(y: rest + 2).opacity(away).allowsHitTesting(false)
-            header.offset(y: screen.top + 10 - (1 - away) * (screen.top + 70)).opacity(away)
-            footer.offset(y: rest + 18 + (1 - away) * 160).opacity(away)
+                .frame(height: h - rest).offset(y: rest + 2).opacity(Double(away)).allowsHitTesting(false)
+            header.offset(y: screen.top + 10 - (1 - away) * (screen.top + 70)).opacity(Double(away))
+            footer.offset(y: rest + 18 + (1 - away) * 160).opacity(Double(away))
         }
         .foregroundStyle(.white)
         .frame(width: w, height: h, alignment: .top)
