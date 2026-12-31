@@ -202,3 +202,18 @@ struct Reveal: ViewModifier {
 extension View {
     func reveal(_ order: Int) -> some View { modifier(Reveal(order: order)) }
 }
+
+/// Fades a page out under the clock, so scrolled text doesn't run into it.
+struct TopFade: View {
+    var color = Color.black
+    @Environment(\.screen) private var screen
+
+    var body: some View {
+        LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.85), location: 0.6), .init(color: color.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: screen.top + 44)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

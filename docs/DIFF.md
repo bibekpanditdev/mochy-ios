@@ -46,3 +46,13 @@ Each round puts simulator screenshots (iPhone 16 Pro, iOS 18.5) next to frames o
 | Search | "Hip-Hop/Rap" ran under the pictures. | | Yes |
 | Library | Chips had no background of their own, numbers 5 too high. | `LibraryTabs.kt` | Yes |
 | Playlist | Rows 62 high instead of 57. | Screenshot | Yes |
+
+### Round 2
+
+| Screen | Difference | Fixed |
+| --- | --- | --- |
+| Album, playlist | The blurred cover showed as a coloured band under the first song while scrolling. | Yes |
+| Songs, albums, artists | Rows ran into the clock and the back button while scrolling. | Yes |
+| YouTube songs | Covers had YouTube's black bars, which also darkened the colours taken from them. | Yes |
+| YouTube songs | The error blamed the video's owner even when YouTube asks for a sign-in. | Yes |
+| Account popup | Edit home had a grid icon. Mochy has a pencil. | Yes |

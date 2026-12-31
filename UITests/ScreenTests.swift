@@ -11,7 +11,7 @@ final class ScreenTests: XCTestCase {
     }
 
     private func launch(_ argument: String, style: String = "Poster") {
-        app.launchArguments = [argument, "-profileName", "Mochy fan", "-playerStyle", style]
+        app.launchArguments = [argument, "-profileName", "Mochy fan", "-playerStyle", style, "-stillHome", "YES"]
         app.launch()
     }
 
@@ -53,7 +53,17 @@ final class ScreenTests: XCTestCase {
         app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
     }
 
-    /// Home's cards also move on by themselves, so this looks for the card instead of counting swipes.
+    /// Scrolls until the mini player and the tab bar no longer cover the element, then touches it.
+    private func reveal(_ id: String) {
+        for _ in 0..<5 {
+            if let place = place(of: id), place.y < app.frame.height - 200 { break }
+            drag(CGVector(dx: 0.5, dy: 0.7), CGVector(dx: 0.5, dy: 0.4))
+            Thread.sleep(forTimeInterval: 1)
+        }
+        tap(id)
+    }
+
+    /// Swipes Home's cards until this one is in front.
     private func swipeCards(to id: String) {
         for _ in 0..<12 where place(of: id) == nil {
             drag(CGVector(dx: 0.85, dy: 0.3), CGVector(dx: 0.1, dy: 0.3))
@@ -93,17 +103,19 @@ final class ScreenTests: XCTestCase {
         tap("part-All")
         tap("category-Songs"); shot("songs"); tap("back")
         tap("category-Albums"); shot("albums")
-        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap(); shot("album", after: 2)
+        reveal("row-Paper Lanterns"); shot("album", after: 2)
         app.swipeUp(); shot("album-scrolled")
         tap("back"); tap("back")
         tap("category-Artists")
-        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Mira Sol'")).firstMatch.tap(); shot("artist", after: 2)
+        shot("artists")
+        reveal("row-Mira Sol"); shot("artist", after: 2)
         app.swipeUp(); shot("artist-scrolled")
         tap("back"); tap("back")
         tap("category-Playlists")
-        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Late drive'")).firstMatch.tap(); shot("playlist", after: 2)
+        shot("playlists")
+        reveal("row-Late drive"); shot("playlist", after: 2)
         tap("back"); tap("back")
-        tap("category-Liked"); shot("liked", after: 2); tap("back")
+        reveal("category-Liked"); shot("liked", after: 2); tap("back")
 
         tap("tab-Settings"); shot("settings")
         tap("tile-Open settings"); shot("settings-preferences"); tap("back")
@@ -113,7 +125,7 @@ final class ScreenTests: XCTestCase {
     func testPlayer() {
         launch("-demo")
         tap("tab-Library"); tap("category-Albums")
-        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+        reveal("row-Paper Lanterns")
         tap("play-all"); shot("mini-player", after: 2)
         tap("mini-player"); shot("player", after: 2)
 
@@ -143,7 +155,7 @@ final class ScreenTests: XCTestCase {
     func testFlagshipPlayer() {
         launch("-demo", style: "Flagship")
         tap("tab-Library"); tap("category-Albums")
-        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+        reveal("row-Paper Lanterns")
         tap("play-all"); tap("mini-player"); shot("player-flagship", after: 2)
         tap("card-deck"); shot("lyrics-flagship", after: 6)
     }
@@ -152,7 +164,7 @@ final class ScreenTests: XCTestCase {
         for style in ["Timeline", "Lyrics"] {
             launch("-demo", style: style)
             tap("tab-Library"); tap("category-Albums")
-            app.buttons.containing(NSPredicate(format: "label CONTAINS 'Paper Lanterns'")).firstMatch.tap()
+            reveal("row-Paper Lanterns")
             tap("play-all"); tap("mini-player"); shot("player-\(style.lowercased())", after: 9)
             tap("player-menu"); tap("menu-Queue"); shot("queue-\(style.lowercased())", after: 2)
             app.terminate()

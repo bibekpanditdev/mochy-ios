@@ -109,7 +109,7 @@ final class YouTubeSource: NSObject, MusicSource, WKScriptMessageHandler, WKNavi
         switch code {
         case 0: "YouTube's player could not be loaded. Check your connection and try again."
         case 100: "This video was removed or is private."
-        case 101, 150: "The owner of this video does not allow it to play in other apps."
+        case 101, 150: "YouTube does not let this video play here. Its owner may not allow it, or YouTube wants you to sign in first."
         case 153: "YouTube could not identify this app, so it refused to play."
         default: "YouTube could not play this video (error \(code))."
         }

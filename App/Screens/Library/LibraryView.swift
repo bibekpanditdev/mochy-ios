@@ -313,6 +313,7 @@ struct LinkRow<Art: View>: View {
         }
         .buttonStyle(RowPress())
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("row-\(title)")
     }
 }
 
@@ -349,6 +350,7 @@ struct PlainPage<Content: View>: View {
         }
         .clearsBars()
         .ignoresSafeArea(edges: .top)
+        .overlay(alignment: .top) { TopFade() }
         .overlay(alignment: .topLeading) { BackButton().padding(.leading, 17).padding(.top, 6) }
         .background(.black)
     }

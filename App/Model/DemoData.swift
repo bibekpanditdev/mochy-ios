@@ -49,7 +49,7 @@ enum DemoData {
         // A Creative Commons film from the Blender Foundation, to try the official YouTube player.
         tracks.append(Track(id: "yt-aqz-KE-bpKQ", title: "Big Buck Bunny", artist: "Blender", duration: 635,
                             source: .youtube, location: "aqz-KE-bpKQ",
-                            artwork: "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
+                            artwork: "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
                             added: now.addingTimeInterval(-900_000)))
         library.add(tracks)
         library.setLyrics(lyrics, for: "demo-0-0")

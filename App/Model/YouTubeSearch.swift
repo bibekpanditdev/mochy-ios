@@ -58,7 +58,7 @@ struct YouTubeSearch {
             guard let id = item.id.videoId else { return nil }
             let name = SongTitle.clean(plain(item.snippet.title), channel: plain(item.snippet.channelTitle))
             return Track(id: "yt-\(id)", title: name.title, artist: name.artist, source: .youtube, location: id,
-                         artwork: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+                         artwork: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")
         }
     }
 

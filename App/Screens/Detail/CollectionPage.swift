@@ -64,6 +64,7 @@ struct CollectionPage: View {
         .scrollDismissesKeyboard(.immediately)
         .ignoresSafeArea(edges: .top)
         .background { pageColor.ignoresSafeArea() }
+        .overlay(alignment: .top) { TopFade(color: colors.page).opacity(scrolled ? 1 : 0) }
         .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? cover : nil).padding(.leading, 19).padding(.top, 6) }
         .overlay(alignment: .topTrailing) { if let playlist { playlistMenu(playlist) } }
         .task(id: cover) {
@@ -99,6 +100,8 @@ struct CollectionPage: View {
                     .offset(y: y < 0 && !still ? -y * 0.2 : 0)
                     .blur(radius: y < 0 && !still ? min(-y / height * 14, 14) : 0)
             }
+            // The cover lags behind while scrolling and must not show under the songs. Above, it may stretch when pulled down.
+            .mask(alignment: .bottom) { Rectangle().padding(.top, -height) }
             .overlay {
                 LinearGradient(stops: [.init(color: colors.page.opacity(0), location: 0.5), .init(color: colors.page.opacity(0.75), location: 0.78),
                                        .init(color: colors.page, location: 1)], startPoint: .top, endPoint: .bottom)

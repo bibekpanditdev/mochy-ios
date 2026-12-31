@@ -100,6 +100,7 @@ struct ArtistPage: View {
         .ignoresSafeArea(edges: .top)
         .background { colors.page.ignoresSafeArea().animation(.easeInOut(duration: 0.4), value: colors) }
         .task(id: face) { colors = await Artwork.colors(face) }
+        .overlay(alignment: .top) { TopFade(color: colors.page).opacity(scrolled ? 1 : 0) }
         .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? face : nil, plain: true).padding(.leading, 26).padding(.top, 6) }
         .overlay(alignment: .topTrailing) { ProfileButton().padding(.trailing, 30).padding(.top, 9) }
     }

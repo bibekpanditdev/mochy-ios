@@ -15,10 +15,13 @@ struct HeroCarousel: View {
     @State private var touching = false
     @State private var reel = Reel()
 
+    /// `-stillHome YES` keeps the cards where they are, for the screen tests.
+    private static let still = UserDefaults.standard.bool(forKey: "stillHome")
+
     private var count: Int { max(items.count, 1) }
     private var height: CGFloat { screen.size.height * 0.6 }
     private var moves: Bool {
-        items.count > 1 && !touching && !reduceMotion && visible && !(front?.kind == .random && reel.phase != .idle)
+        items.count > 1 && !touching && !reduceMotion && !Self.still && visible && !(front?.kind == .random && reel.phase != .idle)
     }
     private var visible: Bool { router.tab == .home && !player.expanded && player.active && !router.account && router.path(.home).wrappedValue.isEmpty }
     private var front: HomeFeed.Hero? { items.isEmpty ? nil : items[(place ?? 0) % count] }

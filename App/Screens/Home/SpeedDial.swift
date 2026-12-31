@@ -218,7 +218,7 @@ struct AccountPopup: View {
                 .background { DotGrid() }
                 .background(Theme.tileHigh)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
-                row("square.grid.2x2.fill", "Edit home") {
+                row("pencil", "Edit home") {
                     close()
                     router.tab = .home
                     router.paths[.home] = []
