@@ -60,7 +60,8 @@ struct ListTarget: Identifiable {
 
 @MainActor @Observable
 final class Router {
-    var tab = AppTab.home
+    var tab = AppTab.home { didSet { if tab != oldValue { lastTab = oldValue } } }
+    @ObservationIgnored private(set) var lastTab = AppTab.home
     var paths: [AppTab: [Route]] = [:]
     var menu: MenuTarget?
     var listMenu: ListTarget?

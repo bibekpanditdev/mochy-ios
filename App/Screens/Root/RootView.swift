@@ -19,7 +19,7 @@ struct RootView: View {
                                 top: geo.safeAreaInsets.top, bottom: geo.safeAreaInsets.bottom)
             ZStack(alignment: .top) {
                 Color.black
-                tabs
+                tabs(slide: reduceMotion ? 0 : screen.size.width / 8)
                 bottomShade(screen)
                 TabBar()
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -77,8 +77,9 @@ struct RootView: View {
         next?()
     }
 
-    private var tabs: some View {
-        ForEach(AppTab.allCases) { tab in
+    /// Pages slide an eighth of the screen the way the tabs lie, while one fades into the other. Source: ui/utils/PageMotion.kt.
+    private func tabs(slide: CGFloat) -> some View {
+        ZStack { ForEach(AppTab.allCases) { tab in
             if visited.contains(tab) || tab == router.tab {
                 NavigationStack(path: router.path(tab)) {
                     root(tab)
@@ -88,11 +89,14 @@ struct RootView: View {
                         }
                 }
                 .opacity(tab == router.tab ? 1 : 0)
-                .animation(.easeOut(duration: 0.2), value: router.tab)
+                .offset(x: tab == router.tab ? 0 : tab.rawValue < router.tab.rawValue ? -slide : slide)
+                // A tab seen for the first time has no place to come from yet.
+                .transition(.opacity.combined(with: .offset(x: tab.rawValue < router.lastTab.rawValue ? -slide : slide)))
                 .allowsHitTesting(tab == router.tab)
                 .accessibilityHidden(tab != router.tab || progress > 0.5)
             }
-        }
+        } }
+        .animation(Motion.pageOpen, value: router.tab)
     }
 
     @ViewBuilder private func root(_ tab: AppTab) -> some View {
