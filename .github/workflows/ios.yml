@@ -20,11 +20,20 @@ jobs:
     name: Tests and screenshots
     runs-on: macos-15
     timeout-minutes: 45
-    env:
-      DEVICE: platform=iOS Simulator,name=iPhone 16 Pro,OS=18.5
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen && xcodegen generate
+      - name: Start an iPhone 16 Pro with iOS 18.5
+        run: |
+          # A fresh Mac sometimes lists no simulators at first.
+          for i in $(seq 18); do
+            PHONE=$(xcrun simctl list devices "iOS 18.5" available | grep "iPhone 16 Pro (" | grep -oE "[0-9A-F-]{36}" | head -1 || true)
+            [ -n "$PHONE" ] && break
+            sleep 10
+          done
+          xcrun simctl boot "$PHONE"
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          echo "DEVICE=platform=iOS Simulator,id=$PHONE" >> "$GITHUB_ENV"
       - name: Build
         run: |
           xcodebuild build-for-testing -project MochyIOS.xcodeproj -scheme MochyIOS \
@@ -37,8 +46,8 @@ jobs:
       - name: Screenshots of every screen
         run: |
           mkdir -p shots
-          xcrun simctl bootstatus "iPhone 16 Pro" -b
-          xcrun simctl status_bar "iPhone 16 Pro" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests \
             -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
