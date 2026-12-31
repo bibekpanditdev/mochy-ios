@@ -6,6 +6,10 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      phone:
+        description: The iPhone to take the pictures on
+        default: iPhone 16 Pro
 
 permissions:
   contents: read
@@ -27,12 +31,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen && xcodegen generate
-      - name: Start an iPhone 16 Pro with iOS 18.5
+      - name: Start an iPhone with iOS 18.5
+        env:
+          MODEL: ${{ inputs.phone || 'iPhone 16 Pro' }}
         run: |
           # A fresh Mac sometimes lists no simulators at first.
           for i in $(seq 18); do
-            PHONE=$(xcrun simctl list devices "iOS 18.5" available | grep "iPhone 16 Pro (" | grep -oE "[0-9A-F-]{36}" | head -1 || true)
+            PHONE=$(xcrun simctl list devices "iOS 18.5" available | grep -F "$MODEL (" | grep -oE "[0-9A-F-]{36}" | head -1 || true)
             [ -n "$PHONE" ] && break
+            [ "$i" = 3 ] && PHONE=$(xcrun simctl create "$MODEL" "$MODEL" "iOS18.5" || true) && [ -n "$PHONE" ] && break
             sleep 10
           done
           xcrun simctl boot "$PHONE"
