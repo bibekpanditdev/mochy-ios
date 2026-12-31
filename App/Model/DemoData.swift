@@ -15,21 +15,69 @@ enum DemoData {
 
     static let lyrics = """
     [00:00.00]
-    [00:06.00]Streetlights hum along the water
-    [00:10.50]Every window holds a flame
-    [00:15.00]I was folding up the evening
-    [00:19.50]When the harbor said your name
-    [00:24.00]
-    [00:31.00]Oh, glass harbor
-    [00:35.00]Keep the morning where it is
-    [00:40.00]Oh, glass harbor
-    [00:44.50]I am only made of this
-    [00:50.00]Boats are sleeping in their numbers
-    [00:54.50]Ropes are counting in the dark
-    [00:59.00]You left pebbles in my pockets
-    [01:03.50]I left footprints in the park
-    [01:09.00]Oh, glass harbor
-    [01:13.50]Keep the morning where it is
+    [00:03.60]Streetlights hum along the water
+    [00:06.30]Every window holds a flame
+    [00:09.00]I was folding up the evening
+    [00:11.70]When the harbor said your name
+    [00:14.40]
+    [00:18.60]Oh, glass harbor
+    [00:21.00]Keep the morning where it is
+    [00:24.00]Oh, glass harbor
+    [00:26.70]I am only made of this
+    [00:30.00]Boats are sleeping in their numbers
+    [00:32.70]Ropes are counting in the dark
+    [00:35.40]You left pebbles in my pockets
+    [00:38.10]I left footprints in the park
+    [00:41.40]Oh, glass harbor
+    [00:44.10]Keep the morning where it is
+    [00:46.50]
+    [00:50.10]Streetlights hum along the water
+    [00:52.80]Every window holds a flame
+    [00:55.50]I was folding up the evening
+    [00:58.20]When the harbor said your name
+    [01:00.90]
+    [01:05.10]Oh, glass harbor
+    [01:07.50]Keep the morning where it is
+    [01:10.50]Oh, glass harbor
+    [01:13.20]I am only made of this
+    [01:16.50]Boats are sleeping in their numbers
+    [01:19.20]Ropes are counting in the dark
+    [01:21.90]You left pebbles in my pockets
+    [01:24.60]I left footprints in the park
+    [01:27.90]Oh, glass harbor
+    [01:30.60]Keep the morning where it is
+    [01:33.00]
+    [01:36.60]Streetlights hum along the water
+    [01:39.30]Every window holds a flame
+    [01:42.00]I was folding up the evening
+    [01:44.70]When the harbor said your name
+    [01:47.40]
+    [01:51.60]Oh, glass harbor
+    [01:54.00]Keep the morning where it is
+    [01:57.00]Oh, glass harbor
+    [01:59.70]I am only made of this
+    [02:03.00]Boats are sleeping in their numbers
+    [02:05.70]Ropes are counting in the dark
+    [02:08.40]You left pebbles in my pockets
+    [02:11.10]I left footprints in the park
+    [02:14.40]Oh, glass harbor
+    [02:17.10]Keep the morning where it is
+    [02:19.50]
+    [02:23.10]Streetlights hum along the water
+    [02:25.80]Every window holds a flame
+    [02:28.50]I was folding up the evening
+    [02:31.20]When the harbor said your name
+    [02:33.90]
+    [02:38.10]Oh, glass harbor
+    [02:40.50]Keep the morning where it is
+    [02:43.50]Oh, glass harbor
+    [02:46.20]I am only made of this
+    [02:49.50]Boats are sleeping in their numbers
+    [02:52.20]Ropes are counting in the dark
+    [02:54.90]You left pebbles in my pockets
+    [02:57.60]I left footprints in the park
+    [03:00.90]Oh, glass harbor
+    [03:03.60]Keep the morning where it is
     """
 
     @MainActor static func fill(_ library: Library) {

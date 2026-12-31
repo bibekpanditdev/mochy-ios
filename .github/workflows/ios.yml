@@ -99,6 +99,11 @@ jobs:
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:"MochyIOSUITests/$PART" \
             -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
+      - name: What iOS says about the island
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun simctl spawn "$PHONE" log show --last 15m --style compact --predicate 'process == "chronod"' | grep -E "archive size|archiveTooLarge" > shots/log.txt || true
       - name: Shrink the pictures
         if: always()
         # A slash can't be in the name of an artifact.
