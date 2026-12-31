@@ -149,24 +149,49 @@ final class LyricsTests: XCTestCase {
 
     func testCutsALineForTheIsland() {
         let plain = LyricLine(id: 0, time: 10, text: "One two three four five six")
-        XCTAssertEqual(plain.piece(at: 10, until: 20), "One two")
-        XCTAssertEqual(plain.piece(at: 14, until: 20), "three four")
-        XCTAssertEqual(plain.piece(at: 19, until: 20), "five six")
+        XCTAssertEqual(plain.pieces(until: 20).map(\.text), ["One two ", "three four ", "five six"])
+        XCTAssertEqual(plain.pieces(until: 20).map { $0.time.rounded() }, [10, 13, 17])
         // Words with times of their own come up when they are sung.
         var timed = plain
-        timed.words = plain.text.split(separator: " ").enumerated().map { TimedWord(text: String($1), start: 10 + Double($0) * 0.1, end: 10.1 + Double($0) * 0.1) }
-        XCTAssertEqual(timed.piece(at: 10.7, until: 20), "five six")
-        XCTAssertEqual(LyricLine(id: 0, time: 0, text: "Short").piece(at: 3, until: 5), "Short")
-        XCTAssertEqual(LyricLine(id: 0, time: 0, text: "").piece(at: 3, until: 5), "")
+        timed.words = plain.text.split(separator: " ").enumerated().map { TimedWord(text: String($1), start: 10 + Double($0), end: 11 + Double($0)) }
+        XCTAssertEqual(timed.pieces(until: 20).map(\.time), [10, 12, 14])
+        XCTAssertEqual(LyricLine(id: 0, time: 0, text: "Short").pieces(until: 5).map(\.text), ["Short"])
+        XCTAssertTrue(LyricLine(id: 0, time: 0, text: "").pieces(until: 5).isEmpty)
     }
 
     /// The system takes no more than 4 KB for the words and the picture.
     @MainActor func testTheIslandStaysSmall() async throws {
         let loaded = await Artwork.load(.generated("Paper Lanterns"), large: false)
-        let cover = try XCTUnwrap(Island.tiny(try XCTUnwrap(loaded)), "no picture fits")
+        let cover = try XCTUnwrap(Island.tiny(try XCTUnwrap(loaded), room: 1000), "no picture fits")
         let long = String(repeating: "गीत", count: 400)
-        let state = SungLine.ContentState(title: Island.cut(long, 200), artist: Island.cut(long, 150), line: Island.cut(long, 450), piece: Island.cut(long, 100), cover: cover)
+        let song = (0..<200).map { SungLine.Part(at: Double($0) * 3, text: "गीत \(UUID())", opens: true) }
+        let (words, whole) = SungLine.pack(song, limit: 1500)
+        XCTAssertFalse(whole)
+        let kept = SungLine.unpack(words)
+        XCTAssertGreaterThan(kept.count, 10)
+        XCTAssertEqual(kept.dropLast(), song.prefix(kept.count - 1))
+        XCTAssertEqual(kept.last, SungLine.Part(at: song[kept.count - 1].at, text: "", opens: true))
+        let state = SungLine.ContentState(title: Island.cut(long, 160), artist: Island.cut(long, 120), start: Date(), words: words, cover: cover)
         XCTAssertLessThan(try JSONEncoder().encode(state).count, 4000)
+    }
+
+    /// iOS leaves the island empty when its drawing takes too long.
+    func testALongSongDoesNotEmptyTheIsland() {
+        let song = (0..<300).map { SungLine.Part(at: Double($0), text: "la la", opens: $0 % 3 == 0) }
+        let (words, whole) = SungLine.pack(song, limit: 1500)
+        let kept = SungLine.unpack(words)
+        XCTAssertFalse(whole)
+        XCTAssertGreaterThan(kept.count, 60)
+        XCTAssertLessThanOrEqual(kept.count + SungLine.lines(kept).count, 100)
+    }
+
+    func testPutsTheIslandsPartsBackTogether() {
+        let parts = [SungLine.Part(at: 0, text: "", opens: true), .init(at: 6, text: "Two of ", opens: true), .init(at: 7.5, text: "them", opens: false), .init(at: 61.2, text: "Last", opens: true)]
+        let (words, whole) = SungLine.pack(parts, limit: 1500)
+        XCTAssertTrue(whole)
+        XCTAssertEqual(SungLine.unpack(words), parts)
+        XCTAssertEqual(SungLine.lines(parts).map(\.text), ["", "Two of them", "Last"])
+        XCTAssertTrue(SungLine.unpack(Data()).isEmpty)
     }
 
     /// iOS's own music display is what stays right for every song, because it takes changes while the app plays behind others.

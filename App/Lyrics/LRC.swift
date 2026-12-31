@@ -10,8 +10,8 @@ struct LyricLine: Identifiable, Hashable {
     /// The time of every word, where the lyrics have them.
     var words: [TimedWord] = []
 
-    /// The part of the line sung at this moment, cut between words. Chinese and Japanese characters are twice as wide.
-    func piece(at time: TimeInterval, until end: TimeInterval, room: Int = 12) -> String {
+    /// The line cut between words into parts for the small island, each with the moment it is sung. Chinese and Japanese characters are twice as wide.
+    func pieces(until end: TimeInterval, room: Int = 12) -> [(time: TimeInterval, text: String)] {
         func width(_ text: Substring) -> Int { text.reduce(0) { $0 + ($1.unicodeScalars.first!.value >= 0x2E80 ? 2 : 1) } }
         // Languages without spaces are cut where the system sees a word end.
         let parts = text.split(separator: " ").flatMap { part -> [Substring] in
@@ -20,14 +20,15 @@ struct LyricLine: Identifiable, Hashable {
             part.enumerateSubstrings(in: part.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, whole, _ in words.append(part[whole]) }
             return words.isEmpty ? [part] : words
         }
-        guard var piece = parts.first else { return "" }
-        for part in parts.dropFirst() {
-            let longer = text[piece.startIndex..<part.endIndex]
-            if width(longer) <= room { piece = longer; continue }
-            if starts(text.distance(from: text.startIndex, to: part.startIndex), end) > time + 0.15 { break }
-            piece = part
+        guard let first = parts.first else { return [] }
+        var pieces: [(time: TimeInterval, text: String)] = [], from = first.startIndex, begins = time
+        for part in parts.dropFirst() where width(text[from..<part.endIndex]) > room {
+            pieces.append((begins, String(text[from..<part.startIndex])))
+            from = part.startIndex
+            begins = max(starts(text.distance(from: text.startIndex, to: from), end), begins)
         }
-        return String(piece)
+        pieces.append((begins, String(text[from...])))
+        return pieces
     }
 
     /// When the singing reaches this character: by the word's own time, or by how far into the line it is.
