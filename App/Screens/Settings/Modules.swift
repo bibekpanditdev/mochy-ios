@@ -18,12 +18,13 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     @MainActor var on: Bool { pref.map { Prefs.shared.on($0) } ?? true }
     var streams: Bool { self != .lyricsPack }
     var color: Color { Color(hex: self == .files ? 0x1C1C1E : self == .audius ? 0x7E1BCC : self == .youTube ? 0xE5241B : 0xE0B84C) }
-    var needs: String { self == .youTube ? "Needs your own key" : "No account needed" }
+    private var tube: Bool { Pref.innerTube.on }
+    var needs: String { self == .youTube && !tube ? "Needs your own key" : "No account needed" }
     var badges: [String] {
         switch self {
         case .files: ["AUDIO", "AS IMPORTED"]
         case .audius: ["AUTO", "MP3 320KBPS"]
-        case .youTube: ["VIDEO", "YOUTUBE'S PLAYER"]
+        case .youTube: tube ? ["AUTO", "AAC 128KBPS"] : ["VIDEO", "YOUTUBE'S PLAYER"]
         case .lyricsPack: ["WORD BY WORD", "LRC"]
         }
     }
@@ -31,7 +32,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .files: "The songs you imported from the Files app. They play without internet"
         case .audius: "An open catalogue where artists upload their own songs"
-        case .youTube: "Search through YouTube's official API, played in YouTube's own player"
+        case .youTube: tube ? "The songs of YouTube Music, found and played the way InnerTubeX does it" : "Search through YouTube's official API, played in YouTube's own player"
         case .lyricsPack: LyricsSource.allCases.map(\.rawValue).joined(separator: ", ") + ". Many songs are timed word by word"
         }
     }
@@ -39,6 +40,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .files: "Your files are always there."
         case .audius: "Songs play from Audius when it has them, in the order set under Audio Quality. They also play in the background."
+        case .youTube where tube: "Songs play in the background like your own. YouTube doesn't offer this officially, so it can stop working any day. A song that YouTube won't give out opens in YouTube's own player."
         case .youTube: "YouTube songs stop when you close the player, lock the iPhone or switch apps, because YouTube only allows its own visible player."
         case .lyricsPack: "Sends a song's title, artist, album and length to these services, one after another, until one has its lyrics. Pick which ones under Now playing › Lyrics sources."
         }
@@ -310,7 +312,22 @@ struct ModulePage: View {
 
     @ViewBuilder private var options: some View {
         Text("Options").type(20, .bold).foregroundStyle(.white).padding(.top, 30).padding(.bottom, 12)
-        WideButton(title: "YouTube API key", dark: true) { router.sheet = .youTubeKey }.accessibilityIdentifier("open-youtube-key")
+        Button { Haptic.tick(); prefs.set(.innerTube, !prefs.on(.innerTube)) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("InnerTubeX").type(15).foregroundStyle(.white)
+                    Text("Plays the sound alone and needs no key. Switched off, songs come from YouTube's official search and play in its own player.").type(12, .medium).foregroundStyle(.white.opacity(0.62)).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                MochySwitch(on: prefs.on(.innerTube))
+            }
+            .padding(14).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 22)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .ignore)
+        .accessibilityLabel("InnerTubeX").accessibilityValue(prefs.on(.innerTube) ? "On" : "Off").accessibilityAddTraits([.isButton, .isToggle]).accessibilityIdentifier("module-innertube")
+        if !prefs.on(.innerTube) {
+            WideButton(title: "YouTube API key", dark: true) { router.sheet = .youTubeKey }.accessibilityIdentifier("open-youtube-key").padding(.top, 10)
+        }
     }
 }
 
@@ -374,7 +391,7 @@ private struct ModuleTest: View {
         switch module {
         case .files: track.source == .file
         case .audius: track.source == .audius
-        case .youTube: track.source == .youtube
+        case .youTube: track.source == (Pref.innerTube.on ? .tube : .youtube)
         case .lyricsPack: track.source != .demo
         }
     }
@@ -387,7 +404,7 @@ private struct ModuleTest: View {
             switch module {
             case .files: found = Array(library.search(text).filter(fits).prefix(5))
             case .audius, .lyricsPack: found = Array(try await Audius.songs(text).prefix(5))
-            case .youTube: found = Array(try await YouTubeSearch.songs(text).prefix(5))
+            case .youTube: found = Array(try await (Pref.innerTube.on ? YouTubeMusic.songs(text) : YouTubeSearch.songs(text)).prefix(5))
             }
             if found.isEmpty { steps = [Step(text: "Nothing found for “\(text)”", ok: false, took: 0)]; tested = Track(id: "", title: text, artist: "", source: .demo) }
         }
@@ -404,13 +421,12 @@ private struct ModuleTest: View {
             case .audius:
                 guard let url = Audius.stream(track.location) else { return }
                 try await step("Asked audius.co for the song") { _ = try await Audius.songs(track.title) }
-                try await step("The stream answers") {
-                    var request = URLRequest(url: url, timeoutInterval: 15)
-                    request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-                    let (_, response) = try await URLSession.shared.data(for: request)
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    if !(200...299).contains(status) { throw Audius.Failure(code: status) }
-                }
+                try await step("The stream answers") { try await answers(url) }
+            case .youTube where track.source == .tube:
+                var sound: YouTubeMusic.Sound?
+                try await step("YouTube gave out the song") { sound = try await YouTubeMusic.sound(track.location) }
+                guard let sound else { return }
+                try await step("The stream answers") { try await answers(sound.url) }
             case .youTube: try await step("Asked YouTube's API for the video") { _ = try await YouTubeSearch.songs(track.title) }
             case .lyricsPack:
                 for source in LyricsSource.inUse {
@@ -426,6 +442,14 @@ private struct ModuleTest: View {
                 }
             }
         }
+    }
+
+    private func answers(_ url: URL) async throws {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        let (_, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200...299).contains(status) { throw Audius.Failure(code: status) }
     }
 
     private func step(_ text: String, _ work: () async throws -> Void) async throws {
@@ -463,7 +487,7 @@ struct StoreSheet: View {
         ("What the store would take", "Mochy's store asks Discord for your user ID, your name and your picture, whether you're in Mochy's Bar, and which roles you have there."),
         ("On your iPhone", "This app never signs you in to Discord and sends nothing to it. The store answers only the official Android app, so its modules can't be opened or added here."),
         ("Why modules can't be added", "Modules are small programs. iPhone apps may not load code from outside, so everything this app can use is already built in."),
-        ("What works instead", "Audius, YouTube's own player, five lyrics services and your own files. You'll find them under Module Manager › Sources."),
+        ("What works instead", "YouTube Music, Audius, five lyrics services and your own files. You'll find them under Module Manager › Sources."),
     ]
 
     var body: some View {

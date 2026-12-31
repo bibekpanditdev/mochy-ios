@@ -79,7 +79,7 @@ enum SettingsRows {
                 ]),
             ]
         case .nowPlaying:
-            let video = "YouTube plays only in its own player here, which decides this itself."
+            let video = "YouTube's videos play only in its own player here, which decides this itself."
             let canvas = "Moving covers come from Apple Music, Spotify and Tidal, which this app doesn't take from."
             return [
                 RowSection(title: "On the player", rows: [

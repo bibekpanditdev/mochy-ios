@@ -34,6 +34,7 @@ struct SongMenu: View {
             switch track.source {
             case .audius: link = await Audius.page(song: track.location)
             case .youtube: link = URL(string: "https://www.youtube.com/watch?v=\(track.location)")
+            case .tube: link = URL(string: "https://music.youtube.com/watch?v=\(track.location)")
             case .file: link = ImportedMusic.folder.appending(path: track.location)
             case .demo: break
             }
@@ -179,7 +180,7 @@ struct SongMenu: View {
     // MARK: Lines both have
 
     @ViewBuilder private var keep: some View {
-        if track.source == .audius || track.source == .youtube {
+        if [.audius, .youtube, .tube].contains(track.source) {
             MenuButton(track.saved ? "library_add_check" : "library_add", track.saved ? "Remove from library" : "Add to library") {
                 library.change(track) { $0.saved.toggle() }
             }

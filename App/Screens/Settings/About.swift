@@ -26,11 +26,12 @@ struct ContributorsSheet: View {
         Credit(name: "Ibra Al Tabian", detail: "LyricsPlus · open source lyrics server", user: "ibratabian17", link: "https://github.com/ibratabian17/LyricsPlus"),
         Credit(name: "Boidushya", detail: "Better Lyrics API · synced syllable lyrics", user: "boidushya", link: "https://github.com/better-lyrics/api"),
         Credit(name: "Unison's community", detail: "Unison · lyrics people wrote down and voted on", user: "better-lyrics", link: "https://unison.betterlyrics.org"),
+        Credit(name: "MetrolistGroup", detail: "InnerTubeX · the way to YouTube Music's songs", user: "MetrolistGroup", link: "https://github.com/MetrolistGroup/innertubex"),
         Credit(name: "Jaakko Pasanen", detail: "AutoEq · headphone equalizer database", user: "jaakkopasanen", link: "https://github.com/jaakkopasanen/AutoEq"),
         Credit(name: "James Fung", detail: "JamesDSP · sound effects", user: "james34602", link: "https://github.com/james34602/JamesDSPManager"),
         Credit(name: "Tim Schneeberger", detail: "JDSP4Linux & RootlessJamesDSP", user: "ThePBone", link: "https://github.com/Audio4Linux/JDSP4Linux"),
         Credit(name: "tryptz", detail: "Tryptify · mixer, FX chain and decay graph inspiration", user: "tryptz", link: "https://github.com/tryptz/Tryptify"),
-        Credit(name: "Audius", detail: "The open catalogue this app streams from. The songs belong to their artists", user: "AudiusProject", link: "https://audius.co"),
+        Credit(name: "Audius", detail: "The open catalogue behind Home, moods and genres. The songs belong to their artists", user: "AudiusProject", link: "https://audius.co"),
     ]
 
     var body: some View {

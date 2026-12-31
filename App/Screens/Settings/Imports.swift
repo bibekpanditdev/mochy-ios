@@ -19,7 +19,7 @@ struct ImportsView: View {
             RowGroup(section: RowSection(title: "Other services", rows: MusicService.all.map { service in
                 .link(service.name, service.icon, service.detail) { file = .service(service.name) }
             }))
-            Text("Songs from a .csv are looked up on Audius, where artists upload their own music. Many chart songs are not there, and those are listed as not found.")
+            Text("Songs from a .csv are looked up on YouTube Music first, then on Audius. Those that neither has are listed as not found.")
                 .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
         .readsMusicFile($file)
@@ -36,7 +36,7 @@ struct ImportsView: View {
                 Capsule().fill(.white.opacity(0.15)).overlay(alignment: .leading) { Capsule().fill(.white).frame(width: geo.size.width * CGFloat(job.done) / CGFloat(max(job.total, 1))) }
             }
             .frame(height: 6).accessibilityHidden(true)
-            line("Found on Audius", "\(job.found)")
+            line("Found", "\(job.found)")
             if !job.lists.isEmpty { line("New playlists", "\(job.lists.count)") }
             line("Not found", "\(job.missing.count)")
             if job.running { WideButton(title: "Stop import", dark: true, red: true) { job.stop() } }

@@ -176,7 +176,7 @@ final class ScreenTests: ScreenCase {
         tap("tab-Search"); shot("search")
         tap("search-field"); shot("search-focused")
         element("search-field").typeText("light"); shot("search-results")
-        element("search-field").typeText("\n"); shot("search-youtube-no-key", after: 2)
+        element("search-field").typeText("\n"); shot("search-submitted", after: 2)
 
         tap("tab-Library"); shot("library")
         app.swipeUp(); shot("library-scrolled"); app.swipeDown()
@@ -211,7 +211,8 @@ final class ScreenTests: ScreenCase {
 
     /// A new user's first start, with music from the online catalogue. Needs the network.
     func testOnlineMusic() {
-        launch("-fresh")
+        // YouTube turns GitHub's computers away at times, so this one stays with Audius.
+        launch("-fresh", more: ["-innerTube", "NO"])
         XCTAssertTrue(app.staticTexts["Indie & alternative"].firstMatch.waitForExistence(timeout: 30))
         shot("online-home", after: 8)
         app.swipeUp(); shot("online-home-scrolled", after: 3)

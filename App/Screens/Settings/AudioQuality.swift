@@ -9,8 +9,8 @@ struct AudioQualityView: View {
     var body: some View {
         SettingsPage(title: "Audio Quality", searchable: true) { query in
             let options = RowSection(title: "Streaming options", rows: [
-                .blocked("Use only studio version", "music_note", "Audius and your own files have just one version of each song."),
-                .blocked("Play low quality first to replace loading lossless file", "cached", "Audius sends one quality, 320 kbps MP3, so there is nothing to swap."),
+                .blocked("Use only studio version", "music_note", "Search finds the studio version of a song already, not its video."),
+                .blocked("Play low quality first to replace loading lossless file", "cached", "No source here has lossless songs, so there is nothing to swap."),
                 .slider("Provider wait", "timer", .providerWait, 3...20, label: { "\(Int($0)) s" }),
             ])
             if options.rows.contains(where: { $0.matches(query) }) { RowGroup(section: options, query: query) }

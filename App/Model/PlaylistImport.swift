@@ -90,7 +90,9 @@ final class PlaylistImport {
                 if !order.contains(want.list) { order.append(want.list) }
                 let own = SongList.match(want, in: library.search(want.title))
                 var hit = own
-                if hit == nil { hit = SongList.match(want, in: (try? await Audius.songs("\(want.title) \(want.artist.split(separator: ",").first ?? "")")) ?? []) }
+                let words = "\(want.title) \(want.artist.split(separator: ",").first ?? "")"
+                if hit == nil, YouTubeMusic.allowed { hit = SongList.match(want, in: (try? await YouTubeMusic.songs(words)) ?? []) }
+                if hit == nil { hit = SongList.match(want, in: (try? await Audius.songs(words)) ?? []) }
                 if Task.isCancelled { break }
                 if let hit { found += 1; songs[want.list, default: []].append(hit) } else { missing.append(want.artist.isEmpty ? want.title : "\(want.artist) - \(want.title)") }
                 done += 1

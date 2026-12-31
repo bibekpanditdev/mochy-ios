@@ -60,7 +60,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: stream, .youtube: youTube, .audius: stream, .demo: DemoSource()]
+        sources = [.file: stream, .youtube: youTube, .audius: stream, .tube: stream, .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }
@@ -119,7 +119,7 @@ final class PlayerModel {
     private var upcoming: [Track] {
         var peek = queue, found: [Track] = []
         let most = Pref.fadeSkips.on && !Connection.shared.saving ? Int(min(max(Pref.fadeAhead.number, 1), 4)) : 1
-        while found.count < most, peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius, !found.contains(where: { $0.id == next.id }) { found.append(next) }
+        while found.count < most, peek.advance(ended: true), let next = peek.current?.track, sources[next.source] === stream, !found.contains(where: { $0.id == next.id }) { found.append(next) }
         return found
     }
 
@@ -309,7 +309,7 @@ final class PlayerModel {
             if Pref.preloadNext.on { stream.prepare(upcoming) }
         case .nearEnd:
             var peek = queue
-            guard peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius else { break }
+            guard peek.advance(ended: true), let next = peek.current?.track, sources[next.source] === stream else { break }
             // An album without gaps stays whole.
             if Pref.gaplessAlbums.on, let now = current, !now.album.isEmpty, now.album == next.album, now.artist == next.artist { break }
             queue = peek
@@ -317,6 +317,11 @@ final class PlayerModel {
         case .moved:
             if !active, Pref.notificationLyrics.on, let source { lyrics.follow(source.time) }
             return
+        case .refused(let message):
+            guard let track = current, track.source == .tube else { return handle(.failed(message)) }
+            Log.write("\(message) Trying YouTube's own player")
+            queue.replaceCurrent(with: track.video)
+            return start()
         case .failed(let message):
             isPlaying = false
             failures += 1

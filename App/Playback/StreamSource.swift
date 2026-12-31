@@ -1,7 +1,7 @@
 import AVFoundation
 import Network
 
-/// Plays the user's own files and full songs from the open catalogue Audius. Both keep playing in the background.
+/// Plays the user's own files, and full songs from YouTube Music and the open catalogue Audius. All keep playing in the background.
 @MainActor
 final class StreamSource: MusicSource {
     let playsInBackground = true
@@ -62,7 +62,10 @@ final class StreamSource: MusicSource {
         }
         next.onEvent = { [weak self, weak next] event in
             guard let self, let next, self.deck === next else { return }
-            if case .failed = event { self.stop() }
+            switch event {
+            case .failed, .refused: self.stop()
+            default: break
+            }
             // The song ran out while it was fading into a pause: it stays paused.
             if case .ended = event, self.parting { return self.pause() }
             self.onEvent?(event)
@@ -204,7 +207,13 @@ private final class Deck {
     let player: AVPlayer
     let tap = StreamTap()
     var onEvent: ((SourceEvent) -> Void)?
-    private let item: AVPlayerItem
+    /// Nil while YouTube is asked where a song is.
+    private var item: AVPlayerItem?
+    private var finding: Task<Void, Never>?
+    /// How long a YouTube song is. An iPhone reads twice that from its file.
+    private var length: TimeInterval = 0
+    /// What went wrong before the song was needed.
+    private var trouble: SourceEvent?
     private var rate: Float = 1
     private var status: NSKeyValueObservation?
     private var endings: [NSObjectProtocol] = []
@@ -229,11 +238,44 @@ private final class Deck {
     }
 
     init?(_ track: Track) {
-        guard let url = track.source == .file ? ImportedMusic.folder.appending(path: track.location) : Audius.stream(track.location) else { return nil }
+        let url: URL? = switch track.source {
+        case .file: ImportedMusic.folder.appending(path: track.location)
+        case .tube: nil
+        default: Audius.stream(track.location)
+        }
+        guard url != nil || track.source == .tube else { return nil }
         self.track = track
-        item = AVPlayerItem(url: url)
-        player = AVPlayer(playerItem: item)
-        item.audioTimePitchAlgorithm = Pref.keepPitch.on ? .timeDomain : .varispeed
+        player = AVPlayer()
+        // Runs in the background too, unlike the screen's own clock.
+        watch = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+        if let url { use(AVPlayerItem(url: url)) } else { finding = Task { [weak self] in await self?.find() } }
+    }
+
+    /// shortcut: YouTube's address lasts six hours, ask again when songs paused longer than that fail too often.
+    private func find() async {
+        do {
+            let sound = try await YouTubeMusic.sound(track.location)
+            guard !Task.isCancelled else { return }
+            let item = AVPlayerItem(url: sound.url)
+            length = sound.length
+            if length > 0 {
+                item.forwardPlaybackEndTime = CMTime(seconds: length, preferredTimescale: 600)
+                onEvent?(.duration(length))
+            }
+            use(item)
+        } catch let refusal as YouTubeMusic.Refused {
+            tell(.refused(refusal.localizedDescription))
+        } catch {
+            guard !Task.isCancelled else { return }
+            fail("“\(track.title)” could not be loaded. \(error.localizedDescription)")
+        }
+    }
+
+    private func use(_ item: AVPlayerItem) {
+        self.item = item
+        let track = track
         let whole = Connection.shared.saving ? "Off" : Pref.preloadWhole.text
         if whole == "Always" || whole == "Wi-Fi" && !Connection.shared.metered { item.preferredForwardBufferDuration = track.duration }
         let attach = tap
@@ -256,19 +298,24 @@ private final class Deck {
                 MainActor.assumeIsolated { self?.fail("The connection was lost while playing “\(track.title)”.") }
             },
         ]
-        // Runs in the background too, unlike the screen's own clock.
-        watch = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
-        }
+        dress()
+        player.replaceCurrentItem(with: item)
+        // The song was started, or moved, before it was found.
+        if let target { seek(to: target) }
+        if wanted { play() }
     }
 
-    private func fail(_ message: String) {
+    private func fail(_ message: String) { tell(.failed(message)) }
+
+    private func tell(_ event: SourceEvent) {
         guard told.insert("failed").inserted else { return }
-        onEvent?(.failed(message))
+        trouble = event
+        onEvent?(event)
     }
 
     private func check() {
-        let length = item.duration.seconds.isFinite && item.duration.seconds > 0 ? item.duration.seconds : track.duration
+        let read = item?.duration.seconds ?? 0
+        let length = self.length > 0 ? self.length : read.isFinite && read > 0 ? read : track.duration
         guard wanted, length > 0 else { return }
         onEvent?(.moved)
         let left = (length - time) / Double(max(rate, 0.1))
@@ -285,6 +332,8 @@ private final class Deck {
     func start() {
         soundChanged(.stored())
         play()
+        // After this call, because the player may move on to another song.
+        if let trouble { Task { onEvent?(trouble) }; return }
         let limit = Pref.skipTimeout.number
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(limit))
@@ -299,6 +348,7 @@ private final class Deck {
     func end() {
         onEvent = nil
         wanted = false
+        finding?.cancel()
         status = nil
         endings.forEach { NotificationCenter.default.removeObserver($0) }
         endings = []
@@ -310,6 +360,7 @@ private final class Deck {
     func seek(to seconds: TimeInterval) {
         target = seconds
         told.subtract(["soon", "nearEnd"])
+        guard item != nil else { return }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in
                 if let self, self.target == seconds { self.target = nil }
@@ -325,9 +376,13 @@ private final class Deck {
 
     func soundChanged(_ sound: Sound) {
         tap.set(sound)
-        item.audioTimePitchAlgorithm = Pref.keepPitch.on ? .timeDomain : .varispeed
+        dress()
+    }
+
+    private func dress() {
+        item?.audioTimePitchAlgorithm = Pref.keepPitch.on ? .timeDomain : .varispeed
         // The iPhone's own spatializer, for surround files and, when asked, for stereo too.
-        item.allowedAudioSpatializationFormats = Pref.surround.on ? .monoStereoAndMultichannel : .multichannel
+        item?.allowedAudioSpatializationFormats = Pref.surround.on ? .monoStereoAndMultichannel : .multichannel
     }
 }
 

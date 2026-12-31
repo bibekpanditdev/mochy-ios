@@ -31,6 +31,8 @@ enum Pref: String, CaseIterable {
     case logPlayback, logApp
     // The nodes on App Manager
     case nodeAudius, nodeYouTube
+    /// YouTube songs through InnerTubeX's way instead of the official search and player.
+    case innerTube
     // First start
     case welcomed, profileName, cardNumber, joined, scratched
     // Library: which app each imported playlist came from, and whether the banner was closed
@@ -49,7 +51,7 @@ enum Pref: String, CaseIterable {
         .corners: 25.0, .animationSpeed: 1.0, .animation: true, .blur: true, .progressiveBlur: true, .blurStrength: 25.0, .elementBlur: true, .swipeToClose: true, .lyricsStyle: "Style 1",
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
-        .cacheLimit: 512.0, .sourceOrder: ["Your files", "Audius", "YouTube"], .providerWait: 8.0, .logPlayback: true, .logApp: true, .nodeAudius: true, .nodeYouTube: true,
+        .cacheLimit: 512.0, .sourceOrder: ["Your files", "YouTube", "Audius"], .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true, .nodeAudius: true, .nodeYouTube: true,
     ]
 
     static func registerDefaults() {

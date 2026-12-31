@@ -11,6 +11,8 @@ enum SourceEvent {
     /// The song moved on while nobody watches.
     case moved
     case failed(String)
+    /// YouTube keeps this song to its own player.
+    case refused(String)
 }
 
 /// Something that can play a track. The player and the screens know only this, so sources can be swapped.

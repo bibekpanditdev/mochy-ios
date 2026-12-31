@@ -49,6 +49,67 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(YouTubeSearch.seconds("live"), 0)
     }
 
+    func testReadsYouTubeMusicSearch() throws {
+        func row(_ title: String, _ line: String, _ id: String?) -> String {
+            """
+            {"musicResponsiveListItemRenderer":{\(id.map { "\"playlistItemData\":{\"videoId\":\"\($0)\"}," } ?? "")
+             "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://a.example/x=w60-h60-l90-rj"},{"url":"https://a.example/x=w120-h120-l90-rj"}]}}},
+             "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\(title)"}]}}},
+                            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[\(line.split(separator: "|").map { "{\"text\":\"\($0)\"}" }.joined(separator: ","))]}}}]}}
+            """
+        }
+        let reply = Data("""
+        {"contents":{"tabs":[{"shelf":{"contents":[\(row("Night Bus", "Ada| & |Bo| • |Late Lines| • |1:02:54", "aaaaaaaaaaa")),\(row("Single", "Cy| • |3:05", "bbbbbbbbbbb")),\(row("An artist", "Artist", nil))]}}]}}
+        """.utf8)
+        let songs = try YouTubeMusic.songs(from: reply)
+        XCTAssertEqual(songs.map(\.id), ["ytm-aaaaaaaaaaa", "ytm-bbbbbbbbbbb"])
+        XCTAssertEqual(songs.map(\.artist), ["Ada & Bo", "Cy"])
+        XCTAssertEqual(songs.map(\.album), ["Late Lines", ""])
+        XCTAssertEqual(songs.map(\.duration), [3774, 185])
+        XCTAssertEqual(songs[0].artwork, "https://a.example/x=w544-h544-l90-rj")
+        XCTAssertEqual(songs[0].video.source, .youtube)
+        XCTAssertEqual(songs[0].video.location, "aaaaaaaaaaa")
+    }
+
+    func testTakesOnlyPlainYouTubeAddresses() throws {
+        func reply(_ status: String, _ formats: String) -> Data {
+            Data("{\"playabilityStatus\":{\"status\":\"\(status)\",\"reason\":\"Sign in\"},\"streamingData\":{\"adaptiveFormats\":[\(formats)]}}".utf8)
+        }
+        func format(_ type: String, _ rate: Int, _ address: String) -> String { "{\"mimeType\":\"\(type)\",\"bitrate\":\(rate),\"approxDurationMs\":\"173637\",\(address)}" }
+        let low = format("audio/mp4; codecs=x", 50_000, "\"url\":\"https://r1.googlevideo.com/low\""), high = format("audio/mp4; codecs=x", 130_000, "\"url\":\"https://r1.googlevideo.com/high\"")
+        let web = format("audio/webm; codecs=opus", 160_000, "\"url\":\"https://r1.googlevideo.com/web\""), scrambled = format("audio/mp4", 256_000, "\"signatureCipher\":\"s=abc\"")
+        let sound = try YouTubeMusic.sound(from: reply("OK", [low, high, web, scrambled].joined(separator: ",")))
+        XCTAssertEqual(sound.url.lastPathComponent, "high")
+        XCTAssertEqual(sound.length, 173.637, accuracy: 0.001)
+        XCTAssertEqual(try YouTubeMusic.sound(from: reply("OK", [high, low].joined(separator: ",")), small: true).url.lastPathComponent, "low")
+        for bad in [reply("LOGIN_REQUIRED", high), reply("OK", scrambled), reply("OK", web), reply("OK", format("audio/mp4", 1, "\"url\":\"https://googlevideo.com.example/x\""))] {
+            XCTAssertThrowsError(try YouTubeMusic.sound(from: bad)) { XCTAssertTrue($0 is YouTubeMusic.Refused) }
+        }
+    }
+
+    /// Needs the network. YouTube often turns GitHub's computers away, then there is nothing to test.
+    func testPlaysAYouTubeMusicSong() async throws {
+        let songs: [Track]
+        do {
+            songs = try await YouTubeMusic.songs("mozart clarinet concerto adagio")
+            _ = try await YouTubeMusic.sound(XCTUnwrap(songs.first).location)
+        } catch { throw XCTSkip("YouTube Music doesn't answer here: \(error.localizedDescription)") }
+        let player = PlayerModel(library: Library(inMemory: true))
+        player.play(songs, title: "Search")
+        for _ in 0..<60 where player.time < 2 && player.problem == nil { try await Task.sleep(for: .milliseconds(500)) }
+        XCTAssertNil(player.problem)
+        XCTAssertEqual(player.current?.source, .tube, "It went to YouTube's own player")
+        XCTAssertGreaterThan(player.time, 1.5)
+        XCTAssertEqual(player.duration, songs[0].duration, accuracy: 2)
+        for _ in 0..<20 where player.stream.tap.latest() == nil { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertNotNil(player.stream.tap.latest(), "The equalizer gets no sound")
+        // The end has to come at the song's real length.
+        player.seek(to: player.duration - 3)
+        for _ in 0..<40 where player.current?.id == songs[0].id { try await Task.sleep(for: .milliseconds(500)) }
+        XCTAssertEqual(player.current?.id, songs[1].id)
+        player.pause()
+    }
+
     func testReadsAudiusRepliesAndLeavesOutPaidSongs() throws {
         let reply = Data("""
         {"data":[{"id":"JNXQ74Z","title":" Night Bus ","duration":200,"genre":"Lo-Fi","play_count":4401,"is_streamable":true,"access":{"stream":true},

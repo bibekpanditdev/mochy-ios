@@ -1,10 +1,10 @@
 # Plan
 
-An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own files, songs from the open catalogue Audius, and YouTube in its official player. The look comes from [docs/UI_SPEC.md](docs/UI_SPEC.md).
+An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own files, songs from YouTube Music and the open catalogue Audius, and YouTube videos in its official player. The look comes from [docs/UI_SPEC.md](docs/UI_SPEC.md).
 
 ## Decisions
 
-- **Build new, not fork.** NatuneGroup's Mochy client compiles for iOS but extracts YouTube streams and downloads, which this project must not do. It is Kotlin Compose, too.
+- **Build new, not fork.** NatuneGroup's Mochy client compiles for iOS but it is Kotlin Compose, and it downloads songs, which this project must not do.
 - **iOS 17+, Swift, SwiftUI, MVVM, no third-party packages.** XcodeGen makes the project file; the `.xcodeproj` is not committed.
 - **One data path.** Fake data is a seeded in-memory library, started with the `-demo` launch argument. Every screen reads the same `Library` either way, so there are no separate mock screens.
 
@@ -14,7 +14,7 @@ An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own file
 |---|---|
 | `App/Design` | Colours, type, motion, glass, buttons, cover images and their colours, ambient shader |
 | `App/Model` | `Track`, `Playlist`, `Library` (SwiftData behind it), file import, the Audius catalogue, demo data |
-| `App/Playback` | `MusicSource` protocol, `LocalFileSource`, `StreamSource` (Audius), `YouTubeSource`, `DemoSource`, `PlayQueue`, `PlayerModel`, lock screen controls |
+| `App/Playback` | `MusicSource` protocol, `LocalFileSource`, `StreamSource` (YouTube Music, Audius), `YouTubeSource`, `DemoSource`, `PlayQueue`, `PlayerModel`, lock screen controls |
 | `App/Lyrics` | LRC and TTML readers, the five lyrics services, `LyricsModel` |
 | `App/Screens` | One folder per area: root, player, home, search, library, detail, settings |
 | `Tests` | Queue, LRC, title clean-up, library storage, YouTube reply parsing |
@@ -57,6 +57,7 @@ Rules that shape the code:
 | No Mac, so nothing compiles locally | GitHub Actions builds and tests every push; keep the code to well-known APIs |
 | The spec comes from source, not the real screen | Compare with phone screenshots before calling anything a match |
 | Simulator can't prove background audio, lock screen or real speakers | List them as untested until tried on the iPhone |
+| YouTube changes or closes the way InnerTubeX uses | The song goes to YouTube's own player. A switch goes back to the official search and player |
 | YouTube refuses some embeds, and the key has a daily quota | Clear error with Skip; search only when Search is pressed |
 | Audius is down or lacks a song | Home and Search say so with a retry; own files keep working |
 | A lyrics service is down, or has no match or a wrong one | Ask the next one; match on title, artist and duration; let the user switch; look again after a week |
@@ -81,4 +82,4 @@ Rule for switches: a switch that can work on an iPhone works. One that can't is 
 - [ ] Song, player and playlist menus
 - [ ] Library: Offline, Imported and the import banner. Search: moods. Home: genre rows
 
-Not copied: album covers in Mochy's tutorial (their licence isn't Mochy's to give), downloads and stream extraction from YouTube.
+Not copied: album covers in Mochy's tutorial (their licence isn't Mochy's to give), and downloads. Playing YouTube Music's sound was ruled out at first. The owner asked for it later, after Mochy's InnerTubeX.

@@ -8,11 +8,12 @@ An iPhone app that recreates the interface of [Mochy Music](https://github.com/r
 |---|---|---|
 | Your own audio files, imported from the Files app | AVFoundation | Yes, with lock screen controls |
 | Full songs from [Audius](https://audius.co), an open catalogue. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
-| YouTube songs, found with your own Data API key | YouTube's official embedded player, always visible | No |
+| Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
+| YouTube videos, when InnerTubeX is switched off or YouTube refuses a song | YouTube's official embedded player, always visible | No |
 
 Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers.
 
-Mochy itself takes the sound out of YouTube. This app doesn't: it does not extract, download or cache YouTube streams, and it does not block ads. Playlists, likes and lyrics are stored on the iPhone.
+Like Mochy, the app plays the sound of YouTube Music's songs without the video, and so without ads. YouTube has no official way to do that and its terms don't allow it, so it can stop working any day. The app doesn't download these songs, sign in, unscramble addresses or answer robot checks. When YouTube asks for one of those, the song opens in YouTube's own player. The switch is under **Sources > YouTube**. Playlists, likes and lyrics are stored on the iPhone.
 
 ## Lyrics
 
@@ -32,7 +33,7 @@ SimpMusic's lyrics service only answers SimpMusic's own app, so it isn't used.
 
 Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles, lyrics, the queue, both song menus, listening stats, and the whole of Settings: Audio Lab with equalizer, effects and transitions, Audio Quality, Customize, Now playing, App Manager, modules, storage and security.
 
-Settings an iPhone can't do, and settings that need downloading or taking the sound out of YouTube, are shown dimmed as in Mochy. A tap on one says why.
+Settings an iPhone can't do, and settings that need downloading, are shown dimmed as in Mochy. A tap on one says why.
 
 ## Build
 
@@ -50,7 +51,7 @@ The workflow runs the tests, takes a screenshot of every screen and builds an un
 
 ## YouTube key
 
-Type it on the YouTube source: **Mochy tab > Open settings > Sources > YouTube**. It is stored in the iPhone's Keychain. Do not put a key in this repository.
+Only needed with InnerTubeX switched off. Type it on the YouTube source: **Mochy tab > Open settings > Sources > YouTube**. It is stored in the iPhone's Keychain. Do not put a key in this repository.
 
 ## Docs
 
@@ -70,7 +71,9 @@ The design, the logo, the icons and the drawings of Mochy's characters come from
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori
 - [Tryptify](https://github.com/tryptz/Tryptify) by tryptz
 
-Mochy also thanks Monochrome, InnerTubeX, [Kurl](https://github.com/johnshields/kurl) and [Redomi](https://github.com/acszo/Redomi). This app has no code from them: the first two take songs out of Tidal and YouTube, and links to other music apps come from [song.link](https://song.link), as in Redomi.
+The way to YouTube Music's songs comes from [InnerTubeX](https://github.com/MetrolistGroup/innertubex) by MetrolistGroup (GPL-3.0), rewritten in Swift in `App/Model/YouTubeMusic.swift`.
+
+Mochy also thanks Monochrome, [Kurl](https://github.com/johnshields/kurl) and [Redomi](https://github.com/acszo/Redomi). This app has no code from them: Monochrome takes songs out of Tidal, and links to other music apps come from [song.link](https://song.link), as in Redomi.
 
 The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 

@@ -34,7 +34,7 @@ struct TransitionView: View {
             if mode != "Off" { LabCard(padding: 10) { LabToggle("Keep gapless albums intact", .gaplessAlbums) }.transition(.opacity) }
             heading("Pause, play, forward and backward transitions").padding(.top, 28)
             fades
-            LabNote("Works for your own files and songs from Audius. YouTube's own player can't fade.").padding(.horizontal, 6).padding(.top, 12)
+            LabNote("Works for every song, except in YouTube's own player, which can't fade.").padding(.horizontal, 6).padding(.top, 12)
         }
         .animation(.easeInOut(duration: 0.3), value: mode == "Off")
     }

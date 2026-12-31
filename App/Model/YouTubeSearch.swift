@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Search through the official YouTube Data API, with the user's own key.
+/// Search through the official YouTube Data API, with the user's own key. Used when InnerTubeX is switched off.
 struct YouTubeSearch {
     enum Failure: LocalizedError {
         case noKey, refused(String), server(Int)

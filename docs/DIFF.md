@@ -20,13 +20,13 @@ These show dimmed, with the reason, where Mochy has them.
 
 | Screen | Difference |
 | --- | --- |
-| Home, Search | Rows, moods and genres come from Audius, so they differ from YouTube Music's. |
+| Home, Search | Search finds YouTube Music's songs, as in Mochy. Home's rows, moods and genres come from Audius, so they differ. |
 | Poster and lyrics | Words light up when they are sung if the service timed them. With line times only, at an estimated pace. |
 | Lyrics | Five services instead of ten: those Mochy's README names, without SimpMusic's, which only answers SimpMusic's own app. |
 | Lyrics | Backing vocals and translations that come with the timed lyrics are left out. |
 | Poster | Words light up as a whole from left to right. Mochy moves single letters. |
 | Lyrics | Style 1 lifts the words but doesn't swell held notes. That needs iOS 18. |
-| Player | YouTube songs use Flagship or Full video, because the video needs a clear rectangle. |
+| Player | YouTube's own player uses Flagship or Full video, because the video needs a clear rectangle. |
 | Styles | "Edit" opens the Now playing settings. Mochy has an editor to drag the parts around. |
 | Local tab | A list of songs. Mochy shows the phone's folders, which an iPhone app can't read. |
 | App Manager | Boxes can be moved, but cables can't be pulled to another socket. |

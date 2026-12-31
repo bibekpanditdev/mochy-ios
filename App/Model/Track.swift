@@ -2,7 +2,8 @@ import Foundation
 import SwiftData
 
 enum SourceKind: String, Codable {
-    case demo, file, youtube, audius
+    /// `youtube` plays in YouTube's own player, `tube` is the sound alone.
+    case demo, file, youtube, audius, tube
 }
 
 /// A song as the screens and the player see it. `StoredTrack` is its saved form.
@@ -34,6 +35,11 @@ struct Track: Identifiable, Hashable {
         if artwork.hasPrefix("https://"), let url = URL(string: artwork) { return .remote(url) }
         if !artwork.isEmpty { return .file(artwork) }
         return .generated(album.isEmpty ? id : "\(album)|\(artist)")
+    }
+
+    /// The same song for YouTube's own player.
+    var video: Track {
+        Track(id: "yt-\(location)", title: title, artist: artist, album: album, genre: genre, duration: duration, source: .youtube, location: location, artwork: artwork)
     }
 
     var artistRoute: Route { artistID.isEmpty ? .artist(artist) : .onlineArtist(id: artistID, name: artist) }

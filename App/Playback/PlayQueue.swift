@@ -34,6 +34,11 @@ struct PlayQueue {
         if shuffled { shuffle() }
     }
 
+    /// Puts another version of the current song in its place.
+    mutating func replaceCurrent(with track: Track) {
+        if items.indices.contains(index) { items[index].track = track }
+    }
+
     /// Moves on. `ended` is true when the song finished by itself, which is when repeat-one counts.
     /// Returns false at the end of the list.
     mutating func advance(ended: Bool) -> Bool {

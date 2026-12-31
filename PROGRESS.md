@@ -53,7 +53,8 @@ The owner's second recording shows every page of Mochy 10.6.7. Section 19 of UI_
 - Every switch in Settings does something. What an iPhone can't do is dimmed and says why.
 - `Sound.swift` holds the equalizer and effects, `StreamSource.swift` the fades between songs.
 - Lyrics come from five services: LRCLIB, lrc.red, Better Lyrics, LyricsPlus and Unison (`LyricsSource.swift`). SimpMusic's answers only its own app.
-- Of the music projects Mochy credits, AutoEq and song.link are used. Kurl's server is closed to other apps. InnerTubeX and Monochrome take streams out of YouTube and Tidal, which this app doesn't do.
+- Of the music projects Mochy credits, AutoEq and song.link are used. Kurl's server is closed to other apps. Monochrome takes streams out of Tidal, which this app doesn't do.
+- InnerTubeX's way to YouTube Music is in `YouTubeMusic.swift`, on the owner's request of 2026-12-31. It takes plain addresses only: no robot tokens, no unscrambling, no sign-in. A refused song goes to `YouTubeSource`. `Pref.innerTube` switches back to the official search and player.
 - Text sizes in the code are Mochy's own. `MochyType` in `Theme.swift` enlarges small text the way the recorded phone does.
 - The app opens at a page with `-place <name>`, for pictures: `-demo -place equalizer`.
 
@@ -71,7 +72,7 @@ The owner's second recording shows every page of Mochy 10.6.7. Section 19 of UI_
 | --- | --- |
 | A real iPhone: installing, sound, lock screen, headphones, calls | Needs the phone |
 | A YouTube song playing | YouTube asks GitHub's computers to sign in. The player and its error message show up. |
-| YouTube search | Needs the owner's key. Reading a reply is unit tested. |
+| YouTube's official search | Needs the owner's key. Reading a reply is unit tested. |
 
 ## Step 7: hand over
 

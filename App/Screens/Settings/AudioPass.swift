@@ -162,6 +162,7 @@ enum StreamInfo {
         switch track.source {
         case .audius: return "MP3"
         case .youtube: return "YOUTUBE"
+        case .tube: return "AAC"
         default:
             let known = track.format.isEmpty ? (track.location as NSString).pathExtension : track.format
             return known.isEmpty ? "DEMO" : known.uppercased()
@@ -197,6 +198,7 @@ struct StreamInfoSheet: View {
         switch player.current?.source {
         case .audius: "Audius"
         case .youtube: "YouTube's own player"
+        case .tube: "YouTube Music"
         case .file: "Your files"
         default: "Demo"
         }

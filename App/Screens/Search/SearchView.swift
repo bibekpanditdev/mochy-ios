@@ -5,8 +5,11 @@ import SwiftUI
 final class SearchModel {
     enum YouTube { case idle, loading, found([Track]), failed(String) }
 
-    /// What the online catalogue has for the text.
+    /// What the online catalogues have for the text.
     struct Found {
+        /// From YouTube Music.
+        var tube: [Track] = []
+        /// From Audius.
         var songs: [Track] = []
         var artists: [Audius.Artist] = []
         var playlists: [Audius.Playlist] = []
@@ -31,7 +34,7 @@ final class SearchModel {
 
     init(online: Bool) { self.online = online }
 
-    /// Asks Audius a moment after the last letter.
+    /// Asks YouTube Music and Audius a moment after the last letter.
     func lookUp() {
         lookup?.cancel()
         problem = nil
@@ -45,23 +48,25 @@ final class SearchModel {
         lookup = Task {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
+            async let tube = try? YouTubeMusic.songs(query)
             async let songs = Audius.songs(query)
             async let artists = try? Audius.artists(query)
             async let playlists = try? Audius.playlists(query)
             do {
-                let answer = Found(songs: try await songs, artists: await artists ?? [], playlists: await playlists ?? [])
+                let answer = Found(tube: await tube ?? [], songs: try await songs, artists: await artists ?? [], playlists: await playlists ?? [])
                 guard !Task.isCancelled else { return }
                 found = answer
             } catch {
+                let answer = Found(tube: await tube ?? [])
                 guard !Task.isCancelled else { return }
-                found = Found()
-                problem = error.localizedDescription
+                found = answer
+                if answer.tube.isEmpty { problem = error.localizedDescription }
             }
             looking = false
         }
     }
 
-    /// Asks YouTube. Only on Search, never while typing, because each search uses up the key's daily quota.
+    /// Asks YouTube's official search, unless InnerTubeX already did. Only on Search, never while typing, because each search uses up the key's daily quota.
     func submit() {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
@@ -69,6 +74,7 @@ final class SearchModel {
         if !Prefs.shared.on(.pauseSearchHistory) { history = Array(([query] + history.filter { $0.localizedCaseInsensitiveCompare(query) != .orderedSame }).prefix(10)) }
         saveHistory()
         task?.cancel()
+        guard !Pref.innerTube.on else { return }
         youTube = .loading
         task = Task {
             do {
@@ -170,15 +176,17 @@ struct SearchView: View {
         let mine = library.search(model.text)
         let known = Set(mine.map(\.id))
         // The order of the sources on Audio Quality.
-        let order = Prefs.shared.list(.sourceOrder), online = order.contains("Audius") ? model.found.songs.filter { !known.contains($0.id) } : []
-        let onlineFirst = (order.firstIndex(of: "Audius") ?? 9) < (order.firstIndex(of: "Your files") ?? 0)
-        let songs = onlineFirst ? online + mine : mine + online
+        let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
+        let places = order.contains("Your files") ? order : ["Your files"] + order
+        let songs = places.flatMap { name in
+            name == "Your files" ? mine : (name == "Audius" ? model.found.songs : official ? [] : model.found.tube).filter { !known.contains($0.id) }
+        }
         let artists = library.artists.filter { $0.name.localizedStandardContains(model.text) }
         let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
 
         chips
-        if order.first == "YouTube", shows(.youTube) {
+        if official, order.first == "YouTube", shows(.youTube) {
             header("YouTube", rule: false)
             youTube
         }
@@ -230,7 +238,7 @@ struct SearchView: View {
                 }
             }
         }
-        if shows(.youTube), order.first != "YouTube", order.contains("YouTube") {
+        if official, shows(.youTube), order.first != "YouTube", order.contains("YouTube") {
             header("YouTube", rule: filter == .all && !songs.isEmpty)
             youTube
         } else if !model.looking, model.problem == nil, isEmpty(songs.count, artists.count + model.found.artists.count, albums.count, playlists.count + model.found.playlists.count) {
@@ -253,7 +261,7 @@ struct SearchView: View {
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(Filter.allCases) { item in
+                ForEach(Filter.allCases.filter { $0 != .youTube || !Prefs.shared.on(.innerTube) }) { item in
                     Button { Haptic.tick(); withAnimation(Motion.tabs) { filter = item } } label: {
                         Text(item.rawValue).type(15, .medium)
                             .foregroundStyle(item == filter ? .black : .white)
