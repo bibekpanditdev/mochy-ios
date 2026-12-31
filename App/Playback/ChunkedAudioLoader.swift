@@ -52,15 +52,16 @@ final class ChunkedAudioLoader: NSObject, AVAssetResourceLoaderDelegate, @unchec
     }
 
     func cancel() {
-        stateLock.lock()
-        cancelled = true
-        let reqTasks = Array(activeRequests.values)
-        activeRequests.removeAll()
-        let chunkTasks = Array(inFlightChunks.values)
-        inFlightChunks.removeAll()
-        chunkCache.removeAll()
-        chunkOrder.removeAll()
-        stateLock.unlock()
+        let (reqTasks, chunkTasks): ([Task<Void, Never>], [Task<Data, Error>]) = stateLock.withLock {
+            cancelled = true
+            let r = Array(activeRequests.values)
+            activeRequests.removeAll()
+            let c = Array(inFlightChunks.values)
+            inFlightChunks.removeAll()
+            chunkCache.removeAll()
+            chunkOrder.removeAll()
+            return (r, c)
+        }
 
         reqTasks.forEach { $0.cancel() }
         chunkTasks.forEach { $0.cancel() }
@@ -74,26 +75,25 @@ final class ChunkedAudioLoader: NSObject, AVAssetResourceLoaderDelegate, @unchec
         let task = Task { [weak self] in
             guard let self else { return }
             await self.handle(loadingRequest)
-            self.stateLock.lock()
-            self.activeRequests.removeValue(forKey: key)
-            self.stateLock.unlock()
+            self.stateLock.withLock {
+                _ = self.activeRequests.removeValue(forKey: key)
+            }
         }
-        stateLock.lock()
-        if cancelled {
-            stateLock.unlock()
+        let accepted = stateLock.withLock { () -> Bool in
+            if cancelled { return false }
+            activeRequests[key] = task
+            return true
+        }
+        if !accepted {
             task.cancel()
             return false
         }
-        activeRequests[key] = task
-        stateLock.unlock()
         return true
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
         let key = ObjectIdentifier(loadingRequest)
-        stateLock.lock()
-        let task = activeRequests.removeValue(forKey: key)
-        stateLock.unlock()
+        let task = stateLock.withLock { activeRequests.removeValue(forKey: key) }
         task?.cancel()
     }
 
@@ -156,98 +156,100 @@ final class ChunkedAudioLoader: NSObject, AVAssetResourceLoaderDelegate, @unchec
             guard !Task.isCancelled, !isCancelled else { return }
             loaderQueue.async {
                 if !request.isFinished && !request.isCancelled {
-                    request.finishLoading(withError: error)
+                    request.finishLoading(with: error)
                 }
             }
         }
     }
 
     private var isCancelled: Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return cancelled
+        stateLock.withLock { cancelled }
     }
 
     private func resolveTotalLength() async throws -> Int64 {
-        stateLock.lock()
-        if let known = totalLength, known > 0 {
-            stateLock.unlock()
+        if let known = stateLock.withLock({ totalLength }), known > 0 {
             return known
         }
-        stateLock.unlock()
 
         // Fetch first chunk (0...chunkSize-1) which both primes cache and returns Content-Range total.
         let (firstData, total) = try await downloadRange(start: 0, end: Self.chunkSize - 1, expectedLength: nil)
         guard let total, total > 0 else { throw URLError(.badServerResponse) }
         let expectedFirst = Int(min(Self.chunkSize, total))
-        stateLock.lock()
-        totalLength = total
-        if !cancelled && firstData.count == expectedFirst {
-            chunkCache[0] = firstData
-            if !chunkOrder.contains(0) { chunkOrder.append(0) }
+        stateLock.withLock {
+            totalLength = total
+            if !cancelled && firstData.count == expectedFirst {
+                chunkCache[0] = firstData
+                if !chunkOrder.contains(0) { chunkOrder.append(0) }
+            }
         }
-        stateLock.unlock()
         return total
     }
 
     private func fetchChunk(at start: Int64, total: Int64) async throws -> Data {
-        stateLock.lock()
-        if let cached = chunkCache[start] {
-            if let idx = chunkOrder.firstIndex(of: start) { chunkOrder.remove(at: idx) }
-            chunkOrder.append(start)
-            stateLock.unlock()
-            return cached
-        }
-        if let existing = inFlightChunks[start] {
-            stateLock.unlock()
-            return try await existing.value
-        }
-
+        enum Lookup { case cached(Data), existing(Task<Data, Error>), created(Task<Data, Error>) }
         let end = min(start + Self.chunkSize - 1, total - 1)
         let expected = Int(end - start + 1)
-        let task = Task<Data, Error> { [weak self] in
-            guard let self else { throw CancellationError() }
-            var lastError: Error = URLError(.cannotLoadFromNetwork)
-            for attempt in 0..<Self.maxChunkAttempts {
-                guard !Task.isCancelled else { throw CancellationError() }
-                do {
-                    let (data, _) = try await self.downloadRange(start: start, end: end, expectedLength: expected)
-                    return data
-                } catch let urlErr as URLError where urlErr.code == .noPermissionsToReadFile || urlErr.code == .fileDoesNotExist {
-                    // HTTP 403 / 404 / 410 won't succeed on immediate retry; hand straight back to StreamSource fallback.
-                    throw urlErr
-                } catch {
-                    lastError = error
-                    if attempt < Self.maxChunkAttempts - 1 {
-                        try? await Task.sleep(for: .milliseconds(250 * (attempt + 1)))
-                    }
-                }
-            }
-            throw lastError
-        }
-        inFlightChunks[start] = task
-        stateLock.unlock()
 
-        do {
-            let data = try await task.value
-            stateLock.lock()
-            inFlightChunks.removeValue(forKey: start)
-            if !cancelled {
-                chunkCache[start] = data
+        let outcome: Lookup = stateLock.withLock {
+            if let cached = chunkCache[start] {
                 if let idx = chunkOrder.firstIndex(of: start) { chunkOrder.remove(at: idx) }
                 chunkOrder.append(start)
-                while chunkOrder.count > Self.maxCachedChunks {
-                    let evicted = chunkOrder.removeFirst()
-                    chunkCache.removeValue(forKey: evicted)
-                }
+                return .cached(cached)
             }
-            stateLock.unlock()
+            if let existing = inFlightChunks[start] {
+                return .existing(existing)
+            }
+            let task = Task<Data, Error> { [weak self] in
+                guard let self else { throw CancellationError() }
+                var lastError: Error = URLError(.cannotLoadFromNetwork)
+                for attempt in 0..<Self.maxChunkAttempts {
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    do {
+                        let (data, _) = try await self.downloadRange(start: start, end: end, expectedLength: expected)
+                        return data
+                    } catch let urlErr as URLError where urlErr.code == .noPermissionsToReadFile || urlErr.code == .fileDoesNotExist {
+                        // HTTP 403 / 404 / 410 won't succeed on immediate retry; hand straight back to StreamSource fallback.
+                        throw urlErr
+                    } catch {
+                        lastError = error
+                        if attempt < Self.maxChunkAttempts - 1 {
+                            try? await Task.sleep(for: .milliseconds(250 * (attempt + 1)))
+                        }
+                    }
+                }
+                throw lastError
+            }
+            inFlightChunks[start] = task
+            return .created(task)
+        }
+
+        switch outcome {
+        case .cached(let data):
             return data
-        } catch {
-            stateLock.lock()
-            inFlightChunks.removeValue(forKey: start)
-            stateLock.unlock()
-            throw error
+        case .existing(let task):
+            return try await task.value
+        case .created(let task):
+            do {
+                let data = try await task.value
+                stateLock.withLock {
+                    inFlightChunks.removeValue(forKey: start)
+                    if !cancelled {
+                        chunkCache[start] = data
+                        if let idx = chunkOrder.firstIndex(of: start) { chunkOrder.remove(at: idx) }
+                        chunkOrder.append(start)
+                        while chunkOrder.count > Self.maxCachedChunks {
+                            let evicted = chunkOrder.removeFirst()
+                            chunkCache.removeValue(forKey: evicted)
+                        }
+                    }
+                }
+                return data
+            } catch {
+                stateLock.withLock {
+                    _ = inFlightChunks.removeValue(forKey: start)
+                }
+                throw error
+            }
         }
     }
 
