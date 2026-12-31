@@ -5,6 +5,10 @@ enum PlayerPage { case lyrics, queue }
 /// The mini player and the full player, one view, so the cover can travel between them.
 struct PlayerSheet: View {
     @Binding var progress: CGFloat
+    /// A card in the styles picker: this look, and nothing in it takes a finger.
+    var preview: PlayerStyle?
+    /// Only the card in the middle moves.
+    var live = true
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
@@ -22,12 +26,19 @@ struct PlayerSheet: View {
     @State private var seeking = false
     @AppStorage(PlayerStyle.key) private var style = PlayerStyle.poster
 
-    /// YouTube's video needs a clear rectangle, which only Flagship has room for.
-    private var look: PlayerStyle { player.isYouTube ? .flagship : style }
+    /// Where the finger holds the record's arm, as a part of the song.
+    @State private var needle: Double?
+    @State private var needleStart: Double?
+
+    /// YouTube's video needs a clear rectangle, which only two looks have room for. A card shows the cover instead.
+    private var tube: Bool { player.isYouTube && preview == nil }
+    private var awake: Bool { player.active && live }
+    private var look: PlayerStyle { preview ?? (tube && style != .video ? .flagship : style) }
     private var poster: Bool { look == .poster }
+    private var turntable: Bool { look == .turntable }
     /// Flagship's title and buttons are on the player itself, the other styles have their own.
     private var flagship: Bool { look == .flagship }
-    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: player.isYouTube, style: look) }
+    private var metrics: PlayerMetrics { PlayerMetrics(screen: screen, video: tube, style: look) }
 
     var body: some View {
         if let track = player.current {
@@ -35,11 +46,12 @@ struct PlayerSheet: View {
                 surface
                 full(track)
                 mini(track)
-                if player.isYouTube { video }
+                if tube { video }
             }
             .frame(width: screen.size.width, height: screen.size.height, alignment: .topLeading)
-            .onChange(of: player.expanded) { _, open in settle(open) }
-            .onAppear { if player.expanded { settle(true) } }
+            .allowsHitTesting(preview == nil)
+            .onChange(of: player.expanded) { _, open in if preview == nil { settle(open) } }
+            .onAppear { if player.expanded, preview == nil { settle(true) } }
             .task(id: track.cover) {
                 let new = await Artwork.colors(track.cover)
                 withAnimation(.easeInOut(duration: 0.6)) { colors = new }
@@ -58,7 +70,7 @@ struct PlayerSheet: View {
         return ZStack {
             Glass(shape: shape).opacity(1 - progress)
             ZStack {
-                AmbientBackground(colors: colors, running: progress > 0 && player.active)
+                AmbientBackground(colors: colors, running: progress > 0 && awake)
                 Color.black.opacity(0.18 + 0.22 * pageProgress)
                 if look.isSplit { SplitBackground(colors: colors, layout: metrics.split).opacity(1 - pageProgress) }
             }
@@ -77,25 +89,30 @@ struct PlayerSheet: View {
 
     @ViewBuilder private func full(_ track: Track) -> some View {
         let opacity = smoothstep(0.35, 1, progress)
+        if turntable, progress > 0 { Vinyl().opacity(opacity * (1 - pageProgress)) }
         cover(track)
         if progress > 0 {
             Group {
-                if !player.isYouTube, flagship { frost(track).opacity(opacity * (1 - pageProgress)) }
+                if !tube, flagship { frost(track).opacity(opacity * (1 - pageProgress)) }
                 if pageProgress > 0 {
                     pageContent(track)
                         .opacity(opacity * pageProgress)
                         .offset(y: (1 - pageProgress) * 120)
                 }
                 if poster {
-                    PosterPlayer(track: track, visible: progress > 0.9 && pageProgress < 1 && player.active, swipe: swipe, seeking: $seeking,
+                    PosterPlayer(track: track, visible: progress > 0.9 && pageProgress < 1 && awake, swipe: swipe, seeking: $seeking,
                                  show: { show($0) }, openArtist: { open(track) })
                         .simultaneousGesture(sheetDrag)
                         .opacity(opacity * (1 - pageProgress))
                         .offset(y: (1 - progress) * 160)
                         .allowsHitTesting(page == nil)
                 } else if look.isSplit {
-                    SplitPlayer(track: track, layout: metrics.split, visible: progress > 0.9 && pageProgress < 1 && player.active, swipe: swipe, show: { show($0) })
+                    SplitPlayer(track: track, layout: metrics.split, visible: progress > 0.9 && pageProgress < 1 && awake, swipe: swipe, show: { show($0) })
                         .simultaneousGesture(sheetDrag)
+                        .opacity(opacity * (1 - pageProgress))
+                        .allowsHitTesting(page == nil)
+                } else if !flagship {
+                    other(track)
                         .opacity(opacity * (1 - pageProgress))
                         .allowsHitTesting(page == nil)
                 } else {
@@ -110,10 +127,25 @@ struct PlayerSheet: View {
                         .offset(y: metrics.controlsTop(page: pageProgress) + (1 - progress) * 160 + (hidden ? 60 : 0))
                         .allowsHitTesting(!hidden && (flagship || page != nil))
                 }
-                handle.opacity(opacity)
+                if look != .ipod || page != nil { handle.opacity(opacity) }
             }
             .allowsHitTesting(progress > 0.9)
             .accessibilityHidden(progress < 0.9)
+        }
+    }
+
+    /// The looks that bring a whole screen of their own.
+    @ViewBuilder private func other(_ track: Track) -> some View {
+        let visible = progress > 0.9 && pageProgress < 1 && awake
+        switch look {
+        case .turntable:
+            TurntablePlayer(track: track, metrics: metrics, visible: visible, held: $needle, seeking: $seeking, show: { show($0) }, openArtist: { open(track) })
+                .simultaneousGesture(sheetDrag)
+        case .video: SidewaysPlayer(track: track, visible: visible)
+        case .ipod: IpodPlayer(track: track, visible: visible)
+        case .bedside: BedsideTiles(track: track, visible: visible)
+        case .clock: BigClock(track: track)
+        default: EmptyView()
         }
     }
 
@@ -122,8 +154,8 @@ struct PlayerSheet: View {
         let corner = mix(9, mix(metrics.fullCorner, 12, pageProgress), progress)
         let full = progress * (1 - pageProgress)
         let scale = mix(1, player.isPlaying && flagship ? 1.05 : 1, full)
-        // Nothing may cover the YouTube video, so its thumbnail makes room. The Lyrics style has no cover.
-        let gone = player.isYouTube ? smoothstep(0.2, 0.6, progress) : look == .lyrics ? smoothstep(0.2, 0.6, full) : 0
+        // Nothing may cover the YouTube video, so its thumbnail makes room. Some looks have no cover, or one of their own.
+        let gone = tube ? smoothstep(0.2, 0.6, progress) : look.hidesCover ? smoothstep(0.2, 0.6, full) : 0
         return CoverImage(track.cover, large: true)
             .frame(width: frame.width, height: frame.height)
             .overlay {
@@ -136,6 +168,7 @@ struct PlayerSheet: View {
             }
             .clipShape(Disc(round: poster ? full : 0))
             .clipShape(RoundedRectangle(cornerRadius: corner))
+            .modifier(Spin(on: turntable, share: full, running: awake && progress > 0.9))
             .shadow(color: .black.opacity(poster ? 0.3 * full : 0), radius: 14, y: 10)
             .scaleEffect(scale)
             .animation(Motion.spring(0.8, 260), value: player.isPlaying)
@@ -156,7 +189,7 @@ struct PlayerSheet: View {
                 .blur(radius: 40, opaque: true)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0.50 / 0.63), .init(color: .black.opacity(0.7), location: 0.565 / 0.63),
                                              .init(color: .black, location: 0.59 / 0.63)], startPoint: .top, endPoint: .bottom))
-            AmbientBackground(colors: colors, running: progress > 0 && player.active && pageProgress < 1)
+            AmbientBackground(colors: colors, running: progress > 0 && awake && pageProgress < 1)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0.54), .init(color: .black, location: 0.63)],
                                      startPoint: .top, endPoint: .bottom))
             LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.14),
@@ -169,10 +202,12 @@ struct PlayerSheet: View {
     }
 
     private var video: some View {
-        let frame = metrics.videoFrame
+        let frame = look == .video && page == nil ? metrics.sideVideoFrame : metrics.videoFrame
+        let side = look == .video && page == nil
         return YouTubePlayerView(source: player.youTube)
             .frame(width: frame.width, height: frame.height)
-            .offset(y: frame.minY + (1 - progress) * screen.size.height)
+            .rotationEffect(.degrees(side ? 90 : 0))
+            .offset(x: frame.minX, y: frame.minY + (1 - progress) * screen.size.height)
             .accessibilityHidden(progress < 0.9)
     }
 
@@ -195,14 +230,7 @@ struct PlayerSheet: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(track.title).type(22, .bold).lineLimit(1)
-                    if !track.format.isEmpty {
-                        Text(track.format).type(10, .bold, em: 0)
-                            .foregroundStyle(.white.opacity(0.55))
-                            .padding(.horizontal, 5.8)
-                            .frame(height: 20)
-                            .overlay { RoundedRectangle(cornerRadius: 6.2).strokeBorder(.white.opacity(0.55), lineWidth: 1.25) }
-                            .fixedSize()
-                    }
+                    FormatBadge(track: track)
                 }
                 Button { open(track) } label: {
                     Text(track.artist).type(16, .semibold).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
@@ -245,7 +273,7 @@ struct PlayerSheet: View {
 
     private func pageContent(_ track: Track) -> some View {
         VStack(spacing: 0) {
-            PageHeader(track: track, page: shownPage, video: player.isYouTube)
+            PageHeader(track: track, page: shownPage, video: tube)
                 .frame(height: 60)
                 .padding(.bottom, 10)
                 .padding(.top, metrics.pageHeaderBottom - 70)
@@ -323,7 +351,9 @@ struct PlayerSheet: View {
                 let x = value.translation.width, y = value.translation.height
                 if axis == nil { axis = abs(x) > abs(y) ? .horizontal : .vertical }
                 if axis == .horizontal {
-                    if page == nil { swipe = x }
+                    guard page == nil else { return }
+                    // On the record a sideways finger moves the arm.
+                    if turntable { turnRecord(x) } else { swipe = x }
                 } else if page != nil {
                     pageProgress = 1 - min(max(y / 400, 0), 1)
                 } else {
@@ -335,7 +365,11 @@ struct PlayerSheet: View {
                 guard axis != nil else { return }
                 defer { axis = nil }
                 let velocity = value.velocity
-                if axis == .horizontal {
+                if axis == .horizontal, turntable {
+                    if let needle { player.seek(to: needle * player.duration) }
+                    needle = nil
+                    needleStart = nil
+                } else if axis == .horizontal {
                     let commit = abs(swipe) > 40 || abs(velocity.width) > 600
                     finishSwipe(commit ? (swipe < 0 ? 1 : -1) : 0)
                 } else if page != nil {
@@ -346,6 +380,17 @@ struct PlayerSheet: View {
                     if player.expanded != open { player.expanded = open }
                 }
             }
+    }
+
+    private func turnRecord(_ x: CGFloat) {
+        guard player.duration > 0 else { return }
+        if needleStart == nil {
+            Haptic.tap()
+            needleStart = Double(player.played)
+        }
+        let new = min(max((needleStart ?? 0) + Double(x / screen.size.width), 0), 1)
+        if let needle, Int(needle * player.duration / 10) != Int(new * player.duration / 10) { Haptic.tick() }
+        needle = new
     }
 
     private func finishSwipe(_ direction: Int) {
@@ -362,5 +407,24 @@ struct PlayerSheet: View {
             swipe = direction > 0 ? out : -out
             withAnimation(Motion.spring(0.9, 320)) { swipe = 0 }
         }
+    }
+}
+
+/// The record turns with the song: once in 14 seconds, and it stands still with it.
+private struct Spin: ViewModifier {
+    let on: Bool
+    /// How much of the turn is shown, so the cover stands upright again in the mini player.
+    let share: CGFloat
+    let running: Bool
+    @Environment(PlayerModel.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if on, !reduceMotion {
+            TimelineView(.animation(paused: !player.isPlaying || !running)) { _ in
+                let turn = (player.now * 26).truncatingRemainder(dividingBy: 360)
+                content.rotationEffect(.degrees((turn > 180 ? turn - 360 : turn) * Double(share)))
+            }
+        } else { content }
     }
 }

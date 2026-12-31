@@ -30,6 +30,7 @@ struct RootView: View {
                     PlayerSheet(progress: $progress)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
+                if router.styles, player.current != nil { StylesPicker() }
                 message(screen)
                 if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }

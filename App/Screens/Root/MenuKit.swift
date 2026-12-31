@@ -201,7 +201,7 @@ struct MenuPair<Content: View>: View {
 /// The phone's own volume, under the name of what is playing it. Source: ui/player/menu/DeviceMenuRows.kt.
 struct VolumeCard: View {
     @State private var volume = Double(AVAudioSession.sharedInstance().outputVolume)
-    @State private var control = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
+    @State private var control = PhoneVolume()
     @State private var route = AudioRoute.now()
 
     var body: some View {
@@ -212,27 +212,34 @@ struct VolumeCard: View {
             }
             HStack(spacing: 14) {
                 Ic("volume_down", 16)
-                MochySlider(value: Binding(get: { volume }, set: { volume = $0; set($0) }), range: 0...1, height: 6).accessibilityLabel("Volume")
+                MochySlider(value: Binding(get: { volume }, set: { volume = $0; control.set($0) }), range: 0...1, height: 6).accessibilityLabel("Volume")
                 Ic("volume_up", 16)
             }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 14)
         .background(Theme.menuCard, in: RoundedRectangle(cornerRadius: 16))
-        .background { SystemVolume(view: control).frame(width: 1, height: 1).opacity(0.011).allowsHitTesting(false).accessibilityHidden(true) }
+        .background { SystemVolume(control: control).frame(width: 1, height: 1).opacity(0.011).allowsHitTesting(false).accessibilityHidden(true) }
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume).receive(on: RunLoop.main)) { volume = Double($0) }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in route = AudioRoute.now() }
     }
+}
 
-    /// iOS lets an app move the volume only through this slider of its own, so it stands behind the card.
-    private func set(_ new: Double) {
-        (control.subviews.first { $0 is UISlider } as? UISlider)?.setValue(Float(new), animated: false)
-        (control.subviews.first { $0 is UISlider } as? UISlider)?.sendActions(for: .valueChanged)
+/// iOS lets an app move the volume only through this slider of its own, so it has to stand somewhere on the screen.
+@MainActor
+final class PhoneVolume {
+    let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
+    var now: Double { Double(AVAudioSession.sharedInstance().outputVolume) }
+
+    func set(_ new: Double) {
+        let slider = view.subviews.compactMap { $0 as? UISlider }.first
+        slider?.setValue(Float(new), animated: false)
+        slider?.sendActions(for: .valueChanged)
     }
 }
 
-private struct SystemVolume: UIViewRepresentable {
-    let view: MPVolumeView
-    func makeUIView(context: Context) -> MPVolumeView { view }
+struct SystemVolume: UIViewRepresentable {
+    let control: PhoneVolume
+    func makeUIView(context: Context) -> MPVolumeView { control.view }
     func updateUIView(_ view: MPVolumeView, context: Context) {}
 }

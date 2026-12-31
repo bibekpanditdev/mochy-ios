@@ -23,14 +23,23 @@ struct PlayerMetrics {
         case .poster: CGRect(x: 0, y: 0, width: w, height: w * 1.22)
         case .flagship: CGRect(x: 0, y: 0, width: w, height: h * 0.63)
         case .timeline: split.icon
-        // Not shown: the words have its place.
-        case .lyrics: pageCover
+        case .turntable: Turntable(width: w).label
+        case .bedside: CGRect(x: 0, y: 0, width: w, height: h / 2)
+        case .video: CGRect(x: 0, y: 0, width: w, height: h)
+        // Not shown: other things have its place.
+        case .lyrics, .ipod, .clock: pageCover
         }
     }
-    var fullCorner: CGFloat { style == .timeline ? split.icon.width * 0.26 : 0 }
+    var fullCorner: CGFloat { style == .timeline ? split.icon.width * 0.26 : style == .turntable ? fullCover.width / 2 : 0 }
     /// The small cover at the top of the lyrics and the queue.
     var pageCover: CGRect { CGRect(x: 36, y: screen.top + 28, width: 60, height: 60) }
     var videoFrame: CGRect { CGRect(x: 0, y: screen.top + 26, width: w, height: w * 9 / 16) }
+
+    /// The video lying on its side. It is turned after it is laid out, so this is its frame before the turn.
+    var sideVideoFrame: CGRect {
+        let long = min(w * 16 / 9, h - screen.top - screen.bottom)
+        return CGRect(x: (w - long) / 2, y: (h - long * 9 / 16) / 2, width: long, height: long * 9 / 16)
+    }
 
     var songRowTop: CGFloat { h * 0.585 }
     /// Title row, then 16, then the seek bar.

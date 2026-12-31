@@ -271,13 +271,15 @@ private struct ScratchCard: View {
 
     var body: some View {
         let height = width / IdCard.aspect, middle = screen.size.height * 0.49
-        let words = middle + height / 2 + 34 + (1 - grown) * 40 + pull * 0.5
-        let shown = Double(((grown - 0.75) / 0.25).clamped)
+        let below: CGFloat = middle + height / 2 + 34, rise: CGFloat = (1 - grown) * 40
+        let words: CGFloat = below + rise + pull * 0.5
+        let fade: CGFloat = (grown - 0.75) / 0.25
+        let shown = Double(fade.clamped), cardTop: CGFloat = mix(top, middle - height / 2, grown) + pull
         ZStack(alignment: .top) {
             MochyBackdrop().opacity(Double(grown))
             Flip(angle: angle) { IdCard(name: name) } back: { back }
                 .frame(width: width, height: height)
-                .offset(y: mix(top, middle - height / 2, grown) + pull)
+                .offset(y: cardTop)
             message
                 .foregroundStyle(.white).multilineTextAlignment(.center)
                 .padding(.horizontal, 40)

@@ -1,11 +1,15 @@
 import SwiftUI
 
 enum PlayerStyle: String, CaseIterable, Identifiable {
-    case poster = "Poster", flagship = "Flagship", timeline = "Timeline", lyrics = "Lyrics"
+    case poster = "Poster", flagship = "Flagship", turntable = "Turntable", video = "Full video", ipod = "iPod", bedside = "Bedside", clock = "Big clock", timeline = "Timeline", lyrics = "Lyrics"
     static let key = "playerStyle"
+    /// As they stand in the picker. A second one in a column is reached by swiping up.
+    static let columns: [[PlayerStyle]] = [[.flagship], [.turntable], [.video], [.ipod], [.bedside, .clock], [.poster], [.timeline, .lyrics]]
     var id: String { rawValue }
     /// Built around the line between played and left.
     var isSplit: Bool { self == .timeline || self == .lyrics }
+    /// Draws a cover of its own, or none, so the one from the mini player fades out on the way up.
+    var hidesCover: Bool { self == .lyrics || self == .ipod || self == .clock || self == .video }
 }
 
 /// Mochy's Poster style: the cover as a great disc, the song's words set big, and pills down the right side.
@@ -19,11 +23,8 @@ struct PosterPlayer: View {
     let show: (PlayerPage) -> Void
     let openArtist: () -> Void
     @Environment(PlayerModel.self) private var player
-    @Environment(Library.self) private var library
     @Environment(\.screen) private var screen
     @State private var out: CGFloat = 0
-    @State private var nextTaps = 0
-    @State private var backTaps = 0
 
     private var bottom: CGFloat { max(36, screen.bottom + 10) }
 
@@ -54,17 +55,26 @@ struct PosterPlayer: View {
             .offset(x: swipe)
 
             PosterRing(out: $out, seeking: $seeking, visible: visible)
-            pills
+            PlayerPills(track: track)
                 .padding(.trailing, 22).padding(.bottom, bottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            PlayerMenu(track: track, visible: visible, size: 43, top: screen.top + 16, show: show)
+            PlayerMenu(track: track, visible: visible, size: 43, inset: screen.top + 16, show: show)
         }
         .frame(width: w, height: h)
     }
+}
 
-    // MARK: Pills
+// MARK: Pills
 
-    private var pills: some View {
+/// Heart, back, play and next, one above the other.
+struct PlayerPills: View {
+    let track: Track
+    @Environment(PlayerModel.self) private var player
+    @Environment(Library.self) private var library
+    @State private var nextTaps = 0
+    @State private var backTaps = 0
+
+    var body: some View {
         let liked = library.isLiked(track.id), size = CGSize(width: 59, height: 42)
         return VStack(spacing: 11) {
             Button { Haptic.tap(); library.toggleLike(track) } label: {
@@ -97,68 +107,91 @@ struct PosterPlayer: View {
 
 // MARK: Menu
 
-/// The chevron and its list. The rows drop in one after the other.
+/// The chevron and its list. The rows come one after the other, the nearest to the chevron first. Source: PlayerExpandMenuOverlay.kt.
 struct PlayerMenu: View {
     let track: Track
     let visible: Bool
     let size: CGFloat
-    let top: CGFloat
+    /// From the top of the screen, or from its bottom when `low`.
+    let inset: CGFloat
+    /// Stands at the bottom left and opens upward.
+    var low = false
     let show: (PlayerPage) -> Void
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
     @State private var open = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        let queue = player.queue
+        ZStack(alignment: low ? .bottomLeading : .topTrailing) {
             Color.black.opacity(open ? 0.72 : 0)
                 .contentShape(Rectangle())
                 .onTapGesture { open = false }
                 .allowsHitTesting(open)
                 .accessibilityHidden(true)
-            VStack(alignment: .trailing, spacing: 10) {
-                row(0, "Lyrics", "captions.bubble") { open = false; show(.lyrics) }
-                row(1, "Queue", "music.note.list") { open = false; show(.queue) }
+                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.35), value: open)
+            VStack(alignment: low ? .leading : .trailing, spacing: 14) {
+                row(0, "Lyrics", "lyrics") { open = false; show(.lyrics) }
+                row(1, "Queue", "queue_music") { open = false; show(.queue) }
                 // These two leave the list open, so the change can be seen.
-                row(2, "Shuffle", "shuffle", lit: player.queue.shuffled) { player.toggleShuffle() }
-                row(3, player.queue.repeatMode == .one ? "Repeat one" : "Repeat", player.queue.repeatMode == .one ? "repeat.1" : "repeat",
-                    lit: player.queue.repeatMode != .off) { player.cycleRepeat() }
-                row(4, "Other menu", "ellipsis") { open = false; router.menu = MenuTarget(track: track, fromPlayer: true) }
+                row(2, "Shuffle", "shuffle", lit: queue.shuffled) { player.toggleShuffle() }
+                row(3, "Repeat", "repeat", lit: queue.repeatMode != .off, badge: queue.repeatMode == .one ? "1" : nil) { player.cycleRepeat() }
+                row(4, "Other menu", "more_horiz") { open = false; router.menu = MenuTarget(track: track, fromPlayer: true) }
+                row(5, "Rotate", "screen_rotation") { open = false; router.say("The player stays upright on iPhone. Full video is the style that lies on its side.") }
+                row(6, "Edit player", "tune") { open = false; router.styles = true }
             }
-            .padding(.top, top + size + 10).padding(.trailing, 19)
+            .padding(low ? .bottom : .top, inset + size + 14).padding(low ? .leading : .trailing, low ? 30 : 22)
             .allowsHitTesting(open)
             .accessibilityHidden(!open)
             Button { Haptic.tap(); open.toggle() } label: {
-                Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: low ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(open ? 1 : 0.9))
                     .rotationEffect(.degrees(open ? 180 : 0))
                     .frame(width: size, height: size)
-                    .background(.white.opacity(0.08), in: Circle())
+                    .background(.white.opacity(open ? 0.4 : 0.08), in: Circle())
+                    .scaleEffect(open ? 0.86 : 1)
             }
             .buttonStyle(PressBounce(scale: 0.86))
-            .padding(.top, top).padding(.trailing, 22)
+            .animation(Motion.spring(0.78, 320), value: open)
+            .padding(low ? .bottom : .top, inset).padding(low ? .leading : .trailing, low ? 30 : 22)
             .accessibilityLabel(open ? "Close menu" : "Menu")
             .accessibilityIdentifier("player-menu")
         }
-        .animation(Motion.spring(0.72, 420), value: open)
         .onChange(of: visible) { if !visible { open = false } }
     }
 
-    private func row(_ order: Int, _ title: String, _ icon: String, lit: Bool = false, action: @escaping () -> Void) -> some View {
-        Button { Haptic.tap(); action() } label: {
-            HStack(spacing: 10) {
-                Text(title).type(13, .semibold, em: -0.03).shadow(color: .black.opacity(0.4), radius: 6)
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                    .frame(width: 49, height: 49)
-                    .background(.white.opacity(lit ? 0.4 : 0.08), in: Circle())
-            }
-            .foregroundStyle(.white)
+    private func row(_ order: Int, _ title: String, _ icon: String, lit: Bool = false, badge: String? = nil, action: @escaping () -> Void) -> some View {
+        let wait = low ? 6 - order : order
+        let disc = Ic(icon, 20)
+            .frame(width: 43, height: 43)
+            .background(.white.opacity(lit ? 0.4 : 0.08), in: Circle())
+            .overlay { if let badge { Text(badge).type(8, .bold, em: 0) } }
+        let name = Text(title).type(14, .semibold, em: -0.03).shadow(color: .black.opacity(0.4), radius: 6)
+        return Button { Haptic.tap(); action() } label: {
+            HStack(spacing: 14) { if low { disc; name } else { name; disc } }.foregroundStyle(.white)
         }
         .buttonStyle(PressBounce(scale: 0.9))
         .accessibilityAddTraits(lit ? .isSelected : [])
         .accessibilityIdentifier("menu-\(title)")
-        .scaleEffect(open ? 1 : 0.7, anchor: .trailing)
-        .offset(y: open ? 0 : -28)
+        .blur(radius: open ? 0 : 8)
+        .scaleEffect(open ? 1 : 0.7)
+        .offset(y: open ? 0 : 55)
         .opacity(open ? 1 : 0)
-        .animation(Motion.spring(0.72, 420).delay(open ? Double(order) * 0.035 : 0), value: open)
+        .animation(open ? Motion.spring(0.76, 260).delay(Double(wait) * 0.04) : Motion.spring(1, 380).delay(Double(order) * 0.02), value: open)
+    }
+}
+
+/// How the playing song is stored, in a thin frame.
+struct FormatBadge: View {
+    let track: Track
+    var body: some View {
+        if !track.format.isEmpty {
+            Text(track.format).type(10, .bold, em: 0)
+                .foregroundStyle(.white.opacity(0.55))
+                .padding(.horizontal, 5.8)
+                .frame(height: 20)
+                .overlay { RoundedRectangle(cornerRadius: 6.2).strokeBorder(.white.opacity(0.55), lineWidth: 1.25) }
+                .fixedSize()
+        }
     }
 }
 

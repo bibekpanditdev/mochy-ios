@@ -197,6 +197,8 @@ struct MochySlider: View {
     let range: ClosedRange<Double>
     var step: Double = 0
     var height: CGFloat = 8
+    /// The finger has let go.
+    var ended: () -> Void = {}
     @State private var held = false
 
     private var share: CGFloat { CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound)).clamped }
@@ -213,12 +215,15 @@ struct MochySlider: View {
             .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
                 held = true
                 set(range.lowerBound + Double((drag.location.x / geo.size.width).clamped) * (range.upperBound - range.lowerBound))
-            }.onEnded { _ in held = false })
+            }.onEnded { _ in held = false; ended() })
             .animation(Motion.spring(0.8, 400), value: held)
         }
         .frame(height: 28)
         .accessibilityElement()
-        .accessibilityAdjustableAction { set(value + (($0 == .increment ? 1 : -1) * max(step, (range.upperBound - range.lowerBound) / 20))) }
+        .accessibilityAdjustableAction { direction in
+            set(value + (direction == .increment ? 1 : -1) * max(step, (range.upperBound - range.lowerBound) / 20))
+            ended()
+        }
     }
 
     private func set(_ new: Double) {

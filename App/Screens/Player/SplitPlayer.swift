@@ -94,7 +94,7 @@ struct SplitPlayer: View {
             .padding(.bottom, layout.bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             PlayerMenu(track: track, visible: visible, size: layout.circle,
-                       top: layout.style == .timeline ? layout.icon.midY - layout.circle / 2 : screen.top + 20, show: show)
+                       inset: layout.style == .timeline ? layout.icon.midY - layout.circle / 2 : screen.top + 20, show: show)
         }
         .frame(width: w, height: screen.size.height)
     }
