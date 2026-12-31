@@ -298,8 +298,11 @@ private final class Deck {
     fileprivate var wanted = false
     private var told: Set<String> = []
     /// Prevents looping infinitely if both the primary stream and fallback stream fail.
-    private var retriedFallback = false
+    private var recoveryCount = 0
+    private static let maxRecoveries = 2
     private var itemIsHLS = false
+    /// Retained 1 MB byte-range loader for `googlevideo.com` streams (prevents mid-song throttling/cutoffs).
+    private var chunkedLoader: ChunkedAudioLoader?
 
     var canReuse: Bool { trouble == nil && item?.status != .failed }
     var playing: Bool { player.rate != 0 }
@@ -320,10 +323,10 @@ private final class Deck {
         let downloaded = Downloads.shared.files[track.id]
         let url: URL? = switch track.source {
         case .file: ImportedMusic.folder.appending(path: track.location)
-        case .tube, .monochrome, .webModule: downloaded
+        case .tube, .monochrome, .jioSaavn, .navidrome, .webModule: downloaded
         default: downloaded ?? Audius.stream(track.location)
         }
-        let resolvesAsync = track.source == .tube || track.source == .monochrome || track.source == .webModule
+        let resolvesAsync = track.source == .tube || track.source == .monochrome || track.source == .jioSaavn || track.source == .navidrome || track.source == .webModule
         guard url != nil || resolvesAsync else { return nil }
         self.track = track
         player = AVPlayer()
@@ -343,7 +346,7 @@ private final class Deck {
         }
     }
 
-    /// Resolves a streaming URL asynchronously for YouTube Music, Monochrome FLAC, and custom web/script modules.
+    /// Resolves a streaming URL asynchronously for YouTube Music, JioSaavn, Monochrome FLAC, Navidrome, and custom modules.
     private func find() async {
         do {
             switch track.source {
@@ -355,30 +358,49 @@ private final class Deck {
                    let match = try? await Monochrome.bestMatch(for: track),
                    let flac = try? await Monochrome.stream(for: match) {
                     guard !Task.isCancelled else { return }
-                    use(AVPlayerItem(url: flac.url))
+                    use(makeItem(url: flac.url, headers: [:], length: track.duration, isHLS: false))
                     return
                 }
                 do {
                     let sound = try await YouTubeMusic.sound(for: track)
                     guard !Task.isCancelled else { return }
-                    use(makeItem(url: sound.url, headers: sound.headers, length: sound.length, isHLS: sound.isHLS), isHLS: sound.isHLS)
+                    use(makeItem(url: sound.url, headers: sound.headers, length: sound.length, isHLS: sound.isHLS, contentLength: sound.contentLength), isHLS: sound.isHLS)
                 } catch let ytError {
                     guard !Task.isCancelled else { return }
-                    // Before falling back to YouTube's embed player, try Audius for background audio playback.
-                    if Audius.allowed, let alt = await Self.audiusFallback(for: track) {
+                    // Before falling back to YouTube's embed player, walk other enabled audio providers (JioSaavn -> Monochrome -> Navidrome -> Audius).
+                    if let alt = await Self.crossProviderFallback(for: track, excluding: .tube) {
                         guard !Task.isCancelled else { return }
-                        Log.write("YouTube unavailable for “\(track.title)” (\(ytError.localizedDescription)); playing via Audius")
-                        use(AVPlayerItem(url: alt))
+                        Log.write("YouTube unavailable for “\(track.title)” (\(ytError.localizedDescription)); playing via \(alt.source)")
+                        use(makeItem(url: alt.url, headers: alt.headers, length: alt.length, isHLS: alt.isHLS, contentLength: alt.contentLength), isHLS: alt.isHLS)
                         return
                     }
                     throw ytError
                 }
+            case .jioSaavn:
+                do {
+                    let res = try await JioSaavn.stream(for: track)
+                    guard !Task.isCancelled else { return }
+                    use(makeItem(url: res.url, headers: res.headers, length: track.duration, isHLS: false))
+                } catch let jsError {
+                    guard !Task.isCancelled else { return }
+                    if let alt = await Self.crossProviderFallback(for: track, excluding: .jioSaavn) {
+                        guard !Task.isCancelled else { return }
+                        Log.write("JioSaavn unavailable for “\(track.title)” (\(jsError.localizedDescription)); playing via \(alt.source)")
+                        use(makeItem(url: alt.url, headers: alt.headers, length: alt.length, isHLS: alt.isHLS, contentLength: alt.contentLength), isHLS: alt.isHLS)
+                        return
+                    }
+                    throw jsError
+                }
+            case .navidrome:
+                let url = try Navidrome.streamURL(for: track.location)
+                guard !Task.isCancelled else { return }
+                use(makeItem(url: url, headers: [:], length: track.duration, isHLS: false))
             case .monochrome:
                 if !Monochrome.isReadyToPlay {
                     if let fallback = await Monochrome.fallbackSound(for: track) {
                         guard !Task.isCancelled else { return }
                         Log.write("Monochrome check not completed; playing “\(track.title)” via \(fallback.source)")
-                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
+                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS, contentLength: fallback.contentLength), isHLS: fallback.isHLS)
                         return
                     }
                     throw Monochrome.Failure.needsCheck
@@ -386,13 +408,13 @@ private final class Deck {
                 do {
                     let stream = try await Monochrome.stream(for: track)
                     guard !Task.isCancelled else { return }
-                    use(AVPlayerItem(url: stream.url))
+                    use(makeItem(url: stream.url, headers: [:], length: track.duration, isHLS: false))
                 } catch let mcError {
                     guard !Task.isCancelled else { return }
                     if let fallback = await Monochrome.fallbackSound(for: track) {
                         guard !Task.isCancelled else { return }
                         Log.write("Monochrome unavailable (\(mcError.localizedDescription)); playing via \(fallback.source)")
-                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
+                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS, contentLength: fallback.contentLength), isHLS: fallback.isHLS)
                     } else {
                         throw mcError
                     }
@@ -400,10 +422,7 @@ private final class Deck {
             case .webModule:
                 let stream = try await CustomModules.shared.stream(for: track)
                 guard !Task.isCancelled else { return }
-                let asset = stream.headers.isEmpty
-                    ? AVURLAsset(url: stream.url)
-                    : AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
-                use(AVPlayerItem(asset: asset))
+                use(makeItem(url: stream.url, headers: stream.headers, length: track.duration, isHLS: false))
             default:
                 break
             }
@@ -415,10 +434,19 @@ private final class Deck {
         }
     }
 
-    private func makeItem(url: URL, headers: [String: String], length: TimeInterval, isHLS: Bool) -> AVPlayerItem {
-        let item: AVPlayerItem = headers.isEmpty
-            ? AVPlayerItem(url: url)
-            : AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers]))
+    private func makeItem(url: URL, headers: [String: String], length: TimeInterval, isHLS: Bool, contentLength: Int64? = nil) -> AVPlayerItem {
+        chunkedLoader?.cancel()
+        chunkedLoader = nil
+        let item: AVPlayerItem
+        if !isHLS && ChunkedAudioLoader.shouldUseChunked(for: url) {
+            let loader = ChunkedAudioLoader(url: url, headers: headers, contentLength: contentLength)
+            chunkedLoader = loader
+            item = AVPlayerItem(asset: loader.makeAsset())
+        } else if headers.isEmpty {
+            item = AVPlayerItem(url: url)
+        } else {
+            item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers]))
+        }
         self.length = length
         itemIsHLS = isHLS
         if !isHLS, length > 1 {
@@ -430,6 +458,36 @@ private final class Deck {
         return item
     }
 
+    private struct FallbackAudio {
+        let url: URL
+        let headers: [String: String]
+        let length: TimeInterval
+        let isHLS: Bool
+        let contentLength: Int64?
+        let source: String
+    }
+
+    private static func crossProviderFallback(for track: Track, excluding: SourceKind) async -> FallbackAudio? {
+        if excluding != .jioSaavn, let js = await JioSaavn.fallbackStream(for: track) {
+            return FallbackAudio(url: js.url, headers: js.headers, length: js.length, isHLS: false, contentLength: nil, source: "JioSaavn")
+        }
+        if excluding != .tube, YouTubeMusic.allowed, let yt = try? await YouTubeMusic.sound(for: track) {
+            return FallbackAudio(url: yt.url, headers: yt.headers, length: yt.length > 0 ? yt.length : track.duration, isHLS: yt.isHLS, contentLength: yt.contentLength, source: "YouTube Music")
+        }
+        if excluding != .monochrome, Monochrome.isReadyToPlay,
+           let match = try? await Monochrome.bestMatch(for: track),
+           let flac = try? await Monochrome.stream(for: match) {
+            return FallbackAudio(url: flac.url, headers: [:], length: match.duration > 0 ? match.duration : track.duration, isHLS: false, contentLength: nil, source: "Monochrome FLAC")
+        }
+        if excluding != .navidrome, let nd = await Navidrome.fallbackStream(for: track) {
+            return FallbackAudio(url: nd.url, headers: [:], length: nd.length > 0 ? nd.length : track.duration, isHLS: false, contentLength: nil, source: "Navidrome")
+        }
+        if excluding != .audius, Audius.allowed, let audiusURL = await audiusFallback(for: track) {
+            return FallbackAudio(url: audiusURL, headers: [:], length: track.duration, isHLS: false, contentLength: nil, source: "Audius")
+        }
+        return nil
+    }
+
     private static func audiusFallback(for track: Track) async -> URL? {
         let firstArtist = track.artist == "Unknown artist" ? "" : (track.artist.split(separator: ",").first.map(String.init) ?? track.artist)
         let q = "\(track.title) \(firstArtist)".trimmingCharacters(in: .whitespacesAndNewlines)
@@ -439,14 +497,17 @@ private final class Deck {
         return Audius.stream(pick.location)
     }
 
-    /// Retries once with an alternate client / source if AVPlayer fails on a stream URL (e.g., HTTP 403 on googlevideo or HTTP 404 on Audius).
-    private func handleItemFailure(_ reason: String, eventDetail: String) {
-        Log.write("Stream item failed for “\(track.title)” (\(track.source.rawValue)): \(reason)\(eventDetail.isEmpty ? "" : " [\(eventDetail)]")")
-        guard !retriedFallback, track.source == .tube || track.source == .audius || track.source == .monochrome else {
+    /// Retries with an alternate client / provider if AVPlayer fails or drops mid-stream, resuming from `resumeAt` when possible.
+    private func handleItemFailure(_ reason: String, eventDetail: String, resumeAt: TimeInterval = 0) {
+        Log.write("Stream item failed for “\(track.title)” (\(track.source.rawValue)) at \(Int(resumeAt))s: \(reason)\(eventDetail.isEmpty ? "" : " [\(eventDetail)]")")
+        let recoverable: Set<SourceKind> = [.tube, .audius, .monochrome, .jioSaavn, .navidrome]
+        guard recoveryCount < Self.maxRecoveries, recoverable.contains(track.source) else {
             fail("“\(track.title)” could not be played. \(reason)")
             return
         }
-        retriedFallback = true
+        recoveryCount += 1
+        let attempt = recoveryCount
+        if resumeAt > 2 { target = resumeAt }
         status = nil
         endings.forEach { NotificationCenter.default.removeObserver($0) }
         endings = []
@@ -455,31 +516,33 @@ private final class Deck {
             guard let self else { return }
             switch self.track.source {
             case .tube:
-                YouTubeMusic.resetVisitor()
-                if let alt = try? await YouTubeMusic.sound(for: self.track, skipPrimaryClient: true) {
+                if attempt == 1 {
+                    YouTubeMusic.resetVisitor()
+                    if let alt = try? await YouTubeMusic.sound(for: self.track, skipPrimaryClient: true) {
+                        guard !Task.isCancelled else { return }
+                        Log.write("Retrying “\(self.track.title)” via fallback YouTube client\(alt.isHLS ? " (HLS)" : "")")
+                        self.use(self.makeItem(url: alt.url, headers: alt.headers, length: alt.length, isHLS: alt.isHLS, contentLength: alt.contentLength), isHLS: alt.isHLS)
+                        return
+                    }
+                }
+                if let fallback = await Self.crossProviderFallback(for: self.track, excluding: .tube) {
                     guard !Task.isCancelled else { return }
-                    Log.write("Retrying “\(self.track.title)” via fallback YouTube client\(alt.isHLS ? " (HLS)" : "")")
-                    self.use(self.makeItem(url: alt.url, headers: alt.headers, length: alt.length, isHLS: alt.isHLS), isHLS: alt.isHLS)
+                    Log.write("Retrying “\(self.track.title)” via \(fallback.source) fallback")
+                    self.use(self.makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS, contentLength: fallback.contentLength), isHLS: fallback.isHLS)
                     return
                 }
-                if Audius.allowed, let audiusURL = await Self.audiusFallback(for: self.track) {
+            case .audius, .jioSaavn, .navidrome:
+                if let fallback = await Self.crossProviderFallback(for: self.track, excluding: self.track.source) {
                     guard !Task.isCancelled else { return }
-                    Log.write("Retrying “\(self.track.title)” via Audius fallback")
-                    self.use(AVPlayerItem(url: audiusURL))
-                    return
-                }
-            case .audius:
-                if YouTubeMusic.allowed, let yt = try? await YouTubeMusic.sound(for: self.track) {
-                    guard !Task.isCancelled else { return }
-                    Log.write("Audius stream failed for “\(self.track.title)”; switched to YouTube Music")
-                    self.use(self.makeItem(url: yt.url, headers: yt.headers, length: yt.length, isHLS: yt.isHLS), isHLS: yt.isHLS)
+                    Log.write("\(self.track.source.rawValue) stream failed for “\(self.track.title)”; switched to \(fallback.source)")
+                    self.use(self.makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS, contentLength: fallback.contentLength), isHLS: fallback.isHLS)
                     return
                 }
             case .monochrome:
                 if let fallback = await Monochrome.fallbackSound(for: self.track) {
                     guard !Task.isCancelled else { return }
                     Log.write("Monochrome stream failed for “\(self.track.title)”; switched to \(fallback.source)")
-                    self.use(self.makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
+                    self.use(self.makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS, contentLength: fallback.contentLength), isHLS: fallback.isHLS)
                     return
                 }
             default:
@@ -510,7 +573,7 @@ private final class Deck {
             let eventDetail = logEvent.map { "code=\($0.errorStatusCode) \($0.errorDomain) \($0.errorComment ?? "")" } ?? ""
             Task { @MainActor in
                 guard let self, self.item.map(ObjectIdentifier.init) == itemID else { return }
-                if failed { self.handleItemFailure(reason, eventDetail: eventDetail) }
+                if failed { self.handleItemFailure(reason, eventDetail: eventDetail, resumeAt: self.time) }
                 else if (track.source == .file || isHLS), length.isFinite, length > 0 { self.onEvent?(.duration(length)) }
             }
         }
@@ -524,8 +587,12 @@ private final class Deck {
                 let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "The connection was lost."
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    if self.time < 2 { self.handleItemFailure(err, eventDetail: "failedToPlayToEnd") }
-                    else { self.fail("The connection was lost while playing “\(track.title)”.") }
+                    // Recover both initial failures and mid-song stream drops (e.g., googlevideo cutoff) by renewing from current position.
+                    if self.recoveryCount < Self.maxRecoveries {
+                        self.handleItemFailure(err, eventDetail: "failedToPlayToEnd", resumeAt: self.time)
+                    } else {
+                        self.fail("The connection was lost while playing “\(track.title)”.")
+                    }
                 }
             },
         ]
@@ -570,8 +637,9 @@ private final class Deck {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(limit))
             guard let self, self.wanted, self.time == 0, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
-            if !self.retriedFallback, self.item != nil, (self.track.source == .tube || self.track.source == .audius || self.track.source == .monochrome) {
-                self.handleItemFailure("Timed out loading stream.", eventDetail: "skipTimeout")
+            if self.recoveryCount < Self.maxRecoveries, self.item != nil,
+               [SourceKind.tube, .audius, .monochrome, .jioSaavn, .navidrome].contains(self.track.source) {
+                self.handleItemFailure("Timed out loading stream.", eventDetail: "skipTimeout", resumeAt: self.time)
                 try? await Task.sleep(for: .seconds(limit))
                 guard self.wanted, self.time == 0, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
             }
@@ -586,6 +654,8 @@ private final class Deck {
         onEvent = nil
         wanted = false
         finding?.cancel()
+        chunkedLoader?.cancel()
+        chunkedLoader = nil
         status = nil
         endings.forEach { NotificationCenter.default.removeObserver($0) }
         endings = []

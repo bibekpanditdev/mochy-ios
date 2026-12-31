@@ -7,6 +7,11 @@ enum YouTubeMusic {
     struct Refused: LocalizedError {
         let reason: String
         var errorDescription: String? { "YouTube didn't give out this song. \(reason)" }
+        /// True when YouTube rejected this IP/session with a sign-in / anti-bot check (trying more uploads won't help).
+        var isBotOrLoginBlock: Bool {
+            let lower = reason.lowercased()
+            return lower.contains("sign in") || lower.contains("not a bot") || lower.contains("login") || lower.contains("confirm your age")
+        }
     }
 
     struct Sound: Equatable {
@@ -14,6 +19,7 @@ enum YouTubeMusic {
         let length: TimeInterval
         var headers: [String: String] = [:]
         var isHLS: Bool = false
+        var contentLength: Int64? = nil
     }
 
     struct YTMArtist: Identifiable, Hashable {
@@ -79,28 +85,74 @@ enum YouTubeMusic {
 
     // MARK: Stream URL Resolution
 
-    /// Resolves a playable audio URL for a single videoId using a multi-client fallback ladder:
-    /// 1) VISIONOS on music.youtube.com, 2) IOS on www.youtube.com, 3) VISIONOS with refreshed visitorData on www.youtube.com, 4) WEB_EMBEDDED_PLAYER.
+    /// Resolves a playable audio URL for a single videoId using upstream Mochy's multi-client fallback ladder:
+    /// 1) VISIONOS 0.1 (tokenless audio client on music.youtube.com), 2) VISIONOS 1.02, 3) ANDROID_VR 1.61.48,
+    /// 4) IOS 20.10.4 (direct AAC + HLS), 5) refreshed-visitor VISIONOS on www.youtube.com, 6) WEB_EMBEDDED_PLAYER.
+    /// When the user has signed in via Settings › Integrations › YouTube Music, requests carry `SAPISIDHASH` + Cookie.
     static func sound(_ id: String, quality: String? = nil, allowHLS: Bool = true, skipPrimaryClient: Bool = false) async throws -> Sound {
         guard id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { throw Refused(reason: "Its address is not valid.") }
         let picked = quality ?? Pref.ytStreamQuality.text
         var lastRefusal: Refused?
         var lastError: Error?
+        var botBlockCount = 0
 
         if !skipPrimaryClient {
+            // Primary: VISIONOS 0.1 (Mochy's preferred tokenless audio client that avoids premature stream cutoffs).
             do {
-                var client = headsetClient
+                var client = visionOS01Client
                 if let vd = try? await visitor() { client["visitorData"] = vd }
-                let data = try await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true], timeout: max(Pref.wait, 12))
-                return try sound(from: data, quality: picked, allowHLS: allowHLS)
+                let data = try await post(
+                    "player",
+                    client,
+                    ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
+                    userAgent: visionOSUserAgent,
+                    timeout: max(Pref.wait, 12)
+                )
+                return try sound(from: data, quality: picked, allowHLS: allowHLS, headers: ["User-Agent": visionOSUserAgent])
             } catch let refusal as Refused {
                 lastRefusal = refusal
+                if refusal.isBotOrLoginBlock { botBlockCount += 1 }
             } catch {
                 lastError = error
             }
+
+            // Secondary: VISIONOS 1.02 on music.youtube.com (skip if VISIONOS 0.1 already hit a sign-in/bot block).
+            if botBlockCount == 0 {
+                do {
+                    var client = headsetClient
+                    if let vd = try? await visitor() { client["visitorData"] = vd }
+                    let data = try await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true], timeout: max(Pref.wait, 12))
+                    return try sound(from: data, quality: picked, allowHLS: allowHLS)
+                } catch let refusal as Refused {
+                    lastRefusal = refusal
+                    if refusal.isBotOrLoginBlock { botBlockCount += 1 }
+                } catch {
+                    lastError = error
+                }
+            }
         }
 
-        // Fallback 1: Authentic iOS YouTube client (serves direct AAC mp4 & native HLS streams).
+        // Fallback 1: ANDROID_VR (Oculus Quest 3 — serves plain direct audio URLs on www.youtube.com).
+        do {
+            var client = androidVRClient
+            if let vd = try? await visitor() { client["visitorData"] = vd }
+            let data = try await post(
+                "player",
+                client,
+                ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
+                host: "www.youtube.com",
+                userAgent: androidVRUserAgent,
+                timeout: max(Pref.wait, 12)
+            )
+            return try sound(from: data, quality: picked, allowHLS: allowHLS, headers: ["User-Agent": androidVRUserAgent])
+        } catch let refusal as Refused {
+            lastRefusal = refusal
+            if refusal.isBotOrLoginBlock { botBlockCount += 1 }
+        } catch {
+            lastError = error
+        }
+
+        // Fallback 2: Authentic iOS YouTube client (serves direct AAC mp4 & native HLS streams).
         do {
             var client = iosClient
             if let vd = try? await visitor() { client["visitorData"] = vd }
@@ -115,30 +167,37 @@ enum YouTubeMusic {
             return try sound(from: data, quality: picked, allowHLS: allowHLS, headers: ["User-Agent": iosUserAgent])
         } catch let refusal as Refused {
             lastRefusal = refusal
+            if refusal.isBotOrLoginBlock { botBlockCount += 1 }
         } catch {
             lastError = error
         }
 
-        // Fallback 2: Refresh visitorData in case the cached session was rate-limited, and try www.youtube.com.
+        // Fast-fail if every mobile/VR client hit an IP-level sign-in/bot check so StreamSource hands off to JioSaavn/Audius immediately.
+        if botBlockCount >= 3, let refusal = lastRefusal {
+            throw refusal
+        }
+
+        // Fallback 3: Refresh visitorData in case the cached session was rate-limited, and try VISIONOS 0.1 on www.youtube.com.
         do {
             await resetVisitor()
-            var client = headsetClient
+            var client = visionOS01Client
             if let vd = try? await visitor() { client["visitorData"] = vd }
             let data = try await post(
                 "player",
                 client,
                 ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
                 host: "www.youtube.com",
+                userAgent: visionOSUserAgent,
                 timeout: max(Pref.wait, 12)
             )
-            return try sound(from: data, quality: picked, allowHLS: allowHLS)
+            return try sound(from: data, quality: picked, allowHLS: allowHLS, headers: ["User-Agent": visionOSUserAgent])
         } catch let refusal as Refused {
             lastRefusal = refusal
         } catch {
             lastError = error
         }
 
-        // Fallback 3: Embedded player client (often plays tracks gated on main clients).
+        // Fallback 4: Embedded player client (often plays tracks gated on main clients).
         do {
             var client = webEmbeddedClient
             if let vd = try? await visitor() { client["visitorData"] = vd }
@@ -169,6 +228,9 @@ enum YouTubeMusic {
             tried.insert(track.location)
             do {
                 return try await sound(track.location, quality: quality, allowHLS: allowHLS, skipPrimaryClient: skipPrimaryClient)
+            } catch let refusal as Refused where refusal.isBotOrLoginBlock {
+                // IP/session-level sign-in/bot block: don't burn 15s retrying alternate YouTube uploads; let StreamSource hand off to JioSaavn/Monochrome/Audius immediately.
+                throw refusal
             } catch {
                 firstError = error
             }
@@ -333,6 +395,25 @@ enum YouTubeMusic {
         return parseBrowseTracks(in: obj, fallbackArtist: header.artist, fallbackAlbum: header.title, fallbackArtwork: header.artwork)
     }
 
+    /// Reads the signed-in user's saved playlists from YouTube Music (`FEmusic_liked_playlists`).
+    static func accountPlaylists() async throws -> [YTMCollection] {
+        let data = try await post("browse", webClient, ["browseId": "FEmusic_liked_playlists"])
+        let obj = try JSONSerialization.jsonObject(with: data)
+        var out: [YTMCollection] = []
+        var seen: Set<String> = []
+        for two in findObjects(named: "musicTwoRowItemRenderer", in: obj) {
+            let title = runsText(two["title"] as? [String: Any])
+            let subtitle = runsText(two["subtitle"] as? [String: Any])
+            let nav = two["navigationEndpoint"] as? [String: Any]
+            guard let bid = (nav?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                  !bid.isEmpty, !title.isEmpty,
+                  (bid.hasPrefix("VL") || bid.hasPrefix("PL")),
+                  seen.insert(bid).inserted else { continue }
+            out.append(YTMCollection(id: bid, title: title, subtitle: subtitle, artwork: bestTwoRowThumb(in: two), isAlbum: false))
+        }
+        return out
+    }
+
     static func artist(browseId: String) async throws -> ArtistDetail {
         let data = try await post("browse", webClient, ["browseId": browseId])
         let obj = try JSONSerialization.jsonObject(with: data)
@@ -447,7 +528,8 @@ enum YouTubeMusic {
                 pick = Connection.shared.saving ? sounds.first! : sounds.last!
             }
             guard let url = pick.address else { throw Refused(reason: "It plays only in YouTube's own player.") }
-            return Sound(url: url, length: (Double(pick.approxDurationMs ?? "") ?? 0) / 1000, headers: headers, isHLS: false)
+            let byteLen = pick.contentLength.flatMap(Int64.init).flatMap { $0 > 0 ? $0 : nil }
+            return Sound(url: url, length: (Double(pick.approxDurationMs ?? "") ?? 0) / 1000, headers: headers, isHLS: false, contentLength: byteLen)
         }
 
         if allowHLS, let hls = reply.streamingData?.hlsURL {
@@ -478,6 +560,7 @@ enum YouTubeMusic {
             var bitrate: Int?
             var url: String?
             var approxDurationMs: String?
+            var contentLength: String?
             var audioChannels: Int?
             var isDrc: Bool?
             var audioTrack: AudioTrack?
@@ -764,12 +847,36 @@ enum YouTubeMusic {
         ["clientName": "WEB_REMIX", "clientVersion": "1.20260707.12.00", "hl": languageCode, "gl": regionCode]
     }
 
-    /// YouTube's app for Apple's headset, which gets plain direct audio URLs an iPhone can play in the background.
+    private static let visionOSUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+    /// Tokenless VISIONOS 0.1 client (used by upstream Mochy as its primary direct-audio client without PO token).
+    private static var visionOS01Client: [String: Any] {
+        [
+            "clientName": "VISIONOS", "clientVersion": "0.1",
+            "osName": "visionOS", "osVersion": "1.3.21O771",
+            "deviceMake": "Apple", "deviceModel": "RealityDevice14,1",
+            "hl": languageCode, "gl": regionCode,
+        ]
+    }
+
+    /// YouTube's newer app for Apple's headset, which gets plain direct audio URLs an iPhone can play in the background.
     private static var headsetClient: [String: Any] {
         [
             "clientName": "VISIONOS", "clientVersion": "1.02",
             "osName": "visionOS", "osVersion": "26.5.23O471",
             "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+            "hl": languageCode, "gl": regionCode,
+        ]
+    }
+
+    private static let androidVRUserAgent = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+
+    private static var androidVRClient: [String: Any] {
+        [
+            "clientName": "ANDROID_VR", "clientVersion": "1.61.48",
+            "osName": "Android", "osVersion": "12L",
+            "androidSdkVersion": 32,
+            "deviceMake": "Oculus", "deviceModel": "Quest 3",
             "hl": languageCode, "gl": regionCode,
         ]
     }
@@ -817,6 +924,9 @@ enum YouTubeMusic {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent ?? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
         request.setValue("https://\(host)", forHTTPHeaderField: "Origin")
+        for (k, v) in YouTubeAccount.authHeaders(origin: "https://\(host)") {
+            request.setValue(v, forHTTPHeaderField: k)
+        }
         var context: [String: Any] = ["client": client]
         if let thirdParty { context["thirdParty"] = thirdParty }
         request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": context]) { $1 })

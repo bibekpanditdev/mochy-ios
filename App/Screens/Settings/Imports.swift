@@ -13,7 +13,11 @@ struct ImportsView: View {
         SettingsPage(title: "Import music") { _ in
             if job.total > 0 { progress.padding(.bottom, 26) }
             RowGroup(section: RowSection(title: "Direct accounts", rows: [
+                .link("YouTube Music", "play", "Sign in to import Liked Music & playlists directly") { router.sheet = .youTubeAccount },
+                .link("Spotify", "music_note", "Sign in to import Spotify playlists & liked songs without CSV") { router.sheet = .spotify },
+                .link("Apple Music", "music_note", "Sign in to import Apple Music playlists & library songs") { router.sheet = .appleMusic },
                 .link("TIDAL", "sync", "Sign in to TIDAL to import Favorites & playlists (matched to Monochrome FLAC first)") { tidalSheet = true },
+                .link("Navidrome", "network_node", "Import playlists & starred songs from your Navidrome / OpenSubsonic server") { router.sheet = .navidrome },
             ]))
             RowGroup(section: RowSection(title: "From a file", rows: [
                 .link("Import songs", "folder", "Audio files from the Files app. They play offline") { router.importing = true },
@@ -23,7 +27,7 @@ struct ImportsView: View {
             RowGroup(section: RowSection(title: "Other services", rows: MusicService.all.map { service in
                 .link(service.name, service.icon, service.detail) { file = .service(service.name) }
             }))
-            Text("Imported songs are looked up on Monochrome FLAC first (when on), then YouTube Music, then Audius. Songs none of them has are listed as not found.")
+            Text("Imported songs are looked up on Monochrome FLAC (when ready), YouTube Music, JioSaavn, Navidrome, and Audius. Songs none of them has are listed as not found.")
                 .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
         .readsMusicFile($file)

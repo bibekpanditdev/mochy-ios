@@ -194,6 +194,8 @@ struct SongDetails: View {
         case .youtube: "YouTube"
         case .tube: "YouTube Music"
         case .monochrome: "Monochrome"
+        case .jioSaavn: "JioSaavn"
+        case .navidrome: "Navidrome"
         case .webModule: CustomModules.shared.moduleName(for: track) ?? "Custom module"
         case .demo: "Example"
         }

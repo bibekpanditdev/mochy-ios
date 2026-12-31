@@ -74,7 +74,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: stream, .youtube: youTube, .audius: stream, .tube: stream, .monochrome: stream, .webModule: stream, .demo: DemoSource()]
+        sources = [.file: stream, .youtube: youTube, .audius: stream, .tube: stream, .monochrome: stream, .jioSaavn: stream, .navidrome: stream, .webModule: stream, .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }

@@ -119,12 +119,18 @@ final class DiscordRPC {
             let detailsURL: String? = switch track.source {
             case .tube, .youtube: "https://music.youtube.com/watch?v=\(track.location)"
             case .monochrome: "https://tidal.com/browse/track/\(track.location)"
+            case .jioSaavn: "https://www.jiosaavn.com/song/_/\(track.location)"
             default: nil
             }
             var buttons: [(label: String, url: String)] = []
             if Pref.discordButtons.on {
                 if let url = detailsURL {
-                    buttons.append((label: track.source == .monochrome ? "Listen on TIDAL" : "Listen on YouTube Music", url: url))
+                    let label = switch track.source {
+                    case .monochrome: "Listen on TIDAL"
+                    case .jioSaavn: "Listen on JioSaavn"
+                    default: "Listen on YouTube Music"
+                    }
+                    buttons.append((label: label, url: url))
                 }
                 buttons.append((label: "Get Mochy", url: "https://github.com/realidkroo/Mochy-Music"))
             }

@@ -11,6 +11,10 @@ final class SearchModel {
         var monochrome: [Track] = []
         /// From YouTube Music.
         var tube: [Track] = []
+        /// From JioSaavn (plain AAC up to 320 kbps).
+        var jioSaavn: [Track] = []
+        /// From the user's Navidrome / OpenSubsonic server.
+        var navidrome: [Track] = []
         /// From Audius.
         var songs: [Track] = []
         /// From installed custom HTTP / JS modules.
@@ -57,6 +61,8 @@ final class SearchModel {
             guard !Task.isCancelled else { return }
             async let monochrome = try? Monochrome.songs(query)
             async let tube = try? YouTubeMusic.songs(query)
+            async let jioSaavn = try? JioSaavn.songs(query)
+            async let navidrome = try? Navidrome.songs(query)
             async let ytArtists = try? YouTubeMusic.artists(query)
             async let ytAlbums = try? YouTubeMusic.albums(query)
             async let ytPlaylists = try? YouTubeMusic.playlists(query)
@@ -67,6 +73,8 @@ final class SearchModel {
             let answer = Found(
                 monochrome: await monochrome ?? [],
                 tube: await tube ?? [],
+                jioSaavn: await jioSaavn ?? [],
+                navidrome: await navidrome ?? [],
                 songs: await songs ?? [],
                 modules: await custom,
                 ytArtists: await ytArtists ?? [],
@@ -206,6 +214,8 @@ struct SearchView: View {
             switch name {
             case "Your files": return mine
             case "Monochrome": return model.found.monochrome.filter { !known.contains($0.id) }
+            case "JioSaavn": return model.found.jioSaavn.filter { !known.contains($0.id) }
+            case "Navidrome": return model.found.navidrome.filter { !known.contains($0.id) }
             case "Audius": return model.found.songs.filter { !known.contains($0.id) }
             case "YouTube": return (official ? [] : model.found.tube).filter { !known.contains($0.id) }
             default: return []

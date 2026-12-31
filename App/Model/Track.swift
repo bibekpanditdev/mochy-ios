@@ -4,8 +4,10 @@ import SwiftData
 enum SourceKind: String, Codable {
     /// `youtube` plays in YouTube's own player, `tube` is the sound alone.
     /// `monochrome` streams lossless FLAC from a Monochrome Conductor/Streamer/Relay server.
+    /// `jioSaavn` streams plain AAC up to 320 kbps from JioSaavn (zero account, zero API key).
+    /// `navidrome` streams from the user's self-hosted Navidrome / OpenSubsonic server.
     /// `webModule` streams from a user-installed HTTP manifest or JS script module (`location` = `"<moduleId>|<trackId>"`).
-    case demo, file, youtube, audius, tube, monochrome, webModule
+    case demo, file, youtube, audius, tube, monochrome, jioSaavn, navidrome, webModule
 }
 
 /// A song as the screens and the player see it. `StoredTrack` is its saved form.

@@ -38,7 +38,8 @@ struct SongMenu: View {
             case .youtube: link = URL(string: "https://www.youtube.com/watch?v=\(track.location)")
             case .tube: link = URL(string: "https://music.youtube.com/watch?v=\(track.location)")
             case .monochrome: link = URL(string: "https://tidal.com/browse/track/\(track.location)")
-            case .webModule: link = nil
+            case .jioSaavn: link = URL(string: "https://www.jiosaavn.com/song/_/\(track.location)")
+            case .navidrome, .webModule: link = nil
             case .file: link = ImportedMusic.folder.appending(path: track.location)
             case .demo: break
             }
@@ -191,7 +192,7 @@ struct SongMenu: View {
     // MARK: Lines both have
 
     @ViewBuilder private var keep: some View {
-        if [.audius, .youtube, .tube, .monochrome, .webModule].contains(track.source) {
+        if [.audius, .youtube, .tube, .monochrome, .jioSaavn, .navidrome, .webModule].contains(track.source) {
             MenuButton(track.saved ? "library_add_check" : "library_add", track.saved ? "Remove from library" : "Add to library") {
                 library.change(track) { $0.saved.toggle() }
             }

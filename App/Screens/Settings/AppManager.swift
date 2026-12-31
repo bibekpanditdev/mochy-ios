@@ -25,20 +25,20 @@ struct AppManagerView: View {
     private struct Slot { let name: String, detail: String, icon: String, color: Color, uses: [ModuleInfo] }
 
     private static let slots = [
-        Slot(name: "Search", detail: "Songs, artists, albums", icon: "searcb", color: Color(hex: 0x6BD98B), uses: [.youTube, .files, .monochrome, .audius]),
+        Slot(name: "Search", detail: "Songs, artists, albums", icon: "searcb", color: Color(hex: 0x6BD98B), uses: [.youTube, .jioSaavn, .files, .monochrome, .audius, .navidrome]),
         Slot(name: "Home & algorithm", detail: "Your picks + feed", icon: "sparks", color: Color(hex: 0x9B8CF0), uses: [.youTube, .files, .audius]),
         Slot(name: "Up next", detail: "Radio & autoplay", icon: "queue_music", color: Color(hex: 0x56CCF2), uses: [.youTube, .files, .audius]),
-        Slot(name: "Stream", detail: "Plays the song", icon: "play", color: Color(hex: 0xE3D16B), uses: [.youTube, .files, .monochrome, .audius]),
-        Slot(name: "Download", detail: "Offline saves", icon: "download", color: Color(hex: 0xF2994A), uses: [.youTube, .monochrome, .audius]),
+        Slot(name: "Stream", detail: "Plays the song", icon: "play", color: Color(hex: 0xE3D16B), uses: [.youTube, .jioSaavn, .files, .monochrome, .audius, .navidrome]),
+        Slot(name: "Download", detail: "Offline saves", icon: "download", color: Color(hex: 0xF2994A), uses: [.youTube, .jioSaavn, .monochrome, .audius, .navidrome]),
         Slot(name: "Lyrics", detail: "9 providers", icon: "lyrics", color: Color(hex: 0xEE7FA5), uses: [.lyricsPack]),
     ]
-    private static let size = CGSize(width: 1290, height: 1120)
+    private static let size = CGSize(width: 1290, height: 1240)
     private static let chain = ["Equalizer", "Sound Mixer", "3D Sims", "Transition", "Normalisation", "Volume", "Speed", "DAC", "Out", "Song"]
 
     private var nodes: [Node] {
         var all = [Node(id: "user", x: 24, y: 0, w: 256, h: 84), Node(id: "mode", x: 24, y: 142, w: 256, h: 98), Node(id: "pack", x: 24, y: 298, w: 256, h: 246)]
         all += Self.slots.enumerated().map { Node(id: $1.name, x: 420, y: 40 + CGFloat($0) * 168, w: 236, h: 78) }
-        all += ModuleInfo.allCases.enumerated().map { Node(id: $1.rawValue, x: 752, y: 40 + CGFloat($0) * 168, w: 210, h: 78) }
+        all += ModuleInfo.allCases.enumerated().map { Node(id: $1.rawValue, x: 752, y: 32 + CGFloat($0) * 156, w: 210, h: 78) }
         all += Self.chain.enumerated().map { Node(id: $1, x: 1050, y: CGFloat($0) * 108, w: 220, h: 72) }
         for i in all.indices { if let by = moved[all[i].id] { all[i].x += by.width; all[i].y += by.height } }
         return all
@@ -225,7 +225,7 @@ struct AppManagerView: View {
             for module in ModuleInfo.allCases {
                 guard let from = frames[module.rawValue], let to = frames[Self.chain[0]] else { continue }
                 socket(c, CGPoint(x: from.minX - 7, y: from.midY), .white.opacity(module.on ? 0.9 : 0.25))
-                if module == .files || module == .monochrome || module == .audius || module == .youTube, cables, module.on { curve(c, CGPoint(x: from.maxX, y: from.midY), CGPoint(x: to.minX, y: to.midY), Color(hex: 0x5BD37A), 0.8) }
+                if module.streams, cables, module.on { curve(c, CGPoint(x: from.maxX, y: from.midY), CGPoint(x: to.minX, y: to.midY), Color(hex: 0x5BD37A), 0.8) }
             }
             for (a, b) in zip(Self.chain, Self.chain.dropFirst()) {
                 if let from = frames[a], let to = frames[b] { link(c, CGPoint(x: from.midX, y: from.maxY + 5), CGPoint(x: to.midX, y: to.minY - 5), Color(hex: 0x5BD37A)) }

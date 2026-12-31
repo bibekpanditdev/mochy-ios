@@ -166,6 +166,8 @@ enum StreamInfo {
         case .youtube: return "YOUTUBE"
         case .tube: return "AAC"
         case .monochrome: return track.format.isEmpty ? "FLAC" : track.format.uppercased()
+        case .jioSaavn: return track.format.isEmpty ? "AAC 320" : track.format.uppercased()
+        case .navidrome: return track.format.isEmpty ? "FLAC" : track.format.uppercased()
         case .webModule: return track.format.isEmpty ? "STREAM" : track.format.uppercased()
         default:
             let known = track.format.isEmpty ? (track.location as NSString).pathExtension : track.format
@@ -205,6 +207,8 @@ struct StreamInfoSheet: View {
         case .youtube: return downloaded ? "YouTube, downloaded" : "YouTube's own player"
         case .tube: return downloaded ? "YouTube Music, downloaded" : "YouTube Music"
         case .monochrome: return downloaded ? "Monochrome FLAC, downloaded" : "Monochrome FLAC"
+        case .jioSaavn: return downloaded ? "JioSaavn, downloaded" : "JioSaavn"
+        case .navidrome: return downloaded ? "Navidrome, downloaded" : "Navidrome"
         case .webModule:
             let name = player.current.flatMap { CustomModules.shared.moduleName(for: $0) } ?? "Custom module"
             return downloaded ? "\(name), downloaded" : name

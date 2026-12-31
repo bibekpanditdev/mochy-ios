@@ -355,4 +355,56 @@ final class NewFeaturesTests: XCTestCase {
         let localMatches = lib.search("Kesariya").filter { $0.source == .file || $0.source == .demo }
         XCTAssertEqual(localMatches.map(\.id), ["loc-1"])
     }
+
+    // MARK: 10. ChunkedAudioLoader, YouTubeAccount, JioSaavn & Navidrome Modules
+
+    func testChunkedAudioLoaderHelpers() {
+        let gv = URL(string: "https://rr3---sn-test.googlevideo.com/videoplayback?id=1&clen=4829104&mime=audio%2Fmp4")!
+        XCTAssertTrue(ChunkedAudioLoader.shouldUseChunked(for: gv))
+        XCTAssertEqual(ChunkedAudioLoader.parseClen(from: gv), 4_829_104)
+        XCTAssertFalse(ChunkedAudioLoader.shouldUseChunked(for: URL(string: "https://aac.saavncdn.com/1/a_320.mp4")!))
+        XCTAssertEqual(ChunkedAudioLoader.parseContentRangeTotal("bytes 0-1048575/9437538"), 9_437_538)
+        XCTAssertNil(ChunkedAudioLoader.parseContentRangeTotal("bytes 0-100/*"))
+    }
+
+    func testYouTubeAccountSapisidExtractionAndHash() {
+        let header = "PREF=f4=40000; SAPISID=SAPISID_TEST_123; SID=xyz"
+        XCTAssertEqual(YouTubeAccount.extractSapisid(from: header), "SAPISID_TEST_123")
+        let fallbackHeader = "__Secure-3PAPISID=ALT_TOK; SID=xyz"
+        XCTAssertEqual(YouTubeAccount.extractSapisid(from: fallbackHeader), "ALT_TOK")
+        XCTAssertNil(YouTubeAccount.extractSapisid(from: "PREF=1; SID=xyz"))
+        XCTAssertEqual(
+            YouTubeAccount.sapisidHash(sapisid: "SAPISID_TEST_123", origin: "https://music.youtube.com", timestamp: 1_700_000_000),
+            "SAPISIDHASH 1700000000_97840f4a4d799f1a187bea6c3c9782b1905ebad5"
+        )
+        XCTAssertTrue(YouTubeMusic.Refused(reason: "Sign in to confirm you're not a bot").isBotOrLoginBlock)
+        XCTAssertFalse(YouTubeMusic.Refused(reason: "Video unavailable").isBotOrLoginBlock)
+    }
+
+    func testJioSaavnDecryptsMediaUrlAndUpgradesRendition() {
+        // Real upstream fixture from Mochy-Music JioSaavnModuleTest (`search_tum_hi_ho.json`).
+        let encrypted = "ID2ieOjCrwfgWvL5sXl4B1ImC5QfbsDyRofh8YQPTqjR2tIxTYXqGEQHgqnNfsetouo4rsD0s4RZKObWAyHrEhw7tS9a8Gtq"
+        let decrypted = JioSaavn.decryptMediaURL(encrypted)
+        XCTAssertEqual(decrypted, "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_96.mp4")
+
+        let upgraded = JioSaavn.renditionURL(from: "https://aac.saavncdn.com/1/abc_96.mp4?t=1", targetKbps: 320)
+        XCTAssertEqual(upgraded.url, "https://aac.saavncdn.com/1/abc_320.mp4?t=1")
+        XCTAssertEqual(upgraded.offeredKbps, 96)
+        XCTAssertEqual(JioSaavn.unescape("Tum Hi Ho (From &quot;Aashiqui 2&quot;) &amp; &#039;Live&#039;"), "Tum Hi Ho (From \"Aashiqui 2\") & 'Live'")
+        XCTAssertNil(Downloads.never(Track(id: "js-1", title: "Tum Hi Ho", artist: "Arijit Singh", source: .jioSaavn, location: "aRZbUYD7")))
+    }
+
+    func testNavidromeSubsonicAuthModes() {
+        let tokenItems = Navidrome.authItems(username: "alice", password: "secret", mode: "Token", salt: "abcdef123456")
+        let tokenMap = Dictionary(uniqueKeysWithValues: tokenItems.map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(tokenMap["u"], "alice")
+        XCTAssertEqual(tokenMap["v"], "1.16.1")
+        XCTAssertEqual(tokenMap["s"], "abcdef123456")
+        XCTAssertEqual(tokenMap["t"], AudioscrobblerClient.md5("secretabcdef123456"))
+
+        let legacyItems = Navidrome.authItems(username: "alice", password: "abc", mode: "Legacy", salt: "ignored")
+        let legacyMap = Dictionary(uniqueKeysWithValues: legacyItems.map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(legacyMap["p"], "enc:616263")
+        XCTAssertNil(Downloads.never(Track(id: "nd-1", title: "Track", artist: "Artist", source: .navidrome, location: "1")))
+    }
 }

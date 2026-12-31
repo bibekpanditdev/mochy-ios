@@ -24,7 +24,7 @@ final class Downloads {
         case .file: "This song is already on your iPhone."
         case .demo: "This is a made-up song."
         case .youtube: YouTubeMusic.allowed ? nil : "Turn on InnerTubeX in Modules › YouTube to save YouTube songs."
-        case .tube, .audius, .monochrome, .webModule: nil
+        case .tube, .audius, .monochrome, .jioSaavn, .navidrome, .webModule: nil
         }
     }
 
@@ -71,15 +71,29 @@ final class Downloads {
             guard try await Audius.about(song: track.location).download, let address = Audius.download(track.location) else { return nil }
             return try await downloadFile(from: address, headers: [:], trackID: track.id, fallbackExtension: "mp3")
         case .tube, .youtube:
-            let sound = try await YouTubeMusic.sound(for: track, quality: Pref.ytDownloadQuality.text, allowHLS: false)
-            return try await downloadFile(from: sound.url, headers: sound.headers, trackID: track.id, fallbackExtension: "m4a")
+            do {
+                let sound = try await YouTubeMusic.sound(for: track, quality: Pref.ytDownloadQuality.text, allowHLS: false)
+                return try await downloadFile(from: sound.url, headers: sound.headers, trackID: track.id, fallbackExtension: "m4a")
+            } catch let ytError {
+                if let js = await JioSaavn.fallbackStream(for: track) {
+                    return try await downloadFile(from: js.url, headers: js.headers, trackID: track.id, fallbackExtension: "m4a")
+                }
+                throw ytError
+            }
+        case .jioSaavn:
+            let stream = try await JioSaavn.stream(for: track)
+            return try await downloadFile(from: stream.url, headers: stream.headers, trackID: track.id, fallbackExtension: "m4a")
+        case .navidrome:
+            let url = try Navidrome.streamURL(for: track.location)
+            let ext = track.format.isEmpty ? "flac" : track.format.lowercased()
+            return try await downloadFile(from: url, headers: [:], trackID: track.id, fallbackExtension: ext)
         case .monochrome:
             do {
                 let stream = try await Monochrome.stream(for: track)
                 return try await downloadFile(from: stream.url, headers: [:], trackID: track.id, fallbackExtension: stream.isFlac ? "flac" : "m4a")
             } catch let mcError {
                 if let fallback = await Monochrome.fallbackSound(for: track, allowHLS: false) {
-                    let ext = fallback.source == "YouTube" ? "m4a" : "mp3"
+                    let ext = fallback.source == "Audius" ? "mp3" : "m4a"
                     return try await downloadFile(from: fallback.url, headers: fallback.headers, trackID: track.id, fallbackExtension: ext)
                 }
                 throw mcError

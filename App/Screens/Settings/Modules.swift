@@ -3,7 +3,7 @@ import SwiftUI
 /// Where songs, lyrics and song facts come from. Mochy calls them modules.
 enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     /// The raw values are also the names in the streaming order.
-    case files = "Your files", monochrome = "Monochrome", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (9 sources)"
+    case files = "Your files", youTube = "YouTube", jioSaavn = "JioSaavn", monochrome = "Monochrome", audius = "Audius", navidrome = "Navidrome", lyricsPack = "Lyrics Pack (9 sources)"
     var id: String { rawValue }
 
     /// Nil for your own files, which need no switch.
@@ -11,6 +11,8 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .files: nil
         case .monochrome: .nodeMonochrome
+        case .jioSaavn: .nodeJioSaavn
+        case .navidrome: .nodeNavidrome
         case .audius: .nodeAudius
         case .youTube: .nodeYouTube
         case .lyricsPack: .lyricsPack
@@ -21,9 +23,11 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .files: Color(hex: 0x1C1C1E)
+        case .youTube: Color(hex: 0xE5241B)
+        case .jioSaavn: Color(hex: 0x1DB985)
         case .monochrome: Color(hex: 0x2F3136)
         case .audius: Color(hex: 0x7E1BCC)
-        case .youTube: Color(hex: 0xE5241B)
+        case .navidrome: Color(hex: 0x2F6BE4)
         case .lyricsPack: Color(hex: 0xE0B84C)
         }
     }
@@ -31,53 +35,66 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     var needs: String {
         switch self {
         case .youTube where !tube: "Needs your own key"
+        case .youTube: YouTubeAccount.hasSession ? "Signed in · 1 MB chunked" : "No account · Sign in optional"
+        case .jioSaavn: "AAC 320 · No account"
         case .monochrome: "Lossless FLAC · No account"
+        case .navidrome: Navidrome.isConfigured ? "Server connected" : "Self-hosted server"
         default: "No account needed"
         }
     }
     var badges: [String] {
         switch self {
         case .files: ["AUDIO", "AS IMPORTED"]
+        case .youTube: tube ? ["AUTO", "AAC 256KBPS"] : ["VIDEO", "YOUTUBE'S PLAYER"]
+        case .jioSaavn: ["PLAIN AAC", Pref.jioSaavnQuality.text.isEmpty ? "AAC 320" : Pref.jioSaavnQuality.text.uppercased()]
         case .monochrome: Pref.monochromeQuality.text == "AAC" ? ["AAC", "MONOCHROME"] : ["LOSSLESS", "FLAC 16/24-BIT"]
         case .audius: ["AUTO", "MP3 320KBPS"]
-        case .youTube: tube ? ["AUTO", "AAC 128KBPS"] : ["VIDEO", "YOUTUBE'S PLAYER"]
+        case .navidrome: ["SUBSONIC", Pref.navidromeQuality.text.isEmpty ? "RAW LOSSLESS" : Pref.navidromeQuality.text.uppercased()]
         case .lyricsPack: ["WORD BY WORD", "LRC"]
         }
     }
     var about: String {
         switch self {
         case .files: "The songs you imported from the Files app. They play without internet"
+        case .youTube: tube ? "YouTube Music search, home feed, radio, and chunked audio playback with optional account sign-in" : "Search through YouTube's official API, played in YouTube's own player"
+        case .jioSaavn: "Plain AAC up to 320 kbps with zero account or API key. Strongest on Indian, Bollywood, Hindi, and Punjabi music, and acts as an instant fallback"
         case .monochrome: "Lossless FLAC (TIDAL catalog) from Monochrome Conductor, Streamer, or Relay servers, with custom server support"
         case .audius: "An open catalogue where artists upload their own songs"
-        case .youTube: tube ? "The songs of YouTube Music, found and played the way InnerTubeX does it" : "Search through YouTube's official API, played in YouTube's own player"
+        case .navidrome: "Stream lossless music, playlists, and starred tracks from your own Navidrome or OpenSubsonic server"
         case .lyricsPack: LyricsSource.allCases.map(\.rawValue).joined(separator: ", ") + ". Many songs are timed word by word"
         }
     }
     var note: String {
         switch self {
         case .files: "Your files are always there."
+        case .youTube where tube: "Streams in 1 MB chunks to avoid mid-song cutoffs. Sign in below if YouTube asks to verify you aren't a bot; otherwise Mochy falls back automatically to JioSaavn, Monochrome, Navidrome, or Audius."
+        case .youTube: "YouTube songs stop when you close the player, lock the iPhone or switch apps, because YouTube only allows its own visible player."
+        case .jioSaavn: "Works out of the box with no login or API key. Also steps in automatically if YouTube Music is blocked on your network."
         case .monochrome: "Streams lossless FLAC from conductor.monochrome.st (after its browser check) or any custom Monochrome server you add below."
         case .audius: "Songs play from Audius when it has them, in the order set under Audio Quality. They also play in the background."
-        case .youTube where tube: "Songs play in the background like your own. YouTube doesn't offer this officially, so it can stop working any day. A song that YouTube won't give out opens in YouTube's own player."
-        case .youTube: "YouTube songs stop when you close the player, lock the iPhone or switch apps, because YouTube only allows its own visible player."
+        case .navidrome: "Connect your Navidrome, Gonic, or Airsonic server using Subsonic API v1.16.1. Enable HTTP or Local network in Security & privacy for LAN/Tailscale URLs."
         case .lyricsPack: "Sends a song's title, artist, album and length to these services, one after another, until one has its lyrics. Pick which ones under Now playing › Lyrics sources."
         }
     }
     var site: String {
         switch self {
         case .files: "This iPhone"
+        case .youTube: "music.youtube.com"
+        case .jioSaavn: "jiosaavn.com"
         case .monochrome: "monochrome.st"
         case .audius: "audius.co"
-        case .youTube: "youtube.com"
+        case .navidrome: "navidrome.org"
         case .lyricsPack: "\(LyricsSource.allCases.count) lyrics services"
         }
     }
     var author: String {
         switch self {
         case .files: "You"
+        case .youTube: "Google"
+        case .jioSaavn: "JioSaavn"
         case .monochrome: "Monochrome"
         case .audius: "Audius and its artists"
-        case .youTube: "Google"
+        case .navidrome: "Navidrome / OpenSubsonic"
         case .lyricsPack: "Their communities"
         }
     }
@@ -86,9 +103,11 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         Group {
             switch self {
             case .files: Image("mochyMark").resizable().scaledToFit().frame(width: size * 0.42)
+            case .youTube: Image(systemName: "play.fill").font(.system(size: size * 0.4))
+            case .jioSaavn: Image(systemName: "music.note.list").font(.system(size: size * 0.44))
             case .monochrome: Image(systemName: "waveform.circle.fill").font(.system(size: size * 0.48))
             case .audius: Ic("graphic_eq", size * 0.52)
-            case .youTube: Image(systemName: "play.fill").font(.system(size: size * 0.4))
+            case .navidrome: Image(systemName: "server.rack").font(.system(size: size * 0.44))
             case .lyricsPack: Ic("lyrics", size * 0.52)
             }
         }
@@ -115,6 +134,7 @@ enum ModuleKind: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .sources: ModuleInfo.allCases.count + CustomModules.shared.modules.count
         case .packs: 1
+        case .integrations: 9
         default: 0
         }
     }
@@ -172,7 +192,12 @@ struct ModulesView: View {
     }
 
     private func tile(_ kind: ModuleKind) -> some View {
-        Button { Haptic.tap(); router.open(kind == .sources ? .setting(.sources) : .looks(kind)) } label: {
+        Button {
+            Haptic.tap()
+            if kind == .sources { router.open(.setting(.sources)) }
+            else if kind == .integrations { router.open(.setting(.integrations)) }
+            else { router.open(.looks(kind)) }
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: kind.symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(kind.color).frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
@@ -338,7 +363,9 @@ struct ModulePage: View {
                 enable
                 info.padding(.top, 14)
                 if module == .youTube { options }
+                if module == .jioSaavn { JioSaavnOptionsView() }
                 if module == .monochrome { MonochromeOptionsView() }
+                if module == .navidrome { NavidromeOptionsView() }
                 Text("More").type(20, .bold).foregroundStyle(.white).padding(.top, 34).padding(.bottom, 18)
                 ModuleTest(module: module)
             }
@@ -419,6 +446,9 @@ struct ModulePage: View {
                     }
                     .frame(height: 36)
                 }
+                WideButton(title: YouTubeAccount.shared.signedIn ? "YouTube Music Account (Signed in)" : "Sign in to YouTube Music (fixes bot checks)", dark: true) {
+                    router.sheet = .youTubeAccount
+                }
             }
             .padding(14).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 22)).padding(.top, 10)
         }
@@ -484,9 +514,11 @@ private struct ModuleTest: View {
     private func fits(_ track: Track) -> Bool {
         switch module {
         case .files: track.source == .file
+        case .youTube: track.source == (Pref.innerTube.on ? .tube : .youtube)
+        case .jioSaavn: track.source == .jioSaavn
         case .monochrome: track.source == .monochrome
         case .audius: track.source == .audius
-        case .youTube: track.source == (Pref.innerTube.on ? .tube : .youtube)
+        case .navidrome: track.source == .navidrome
         case .lyricsPack: track.source != .demo
         }
     }
@@ -498,9 +530,11 @@ private struct ModuleTest: View {
         go {
             switch module {
             case .files: found = Array(library.search(text).filter(fits).prefix(5))
-            case .monochrome: found = Array(try await Monochrome.songs(text).prefix(5))
-            case .audius, .lyricsPack: found = Array(try await Audius.songs(text).prefix(5))
             case .youTube: found = Array(try await (Pref.innerTube.on ? YouTubeMusic.songs(text) : YouTubeSearch.songs(text)).prefix(5))
+            case .jioSaavn: found = Array(try await JioSaavn.songs(text, limit: 5).prefix(5))
+            case .monochrome: found = Array(try await Monochrome.songs(text).prefix(5))
+            case .navidrome: found = Array(try await Navidrome.songs(text, limit: 5).prefix(5))
+            case .audius, .lyricsPack: found = Array(try await Audius.songs(text).prefix(5))
             }
             if found.isEmpty { steps = [Step(text: "Nothing found for “\(text)”", ok: false, took: 0)]; tested = Track(id: "", title: text, artist: "", source: .demo) }
         }
@@ -514,6 +548,16 @@ private struct ModuleTest: View {
             case .files:
                 let file = ImportedMusic.folder.appending(path: track.location)
                 try await step("Found the file, \(track.format)") { if !FileManager.default.fileExists(atPath: file.path) { throw CocoaError(.fileNoSuchFile) } }
+            case .jioSaavn:
+                var opened: JioSaavn.StreamResult?
+                try await step("JioSaavn decrypted \(Pref.jioSaavnQuality.text.isEmpty ? "AAC 320" : Pref.jioSaavnQuality.text) link") { opened = try await JioSaavn.stream(for: track) }
+                guard let opened else { return }
+                try await step("The \(opened.formatLabel) stream answers") { try await answers(opened.url, headers: opened.headers) }
+            case .navidrome:
+                var url: URL?
+                try await step("Navidrome server responded") { _ = try await Navidrome.ping(); url = try Navidrome.streamURL(for: track.location) }
+                guard let url else { return }
+                try await step("The stream answers") { try await answers(url) }
             case .monochrome:
                 var opened: Monochrome.StreamResult?
                 try await step("Monochrome opened lossless stream") { opened = try await Monochrome.stream(for: track) }
@@ -528,7 +572,7 @@ private struct ModuleTest: View {
                 var sound: YouTubeMusic.Sound?
                 try await step("YouTube gave out the song") { sound = try await YouTubeMusic.sound(track.location) }
                 guard let sound else { return }
-                try await step("The stream answers") { try await answers(sound.url) }
+                try await step("The stream answers") { try await answers(sound.url, headers: sound.headers) }
             case .youTube: try await step("Asked YouTube's API for the video") { _ = try await YouTubeSearch.songs(track.title) }
             case .lyricsPack:
                 for source in LyricsSource.inUse {
@@ -546,8 +590,9 @@ private struct ModuleTest: View {
         }
     }
 
-    private func answers(_ url: URL) async throws {
+    private func answers(_ url: URL, headers: [String: String] = [:]) async throws {
         var request = URLRequest(url: url, timeoutInterval: 15)
+        for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         let (_, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -589,7 +634,7 @@ struct StoreSheet: View {
         ("What the store would take", "Mochy's store asks Discord for your user ID, your name and your picture, whether you're in Mochy's Bar, and which roles you have there."),
         ("On your iPhone", "This app never signs you in to Discord and sends nothing to it. The store answers only the official Android app, so its modules can't be opened or added here."),
         ("Why modules can't be added", "Modules are small programs. iPhone apps may not load code from outside, so everything this app can use is already built in."),
-        ("What works instead", "YouTube Music, Audius, five lyrics services and your own files. You'll find them under Module Manager › Sources."),
+        ("What works instead", "YouTube Music, JioSaavn, Monochrome FLAC, Navidrome, Audius, nine lyrics services, custom Web/JS modules, and your own files. You'll find them under Module Manager › Sources."),
     ]
 
     var body: some View {

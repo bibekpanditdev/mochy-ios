@@ -213,7 +213,7 @@ private struct LarpCard: View {
 // MARK: Sheets
 
 enum SettingsSheet: Identifiable {
-    case larp, haptics, lyricsSources, place(Place), artists(Pref), youTubeKey, listenBrainz, discord, scrobble(ScrobbleService), font, sleep, signal, swipe(Pref)
+    case larp, haptics, lyricsSources, place(Place), artists(Pref), youTubeKey, youTubeAccount, spotify, appleMusic, navidrome, listenBrainz, discord, scrobble(ScrobbleService), font, sleep, signal, swipe(Pref)
     var id: String {
         switch self {
         case .artists(let pref): "artists" + pref.rawValue
@@ -256,6 +256,10 @@ struct SettingsSheetView: View {
         case .artists(let pref): ArtistsSheet(pref: pref)
         case .place(let place): PlaceSheet(place: place)
         case .youTubeKey: YouTubeKeySheet()
+        case .youTubeAccount: YouTubeAccountSheet()
+        case .spotify: SpotifyIntegrationSheet()
+        case .appleMusic: AppleMusicIntegrationSheet()
+        case .navidrome: NavidromeSheet()
         case .listenBrainz: ListenBrainzSheet()
         case .discord: DiscordSettingsSheet()
         case .scrobble(let service): ScrobbleSheet(service: service)

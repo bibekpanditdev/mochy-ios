@@ -93,6 +93,8 @@ final class PlaylistImport {
                 let words = "\(want.title) \(want.artist.split(separator: ",").first ?? "")"
                 if hit == nil, Monochrome.isReadyToPlay { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
                 if hit == nil, YouTubeMusic.allowed { hit = SongList.match(want, in: (try? await YouTubeMusic.songs(words)) ?? []) }
+                if hit == nil, JioSaavn.allowed { hit = SongList.match(want, in: (try? await JioSaavn.songs(words, limit: 8)) ?? []) }
+                if hit == nil, Navidrome.allowed { hit = SongList.match(want, in: (try? await Navidrome.songs(words, limit: 8)) ?? []) }
                 if hit == nil { hit = SongList.match(want, in: (try? await Audius.songs(words)) ?? []) }
                 if hit == nil, Monochrome.allowed, !Monochrome.isReadyToPlay { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
                 if Task.isCancelled { break }

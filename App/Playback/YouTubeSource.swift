@@ -18,6 +18,7 @@ final class YouTubeSource: NSObject, MusicSource, WKScriptMessageHandler, WKNavi
 
     override init() {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         webView = WKWebView(frame: .zero, configuration: config)
@@ -110,7 +111,7 @@ final class YouTubeSource: NSObject, MusicSource, WKScriptMessageHandler, WKNavi
         switch code {
         case 0: "YouTube's player could not be loaded. Check your connection and try again."
         case 100: "This video was removed or is private."
-        case 101, 150: "YouTube does not let this video play here. Its owner may not allow it, or YouTube wants you to sign in first."
+        case 101, 150: "YouTube does not let this video play here. Sign in under Settings › Integrations › YouTube Music, or enable JioSaavn/Monochrome in Modules."
         case 153: "YouTube could not identify this app, so it refused to play."
         default: "YouTube could not play this video (error \(code))."
         }

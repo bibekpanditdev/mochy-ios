@@ -116,6 +116,12 @@ enum APIKey: String {
     case tidalToken = "tidal-token"
     case monochromeSession = "monochrome-session"
     case monochromeSessionExpires = "monochrome-session-expires"
+    case youTubeCookie = "youtube-cookie"
+    case youTubeAccountName = "youtube-account-name"
+    case navidromePassword = "navidrome-password"
+    case spotifySpDc = "spotify-sp-dc"
+    case spotifyUser = "spotify-user"
+    case appleMusicUserToken = "apple-music-user-token"
 
     private var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: rawValue, kSecAttrAccount: "key"] }
 

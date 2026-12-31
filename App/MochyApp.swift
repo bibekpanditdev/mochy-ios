@@ -61,7 +61,7 @@ final class AppModel {
         }
         Prefs.shared.changed = { [player, discover] pref in
             player.follow(pref)
-            if pref == .offline || pref == .nodeAudius || pref == .nodeYouTube || pref == .innerTube { discover.sourceChanged() }
+            if pref == .offline || pref == .nodeAudius || pref == .nodeYouTube || pref == .nodeJioSaavn || pref == .nodeNavidrome || pref == .innerTube { discover.sourceChanged() }
         }
     }
 }

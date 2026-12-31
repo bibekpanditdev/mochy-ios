@@ -6,11 +6,30 @@ struct IntegrationsView: View {
     @State private var connected = APIKey.listenBrainz.read() != nil
     private let rpc = DiscordRPC.shared
     private let scrobbler = ScrobbleManager.shared
+    private let ytAccount = YouTubeAccount.shared
+    private let spotify = SpotifyIntegration.shared
+    private let apple = AppleMusicIntegration.shared
+    private let navidrome = NavidromeStore.shared
 
     var body: some View {
         SettingsPage(title: "Integrations") { _ in
             VStack(spacing: 9) {
-                row("YouTube Music", "Sync likes, library, playlists and history", "play.fill", 0xE5241B, "This needs a Google sign-in that YouTube gives only to its own apps, so it's left out.")
+                Button { Haptic.tap(); router.sheet = .youTubeAccount } label: {
+                    face("YouTube Music", ytAccount.signedIn ? "Signed in · \(ytAccount.accountName)" : "Sign in to fix bot checks & import Liked Music", "play.fill", 0xE5241B)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("YouTube Music").accessibilityIdentifier("open-youtube-account")
+                Button { Haptic.tap(); router.sheet = .spotify } label: {
+                    face("Spotify", spotify.signedIn ? "Connected · \(spotify.accountName)" : "Sign in to import Spotify playlists & liked songs", "music.note.list", 0x1DB954)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Spotify").accessibilityIdentifier("open-spotify")
+                Button { Haptic.tap(); router.sheet = .appleMusic } label: {
+                    face("Apple Music", apple.signedIn ? apple.statusLabel : "Sign in to import Apple Music playlists & library", "applelogo", 0xFA243C)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Apple Music").accessibilityIdentifier("open-apple-music")
+                Button { Haptic.tap(); router.sheet = .navidrome } label: {
+                    face("Navidrome", navidrome.configured ? navidrome.statusLabel : "Connect your Navidrome / OpenSubsonic server", "server.rack", 0x2F6BE4)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Navidrome").accessibilityIdentifier("open-navidrome")
                 Button { Haptic.tap(); router.sheet = .discord } label: {
                     face("Discord", discordDetail, "bubble.left.and.bubble.right.fill", 0x5865F2)
                 }
@@ -32,6 +51,10 @@ struct IntegrationsView: View {
         .onChange(of: router.sheet == nil) {
             connected = APIKey.listenBrainz.read() != nil
             scrobbler.refreshState()
+            ytAccount.refresh()
+            spotify.refresh()
+            apple.refresh()
+            navidrome.refresh()
         }
     }
 
@@ -45,10 +68,6 @@ struct IntegrationsView: View {
             return "Connected as \(user)"
         }
         return "\(service.rawValue) scrobbling & Now Playing"
-    }
-
-    private func row(_ name: String, _ detail: String, _ symbol: String, _ color: UInt32, _ why: String) -> some View {
-        Button { Haptic.tap(); router.say(why) } label: { face(name, detail, symbol, color) }.buttonStyle(PressBounce(scale: 0.98)).opacity(0.38).id(name).accessibilityHint(why)
     }
 
     private func face(_ name: String, _ detail: String, _ symbol: String, _ color: UInt32) -> some View {

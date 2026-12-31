@@ -1067,8 +1067,14 @@ actor CrossmixAnalyzer {
             guard let stream = try? await Monochrome.stream(for: track) else { return nil }
             return (stream.url, [:])
         case .tube:
-            guard let sound = try? await YouTubeMusic.sound(track.location) else { return nil }
-            return (sound.url, [:])
+            guard let sound = try? await YouTubeMusic.sound(for: track, allowHLS: false) else { return nil }
+            return (sound.url, sound.headers)
+        case .jioSaavn:
+            guard let stream = try? await JioSaavn.stream(for: track) else { return nil }
+            return (stream.url, stream.headers)
+        case .navidrome:
+            guard let url = try? Navidrome.streamURL(for: track.location) else { return nil }
+            return (url, [:])
         case .webModule:
             guard let stream = try? await CustomModules.shared.stream(for: track) else { return nil }
             return (stream.url, stream.headers)

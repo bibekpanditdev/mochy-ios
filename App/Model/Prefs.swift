@@ -31,11 +31,12 @@ enum Pref: String, CaseIterable {
     // Storage
     case cacheLimit
     // Audio Quality
-    case sourceOrder, downloadOrder, providerWait, monochromeQuality, monochromeAutoSwap, ytStreamQuality, ytDownloadQuality
+    case sourceOrder, downloadOrder, providerWait, monochromeQuality, monochromeAutoSwap, ytStreamQuality, ytDownloadQuality, jioSaavnQuality
     // Logs
     case logPlayback, logApp
     // The nodes on App Manager & Modules
-    case nodeAudius, nodeYouTube, nodeMonochrome, monochromeServers, customModules
+    case nodeAudius, nodeYouTube, nodeMonochrome, nodeJioSaavn, nodeNavidrome, monochromeServers, customModules
+    case navidromeUrl, navidromeUser, navidromeAuthMode, navidromeQuality
     // Integrations: Discord & Scrobbling
     case discordEnabled, discordClearOnPause, discordTimestamps, discordButtons, discordKind, discordDetails, discordState, discordRefresh
     case lastFmEnabled, libreFmEnabled, lastFmLoveSync
@@ -65,11 +66,12 @@ enum Pref: String, CaseIterable {
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
         .cacheLimit: 512.0,
-        .sourceOrder: ["Your files", "YouTube", "Audius", "Monochrome"],
-        .downloadOrder: ["YouTube", "Audius", "Monochrome"],
+        .sourceOrder: ["Your files", "YouTube", "JioSaavn", "Audius", "Monochrome", "Navidrome"],
+        .downloadOrder: ["YouTube", "JioSaavn", "Audius", "Monochrome", "Navidrome"],
         .monochromeQuality: "Lossless", .monochromeAutoSwap: false, .ytStreamQuality: "Auto", .ytDownloadQuality: "High",
+        .jioSaavnQuality: "AAC 320", .navidromeAuthMode: "Token", .navidromeQuality: "Raw",
         .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true,
-        .nodeAudius: true, .nodeYouTube: true, .nodeMonochrome: true,
+        .nodeAudius: true, .nodeYouTube: true, .nodeMonochrome: true, .nodeJioSaavn: true, .nodeNavidrome: true,
         .discordEnabled: false, .discordClearOnPause: true, .discordTimestamps: true, .discordButtons: true,
         .discordKind: "Listening", .discordDetails: "{title}", .discordState: "by {artist}", .discordRefresh: 15.0,
         .lastFmEnabled: false, .libreFmEnabled: false, .lastFmLoveSync: false,
@@ -105,6 +107,25 @@ enum Pref: String, CaseIterable {
                 defaults.set(true, forKey: Pref.animatedCanvas.rawValue)
             }
             defaults.set(2, forKey: key)
+        }
+        if current < 3 {
+            if var saved = defaults.stringArray(forKey: Pref.sourceOrder.rawValue) {
+                if !saved.contains("JioSaavn") {
+                    if let yt = saved.firstIndex(of: "YouTube") { saved.insert("JioSaavn", at: yt + 1) }
+                    else { saved.append("JioSaavn") }
+                }
+                if !saved.contains("Navidrome") { saved.append("Navidrome") }
+                defaults.set(saved, forKey: Pref.sourceOrder.rawValue)
+            }
+            if var savedDl = defaults.stringArray(forKey: Pref.downloadOrder.rawValue) {
+                if !savedDl.contains("JioSaavn") {
+                    if let yt = savedDl.firstIndex(of: "YouTube") { savedDl.insert("JioSaavn", at: yt + 1) }
+                    else { savedDl.append("JioSaavn") }
+                }
+                if !savedDl.contains("Navidrome") { savedDl.append("Navidrome") }
+                defaults.set(savedDl, forKey: Pref.downloadOrder.rawValue)
+            }
+            defaults.set(3, forKey: key)
         }
     }
 
