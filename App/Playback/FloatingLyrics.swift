@@ -27,6 +27,8 @@ final class FloatingLyrics: NSObject {
     @ObservationIgnored private weak var boundPlayer: PlayerModel?
     @ObservationIgnored private var pipController: AVPictureInPictureController?
     @ObservationIgnored private var displayLayer: AVSampleBufferDisplayLayer?
+    @ObservationIgnored private var possibleObs: NSKeyValueObservation?
+    @ObservationIgnored private var pendingStart = false
     @ObservationIgnored private var lastKey = ""
     @ObservationIgnored private var lastPush = Date.distantPast
     @ObservationIgnored private var coverCache: (trackID: String, image: UIImage?)?
@@ -46,6 +48,12 @@ final class FloatingLyrics: NSObject {
         guard displayLayer !== layer else { return }
         displayLayer = layer
         layer.videoGravity = .resizeAspect
+        var tb: CMTimebase?
+        if CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &tb) == noErr, let tb {
+            CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()))
+            CMTimebaseSetRate(tb, rate: 1.0)
+            layer.controlTimebase = tb
+        }
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
             isSupported = false
             return
@@ -56,12 +64,48 @@ final class FloatingLyrics: NSObject {
         controller.delegate = self
         controller.canStartPictureInPictureAutomaticallyFromInline = Pref.floatingLyrics.on
         pipController = controller
-        if let player = boundPlayer {
-            render(player: player, force: true)
+        possibleObs = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] pip, _ in
+            guard pip.isPictureInPicturePossible else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingStart, let current = self.pipController, current.isPictureInPicturePossible, !current.isPictureInPictureActive else { return }
+                self.pendingStart = false
+                current.startPictureInPicture()
+            }
         }
+        renderPlaceholderOrCurrent(force: true)
     }
 
     func start() {
+        guard isSupported else {
+            lastProblem = "Picture-in-Picture is not supported on this device."
+            return
+        }
+        guard pipController != nil else {
+            lastProblem = "Picture-in-Picture layer is not ready yet."
+            return
+        }
+        if !Pref.floatingLyrics.on { Prefs.shared.set(.floatingLyrics, true) }
+        startInternal()
+    }
+
+    func stop() {
+        if Pref.floatingLyrics.on { Prefs.shared.set(.floatingLyrics, false) }
+        stopInternal()
+    }
+
+    func toggle() {
+        if isActive || Pref.floatingLyrics.on { stop() } else { start() }
+    }
+
+    func preferenceChanged() {
+        if Pref.floatingLyrics.on {
+            startInternal()
+        } else {
+            stopInternal()
+        }
+    }
+
+    private func startInternal() {
         guard isSupported else {
             lastProblem = "Picture-in-Picture is not supported on this device."
             return
@@ -71,18 +115,22 @@ final class FloatingLyrics: NSObject {
             return
         }
         lastProblem = nil
-        Prefs.shared.set(.floatingLyrics, true)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: Pref.mixWithOthers.on ? .mixWithOthers : [])
+        try? AVAudioSession.sharedInstance().setActive(true)
         pip.canStartPictureInPictureAutomaticallyFromInline = true
-        if let player = boundPlayer {
-            render(player: player, force: true)
-        }
+        renderPlaceholderOrCurrent(force: true)
         if !pip.isPictureInPictureActive {
-            pip.startPictureInPicture()
+            if pip.isPictureInPicturePossible {
+                pendingStart = false
+                pip.startPictureInPicture()
+            } else {
+                pendingStart = true
+            }
         }
     }
 
-    func stop() {
-        Prefs.shared.set(.floatingLyrics, false)
+    private func stopInternal() {
+        pendingStart = false
         pipController?.canStartPictureInPictureAutomaticallyFromInline = false
         if pipController?.isPictureInPictureActive == true {
             pipController?.stopPictureInPicture()
@@ -90,22 +138,24 @@ final class FloatingLyrics: NSObject {
         isActive = false
     }
 
-    func toggle() {
-        if isActive || Pref.floatingLyrics.on { stop() } else { start() }
-    }
-
-    func preferenceChanged() {
-        if Pref.floatingLyrics.on {
-            pipController?.canStartPictureInPictureAutomaticallyFromInline = true
-            if let player = boundPlayer, player.current != nil {
-                render(player: player, force: true)
-                if pipController?.isPictureInPictureActive == false, player.active {
-                    pipController?.startPictureInPicture()
-                }
-            }
-        } else {
-            stop()
+    private func renderPlaceholderOrCurrent(force: Bool) {
+        if let player = boundPlayer, player.current != nil {
+            render(player: player, force: force)
+            return
         }
+        guard let layer = displayLayer,
+              let sample = Self.makeSampleBuffer(
+                size: Self.frameSize,
+                title: "Mochy",
+                artist: "Floating Lyrics",
+                currentLine: "Play a song to see live synced lyrics",
+                nextLine: "",
+                playing: false,
+                cover: nil,
+                timebase: layer.controlTimebase
+              ) else { return }
+        if layer.sampleBufferRenderer.status == .failed { layer.sampleBufferRenderer.flush() }
+        layer.sampleBufferRenderer.enqueue(sample)
     }
 
     func update(_ player: PlayerModel) {
@@ -161,7 +211,8 @@ final class FloatingLyrics: NSObject {
             currentLine: currentLine,
             nextLine: nextLine,
             playing: player.isPlaying,
-            cover: coverCache?.image
+            cover: coverCache?.image,
+            timebase: layer.controlTimebase
         ) else { return }
 
         if layer.sampleBufferRenderer.status == .failed {
@@ -173,7 +224,7 @@ final class FloatingLyrics: NSObject {
     // MARK: CoreGraphics Frame Renderer -> CMSampleBuffer
 
     private static func makeSampleBuffer(
-        size: CGSize, title: String, artist: String, currentLine: String, nextLine: String, playing: Bool, cover: UIImage?
+        size: CGSize, title: String, artist: String, currentLine: String, nextLine: String, playing: Bool, cover: UIImage?, timebase: CMTimebase?
     ) -> CMSampleBuffer? {
         let w = Int(size.width), h = Int(size.height)
         let attrs: [CFString: Any] = [
@@ -272,9 +323,10 @@ final class FloatingLyrics: NSObject {
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pb, formatDescriptionOut: &formatDesc) == noErr,
               let format = formatDesc else { return nil }
 
+        let pts = timebase.map { CMTimebaseGetTime($0) } ?? CMClockGetTime(CMClockGetHostTimeClock())
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: 1, timescale: 30),
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            presentationTimeStamp: pts,
             decodeTimeStamp: .invalid
         )
         var sample: CMSampleBuffer?
@@ -337,12 +389,13 @@ extension FloatingLyrics: AVPictureInPictureSampleBufferPlaybackDelegate {
     }
 }
 
-/// 1x1 invisible host view embedded in `RootView` so `AVPictureInPictureController` has a live `AVSampleBufferDisplayLayer`.
+/// Hidden live `AVSampleBufferDisplayLayer` host placed behind `RootView`'s background at a real 3:1 size
+/// so iOS `AVPictureInPictureController` reliably becomes possible and starts cleanly.
 struct FloatingLyricsHostView: UIViewRepresentable {
     func makeUIView(context: Context) -> LayerView {
         let view = LayerView()
         view.isUserInteractionEnabled = false
-        view.alpha = 0.01
+        view.backgroundColor = .clear
         FloatingLyrics.shared.attach(layer: view.displayLayer)
         return view
     }

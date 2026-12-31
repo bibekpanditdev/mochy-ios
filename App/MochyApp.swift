@@ -7,6 +7,7 @@ struct MochyApp: App {
 
     init() {
         Pref.registerDefaults()
+        Pref.migrateIfNeeded()
         Pref.applyCacheLimit()
         _app = State(initialValue: AppModel(arguments: ProcessInfo.processInfo.arguments))
     }

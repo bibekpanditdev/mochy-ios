@@ -51,7 +51,7 @@ enum Pref: String, CaseIterable {
         .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lyricsPack: true, .larpLevel: 3,
         .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
-        .animatedCanvas: false, .canvasWifiOnly: true, .canvasSharpest: false, .canvasKeep: false,
+        .animatedCanvas: true, .canvasWifiOnly: false, .canvasSharpest: false, .canvasKeep: false,
         .floatingLyrics: false, .lockScreenStyle: "Flagship", .lockScreenAlwaysOn: false,
         .allowHttp: false, .allowLocalNetwork: false, .allowScripts: false,
         .eqOutput: 0.0, .eqAuto: true, .autoEqOn: true,
@@ -65,8 +65,8 @@ enum Pref: String, CaseIterable {
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
         .cacheLimit: 512.0,
-        .sourceOrder: ["Your files", "Monochrome", "YouTube", "Audius"],
-        .downloadOrder: ["Monochrome", "YouTube", "Audius"],
+        .sourceOrder: ["Your files", "YouTube", "Audius", "Monochrome"],
+        .downloadOrder: ["YouTube", "Audius", "Monochrome"],
         .monochromeQuality: "Lossless", .monochromeAutoSwap: false,
         .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true,
         .nodeAudius: true, .nodeYouTube: true, .nodeMonochrome: true,
@@ -77,6 +77,35 @@ enum Pref: String, CaseIterable {
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: Dictionary(uniqueKeysWithValues: defaults.map { ($0.rawValue, $1) }))
+    }
+
+    /// One-time migration for upgrades from earlier builds so no API key or Monochrome check blocks playback.
+    static func migrateIfNeeded() {
+        let key = "mochyPrefsMigrationVersion"
+        let defaults = UserDefaults.standard
+        let current = defaults.integer(forKey: key)
+        if current < 2 {
+            // Never trap users in official YouTube API key mode if they have no key saved.
+            if !Pref.innerTube.on && APIKey.youTube.read() == nil {
+                defaults.set(true, forKey: Pref.innerTube.rawValue)
+            }
+            // Ensure YouTube & Audius come before Monochrome unless user explicitly has a custom server/session.
+            if let saved = defaults.stringArray(forKey: Pref.sourceOrder.rawValue) {
+                if saved == ["Your files", "Monochrome", "YouTube", "Audius"] || !saved.contains("Monochrome") {
+                    defaults.set(["Your files", "YouTube", "Audius", "Monochrome"], forKey: Pref.sourceOrder.rawValue)
+                }
+            }
+            if let savedDl = defaults.stringArray(forKey: Pref.downloadOrder.rawValue) {
+                if savedDl == ["Monochrome", "YouTube", "Audius"] || !savedDl.contains("Monochrome") {
+                    defaults.set(["YouTube", "Audius", "Monochrome"], forKey: Pref.downloadOrder.rawValue)
+                }
+            }
+            // Enable moving covers on upgrades where the earlier default was off.
+            if defaults.object(forKey: Pref.animatedCanvas.rawValue) == nil {
+                defaults.set(true, forKey: Pref.animatedCanvas.rawValue)
+            }
+            defaults.set(2, forKey: key)
+        }
     }
 
     /// Goes back to what a new user starts with. Launch arguments stay in force, they come first.

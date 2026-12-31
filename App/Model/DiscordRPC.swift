@@ -73,8 +73,8 @@ final class DiscordRPC {
             var obj: [String: Any] = [
                 "name": name,
                 "type": discordType,
-                "application_id": applicationID.isEmpty ? "0" : applicationID,
             ]
+            if !applicationID.isEmpty { obj["application_id"] = applicationID }
             if let details { obj["details"] = details }
             if let detailsURL { obj["details_url"] = detailsURL }
             if let state { obj["state"] = state }
@@ -184,7 +184,14 @@ final class DiscordRPC {
         APIKey.discordClientId.save(id.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    func clientID() -> String { APIKey.discordClientId.read() ?? "" }
+    static var bundledClientID: String {
+        (Bundle.main.infoDictionary?["MochyDiscordClientId"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func clientID() -> String {
+        if let saved = APIKey.discordClientId.read(), !saved.isEmpty { return saved }
+        return Self.bundledClientID
+    }
 
     func signInWithOAuth() async {
         let cid = clientID()

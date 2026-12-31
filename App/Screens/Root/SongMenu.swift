@@ -136,6 +136,7 @@ struct SongMenu: View {
         MenuButton("lock_open", "Keep screen on", on: prefs.on(.keepAwake)) { prefs.set(.keepAwake, !Pref.keepAwake.on) }
         MenuButton("lyrics", "Floating lyrics (PiP)", on: FloatingLyrics.shared.isActive || prefs.on(.floatingLyrics), why: FloatingLyrics.shared.isSupported ? nil : "Picture-in-Picture is not supported on this device.") {
             FloatingLyrics.shared.toggle()
+            if let problem = FloatingLyrics.shared.lastProblem { router.say(problem) }
             dismiss()
         }
         MenuButton("lock", "Mochy lock screen") {

@@ -130,7 +130,29 @@ enum Monochrome {
 
     static var allowed: Bool { Pref.nodeMonochrome.on && !Pref.offline.on }
 
+    /// True when Monochrome can immediately stream audio (either a live session exists or a custom server is configured).
+    static var isReadyToPlay: Bool { allowed && (liveSession() != nil || !loadCustomServers().isEmpty) }
+
     static var allServers: [Server] { loadCustomServers() + [defaultServer] }
+
+    /// Falls back to YouTube Music (no API key) or Audius (no API key) when a Monochrome track cannot open yet.
+    static func fallbackSound(for track: Track) async -> (url: URL, length: TimeInterval, source: String)? {
+        let query = "\(track.title) \(track.artist.split(separator: ",").first ?? "")".trimmingCharacters(in: .whitespaces)
+        let wanted = SongList.Wanted(title: track.title, artist: track.artist, list: "")
+        if YouTubeMusic.allowed, let hits = try? await YouTubeMusic.songs(query) {
+            let pick = SongList.match(wanted, in: hits) ?? hits.first
+            if let pick, let sound = try? await YouTubeMusic.sound(pick.location) {
+                return (sound.url, sound.length > 0 ? sound.length : pick.duration, "YouTube")
+            }
+        }
+        if Audius.allowed, let hits = try? await Audius.songs(query) {
+            let pick = SongList.match(wanted, in: hits) ?? hits.first
+            if let pick, let url = Audius.stream(pick.location) {
+                return (url, pick.duration, "Audius")
+            }
+        }
+        return nil
+    }
 
     // MARK: Persistence
 
@@ -418,8 +440,11 @@ enum Monochrome {
             if artists.isEmpty, let artistObjs = row["artists"] as? [[String: Any]] {
                 artists = artistObjs.compactMap { ($0["displayName"] as? String) ?? ($0["name"] as? String) }.filter { !$0.isEmpty }
             }
+            if artists.isEmpty, let single = row["artist"] as? String, !single.isEmpty {
+                artists = [single]
+            }
             let artist = artists.joined(separator: ", ")
-            let album = (row["albumTitle"] as? String) ?? (row["releaseTitle"] as? String) ?? ""
+            let album = (row["albumTitle"] as? String) ?? (row["releaseTitle"] as? String) ?? (row["album"] as? String) ?? ""
             let rawDur = (row["duration"] as? NSNumber)?.doubleValue ?? 0
             let seconds = rawDur > 10_000 ? rawDur / 1000.0 : rawDur
             let artwork = coverURL(from: row)

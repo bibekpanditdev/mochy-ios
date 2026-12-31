@@ -56,11 +56,11 @@ final class Downloads {
 
     /// Nil when the source doesn't offer the song as a download.
     private func fetch(_ track: Track) async throws -> URL? {
-        // Optional Monochrome FLAC upgrade when download order prioritizes Monochrome first.
+        // Optional Monochrome FLAC upgrade when download order prioritizes Monochrome first and Monochrome is ready.
         if track.source != .monochrome,
            Pref.monochromeAutoSwap.on,
            Pref.downloadOrder.list.first == "Monochrome",
-           Monochrome.allowed,
+           Monochrome.isReadyToPlay,
            let upgraded = try? await Monochrome.bestMatch(for: track),
            let stream = try? await Monochrome.stream(for: upgraded) {
             return try await downloadFile(from: stream.url, headers: [:], trackID: track.id, fallbackExtension: stream.isFlac ? "flac" : "m4a")
@@ -74,8 +74,16 @@ final class Downloads {
             let sound = try await YouTubeMusic.sound(track.location)
             return try await downloadFile(from: sound.url, headers: [:], trackID: track.id, fallbackExtension: "m4a")
         case .monochrome:
-            let stream = try await Monochrome.stream(for: track)
-            return try await downloadFile(from: stream.url, headers: [:], trackID: track.id, fallbackExtension: stream.isFlac ? "flac" : "m4a")
+            do {
+                let stream = try await Monochrome.stream(for: track)
+                return try await downloadFile(from: stream.url, headers: [:], trackID: track.id, fallbackExtension: stream.isFlac ? "flac" : "m4a")
+            } catch let mcError {
+                if let fallback = await Monochrome.fallbackSound(for: track) {
+                    let ext = fallback.source == "YouTube" ? "m4a" : "mp3"
+                    return try await downloadFile(from: fallback.url, headers: [:], trackID: track.id, fallbackExtension: ext)
+                }
+                throw mcError
+            }
         case .webModule:
             let stream = try await CustomModules.shared.stream(for: track)
             return try await downloadFile(from: stream.url, headers: stream.headers, trackID: track.id, fallbackExtension: stream.fileExtension)

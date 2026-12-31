@@ -68,6 +68,15 @@ final class ScrobbleManager {
         service == .lastFm ? lastFmUser : libreFmUser
     }
 
+    /// Optional build-time Last.fm credentials injected from Info.plist / CI secrets (never hardcoded in source).
+    static var bundledLastFmKey: String {
+        (Bundle.main.infoDictionary?["MochyLastFmApiKey"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static var bundledLastFmSecret: String {
+        (Bundle.main.infoDictionary?["MochyLastFmSecret"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static var hasBundledLastFmCredentials: Bool { !bundledLastFmKey.isEmpty && !bundledLastFmSecret.isEmpty }
+
     func signIn(service: ScrobbleService, username: String, password: String, apiKey: String = "", secret: String = "") async throws -> String {
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !user.isEmpty, !password.isEmpty else {
@@ -75,13 +84,17 @@ final class ScrobbleManager {
         }
         let key: String, sec: String
         if service == .lastFm {
-            key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            sec = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedSec = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            key = trimmedKey.isEmpty ? Self.bundledLastFmKey : trimmedKey
+            sec = trimmedSec.isEmpty ? Self.bundledLastFmSecret : trimmedSec
             guard !key.isEmpty, !sec.isEmpty else {
-                throw AudioscrobblerError(code: 6, message: "Last.fm requires your API key and shared secret from last.fm/api/account/create.")
+                throw AudioscrobblerError(code: 6, message: "Last.fm's API requires an API key & shared secret (or use Libre.fm with just username & password).")
             }
-            APIKey.lastFmKey.save(key)
-            APIKey.lastFmSecret.save(sec)
+            if !trimmedKey.isEmpty && !trimmedSec.isEmpty {
+                APIKey.lastFmKey.save(trimmedKey)
+                APIKey.lastFmSecret.save(trimmedSec)
+            }
         } else {
             key = Self.libreFmDefaultKey
             sec = Self.libreFmDefaultSecret
@@ -183,7 +196,9 @@ final class ScrobbleManager {
     private func credentials(for service: ScrobbleService) -> (sessionKey: String, apiKey: String, secret: String)? {
         guard let sk = service.sessionKeyStorage.read(), !sk.isEmpty else { return nil }
         if service == .lastFm {
-            guard let k = APIKey.lastFmKey.read(), !k.isEmpty, let s = APIKey.lastFmSecret.read(), !s.isEmpty else { return nil }
+            let k = APIKey.lastFmKey.read().flatMap { $0.isEmpty ? nil : $0 } ?? Self.bundledLastFmKey
+            let s = APIKey.lastFmSecret.read().flatMap { $0.isEmpty ? nil : $0 } ?? Self.bundledLastFmSecret
+            guard !k.isEmpty, !s.isEmpty else { return nil }
             return (sk, k, s)
         }
         return (sk, Self.libreFmDefaultKey, Self.libreFmDefaultSecret)
@@ -218,9 +233,13 @@ enum AudioscrobblerClient {
         let key: String
     }
 
-    /// Audioscrobbler 2.0 MD5 signature: sorted key+value concatenation + secret, excluding `format`.
+    /// Audioscrobbler 2.0 MD5 signature: sorted key+value concatenation + secret, excluding `format` and `callback`.
     static func signature(_ params: [String: String], secret: String) -> String {
-        let base = params.keys.sorted().map { $0 + (params[$0] ?? "") }.joined() + secret
+        let base = params.keys
+            .filter { $0 != "format" && $0 != "callback" }
+            .sorted()
+            .map { $0 + (params[$0] ?? "") }
+            .joined() + secret
         return md5(base)
     }
 

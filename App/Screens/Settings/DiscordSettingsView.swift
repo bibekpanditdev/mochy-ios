@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// Discord Rich Presence setup, live preview card, and template controls.
 struct DiscordSettingsSheet: View {
@@ -11,6 +12,8 @@ struct DiscordSettingsSheet: View {
     @State private var detailsText = Pref.discordDetails.text
     @State private var stateText = Pref.discordState.text
     @State private var busy = false
+    @State private var showingWebLogin = false
+    @State private var showAdvanced = false
 
     private let rpc = DiscordRPC.shared
     private let prefs = Prefs.shared
@@ -34,6 +37,16 @@ struct DiscordSettingsSheet: View {
         }
         .onChange(of: detailsText) { _, val in prefs.set(.discordDetails, val); rpc.settingsChanged() }
         .onChange(of: stateText) { _, val in prefs.set(.discordState, val); rpc.settingsChanged() }
+        .sheet(isPresented: $showingWebLogin) {
+            DiscordWebLoginSheet { capturedToken in
+                busy = true
+                Task {
+                    await rpc.signInWithToken(capturedToken)
+                    busy = false
+                    if rpc.signedIn { router.say("Connected to Discord") }
+                }
+            }
+        }
     }
 
     private var statusCard: some View {
@@ -143,32 +156,144 @@ struct DiscordSettingsSheet: View {
 
     private var authSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Connect over Discord Gateway v9 using OAuth2 PKCE (with your own Discord App Client ID and redirect `mochy-socials://signed-in`), or paste a Discord OAuth Bearer token directly. Tokens stay in this iPhone's Keychain.")
+            Text("Sign in to your Discord account directly — no API key or Developer Portal app required. Your session stays in this iPhone's Keychain only.")
                 .type(13, .medium).foregroundStyle(.white.opacity(0.68))
 
-            Text("Discord Application Client ID").type(12, .semibold).foregroundStyle(.white.opacity(0.6))
-            TextField("Application ID (e.g. 123456789012345678)", text: $clientID)
-                .type(14, .medium).foregroundStyle(.white).keyboardType(.numberPad)
-                .padding(.horizontal, 16).frame(height: 46).background(.white.opacity(0.08), in: Capsule())
-
-            WideButton(title: busy ? "Opening Discord…" : "Sign in with Discord OAuth2") {
-                rpc.saveClientID(clientID)
-                busy = true
-                Task { await rpc.signInWithOAuth(); busy = false }
+            if !DiscordRPC.bundledClientID.isEmpty {
+                WideButton(title: busy ? "Opening Discord…" : "Sign in with Discord") {
+                    busy = true
+                    Task { await rpc.signInWithOAuth(); busy = false }
+                }
+                .disabled(busy)
+            } else {
+                WideButton(title: busy ? "Connecting…" : "Sign in with Discord") {
+                    showingWebLogin = true
+                }
+                .disabled(busy)
             }
-            .disabled(busy || clientID.trimmingCharacters(in: .whitespaces).isEmpty)
 
-            Text("Or paste token").type(12, .semibold).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
-            SecureField("Bearer … or token", text: $tokenInput)
-                .type(14, .medium).foregroundStyle(.white).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(.horizontal, 16).frame(height: 46).background(.white.opacity(0.08), in: Capsule())
-
-            WideButton(title: busy ? "Connecting…" : "Connect with token", dark: true) {
-                rpc.saveClientID(clientID)
-                busy = true
-                Task { await rpc.signInWithToken(tokenInput); busy = false }
+            Button {
+                Haptic.tick()
+                withAnimation(Motion.fade) { showAdvanced.toggle() }
+            } label: {
+                HStack {
+                    Text("Advanced (paste token or custom OAuth2 app)").type(12.5, .semibold).foregroundStyle(.white.opacity(0.65))
+                    Spacer()
+                    Image(systemName: showAdvanced ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+                }
+                .padding(.vertical, 6)
             }
-            .disabled(busy || tokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
+            .buttonStyle(.plain)
+
+            if showAdvanced {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Paste Discord token").type(12, .semibold).foregroundStyle(.white.opacity(0.6))
+                    SecureField("Token or Bearer …", text: $tokenInput)
+                        .type(14, .medium).foregroundStyle(.white).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .padding(.horizontal, 16).frame(height: 46).background(.white.opacity(0.08), in: Capsule())
+
+                    WideButton(title: busy ? "Connecting…" : "Connect with token", dark: true) {
+                        rpc.saveClientID(clientID)
+                        busy = true
+                        Task { await rpc.signInWithToken(tokenInput); busy = false }
+                    }
+                    .disabled(busy || tokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                    Text("Optional Discord Application Client ID (for OAuth2 PKCE)").type(12, .semibold).foregroundStyle(.white.opacity(0.6)).padding(.top, 6)
+                    TextField("Application ID (optional)", text: $clientID)
+                        .type(14, .medium).foregroundStyle(.white).keyboardType(.numberPad)
+                        .padding(.horizontal, 16).frame(height: 46).background(.white.opacity(0.08), in: Capsule())
+
+                    WideButton(title: busy ? "Opening Discord…" : "Sign in with OAuth2 PKCE", dark: true) {
+                        rpc.saveClientID(clientID)
+                        busy = true
+                        Task { await rpc.signInWithOAuth(); busy = false }
+                    }
+                    .disabled(busy || clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// Visible WKWebView login to discord.com/login so users can connect Rich Presence without creating a Discord Developer App.
+private struct DiscordWebLoginSheet: View {
+    let onToken: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            DiscordLoginWebView { token in
+                onToken(token)
+                dismiss()
+            }
+            .navigationTitle("Sign in to Discord")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct DiscordLoginWebView: UIViewRepresentable {
+    let onToken: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onToken: onToken) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+        // Passive observer capturing the user's own session Authorization header sent to discord.com/api after sign-in.
+        let script = """
+        (function() {
+            const report = (hdr) => {
+                if (typeof hdr === 'string') {
+                    const clean = hdr.trim();
+                    if (clean.length > 20 && !clean.startsWith('Bot ')) {
+                        window.webkit.messageHandlers.discordAuth.postMessage(clean);
+                    }
+                }
+            };
+            const origFetch = window.fetch;
+            window.fetch = function(input, init) {
+                try {
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    if (url.includes('discord.com/api') && init && init.headers) {
+                        if (init.headers instanceof Headers) report(init.headers.get('Authorization'));
+                        else report(init.headers['Authorization'] || init.headers['authorization']);
+                    }
+                } catch (_) {}
+                return origFetch.apply(this, arguments);
+            };
+            const origSet = XMLHttpRequest.prototype.setRequestHeader;
+            XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
+                try {
+                    if (String(name).toLowerCase() === 'authorization') report(String(value));
+                } catch (_) {}
+                return origSet.apply(this, arguments);
+            };
+        })();
+        """
+        config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        config.userContentController.add(context.coordinator, name: "discordAuth")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.load(URLRequest(url: URL(string: "https://discord.com/login")!))
+        return view
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        private let onToken: (String) -> Void
+        private var delivered = false
+        init(onToken: @escaping (String) -> Void) { self.onToken = onToken }
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard !delivered, let token = message.body as? String, token.count > 20 else { return }
+            delivered = true
+            onToken(token)
         }
     }
 }

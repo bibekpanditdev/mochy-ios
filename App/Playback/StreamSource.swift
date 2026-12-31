@@ -340,10 +340,10 @@ private final class Deck {
         do {
             switch track.source {
             case .tube:
-                // Optional automatic swap to Monochrome FLAC when Monochrome is ahead in streaming order.
+                // Optional automatic swap to Monochrome FLAC when Monochrome is ready & ahead in streaming order.
                 if Pref.monochromeAutoSwap.on,
                    Pref.sourceOrder.list.first == "Monochrome",
-                   Monochrome.allowed,
+                   Monochrome.isReadyToPlay,
                    let match = try? await Monochrome.bestMatch(for: track),
                    let flac = try? await Monochrome.stream(for: match) {
                     guard !Task.isCancelled else { return }
@@ -360,9 +360,26 @@ private final class Deck {
                 }
                 use(item)
             case .monochrome:
-                let stream = try await Monochrome.stream(for: track)
-                guard !Task.isCancelled else { return }
-                use(AVPlayerItem(url: stream.url))
+                do {
+                    let stream = try await Monochrome.stream(for: track)
+                    guard !Task.isCancelled else { return }
+                    use(AVPlayerItem(url: stream.url))
+                } catch let mcError {
+                    guard !Task.isCancelled else { return }
+                    if let fallback = await Monochrome.fallbackSound(for: track) {
+                        guard !Task.isCancelled else { return }
+                        Log.write("Monochrome unavailable (\(mcError.localizedDescription)); playing via \(fallback.source)")
+                        let item = AVPlayerItem(url: fallback.url)
+                        if fallback.source == "YouTube", fallback.length > 0 {
+                            length = fallback.length
+                            item.forwardPlaybackEndTime = CMTime(seconds: fallback.length, preferredTimescale: 600)
+                            onEvent?(.duration(fallback.length))
+                        }
+                        use(item)
+                    } else {
+                        throw mcError
+                    }
+                }
             case .webModule:
                 let stream = try await CustomModules.shared.stream(for: track)
                 guard !Task.isCancelled else { return }

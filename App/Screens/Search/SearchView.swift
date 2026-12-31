@@ -183,7 +183,12 @@ struct SearchView: View {
         let known = Set(mine.map(\.id))
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
-        let places = order.contains("Your files") ? order : ["Your files"] + order
+        var places = order.contains("Your files") ? order : ["Your files"] + order
+        // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
+        if !Monochrome.isReadyToPlay, let mcIdx = places.firstIndex(of: "Monochrome") {
+            places.remove(at: mcIdx)
+            places.append("Monochrome")
+        }
         let orderedSongs = places.flatMap { name -> [Track] in
             switch name {
             case "Your files": return mine
@@ -321,7 +326,10 @@ struct SearchView: View {
                 HStack(spacing: 9) {
                     LightPill(title: "Retry") { model.submit() }
                     if APIKey.youTube.read() == nil {
-                        LightPill(title: "Open Settings") { focused = false; router.jump(to: .sources) }
+                        LightPill(title: "Use without API key") {
+                            Prefs.shared.set(.innerTube, true)
+                            model.lookUp()
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.pageInset)

@@ -18,6 +18,7 @@ struct RootView: View {
             let screen = Screen(size: CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom),
                                 top: geo.safeAreaInsets.top, bottom: geo.safeAreaInsets.bottom)
             ZStack(alignment: .top) {
+                FloatingLyricsHostView().frame(width: 300, height: 100).allowsHitTesting(false).accessibilityHidden(true)
                 Color.black
                 tabs(slide: reduceMotion ? 0 : screen.size.width / 8)
                 bottomShade(screen).opacity(bare ? 0 : 1)
@@ -34,7 +35,6 @@ struct RootView: View {
                 if router.styles, player.current != nil { StylesPicker() }
                 if router.lockScreen { LockScreenPlayer().transition(.move(edge: .bottom).combined(with: .opacity)) }
                 if router.welcome { Welcome() }
-                FloatingLyricsHostView().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
                 message(screen)
                 if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }

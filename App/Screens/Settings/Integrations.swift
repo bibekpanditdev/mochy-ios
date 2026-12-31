@@ -143,17 +143,21 @@ struct ScrobbleSheet: View {
                 VStack(spacing: 10) {
                     field("Username", text: $username, secure: false)
                     field("Password", text: $password, secure: true)
-                    if service == .lastFm {
+                    if service == .lastFm && !ScrobbleManager.hasBundledLastFmCredentials {
                         field("Last.fm API Key", text: $apiKey, secure: false)
                         field("Last.fm Shared Secret", text: $apiSecret, secure: true)
+                        Text("Last.fm's API requires an app API key & secret (or set LASTFM_API_KEY / LASTFM_SECRET in GitHub Actions Secrets when building). Libre.fm works with just username & password — no API key.")
+                            .type(12, .medium).foregroundStyle(.white.opacity(0.55)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                     }
                     WideButton(title: busy ? "Signing in…" : "Sign in", action: signIn)
                         .disabled(busy || username.isEmpty || password.isEmpty)
-                    Link(destination: service.registerURL) {
-                        Text(service == .lastFm ? "Get a free Last.fm API key" : "Create a Libre.fm account")
-                            .type(15, .semibold, em: -0.03).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(.white.opacity(0.06), in: Capsule())
+                    if service != .lastFm || !ScrobbleManager.hasBundledLastFmCredentials {
+                        Link(destination: service.registerURL) {
+                            Text(service == .lastFm ? "Get a free Last.fm API key" : "Create a Libre.fm account")
+                                .type(15, .semibold, em: -0.03).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(.white.opacity(0.06), in: Capsule())
+                        }
                     }
                 }
             }

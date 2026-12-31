@@ -103,7 +103,8 @@ final class MovingCovers {
         guard !track.title.isEmpty, !track.artist.isEmpty, track.artist != "Unknown artist" else { return nil }
         let storefront = (Locale.current.region?.identifier ?? "us").lowercased()
         let cc = storefront.wholeMatch(of: /[a-z]{2}/) != nil ? storefront : "us"
-        let lang = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        let langCode = Locale.current.language.languageCode?.identifier ?? "en"
+        let lang = "\(langCode)-\(cc.uppercased())"
         guard let token = await developerToken(storefront: cc) else { return nil }
 
         let primaryArtist = track.artist.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) }
@@ -246,10 +247,13 @@ final class MovingCovers {
         foundTitle: String?, foundArtist: String?, foundAlbum: String?, foundDurationMs: Int64?,
         primaryArtist: String? = nil, foundPrimaryArtist: String? = nil
     ) -> Bool {
-        let stopWords: Set<String> = ["feat", "ft", "featuring", "official", "video", "audio"]
+        let stopWords: Set<String> = ["feat", "ft", "featuring", "official", "video", "audio", "topic", "vevo"]
         func words(_ value: String?) -> Set<String> {
             guard let value else { return [] }
-            let folded = value.decomposedStringWithCompatibilityMapping
+            let cleaned = value
+                .replacingOccurrences(of: " - Topic", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "VEVO", with: "", options: .caseInsensitive)
+            let folded = cleaned.decomposedStringWithCompatibilityMapping
                 .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             return Set(folded.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !$0.isEmpty && !stopWords.contains($0) })
         }
@@ -264,8 +268,9 @@ final class MovingCovers {
         let reqPrimary = words(primaryArtist)
         let actPrimary = words(foundPrimaryArtist)
         let completeMatch = reqArtist == actArtist
-        let primaryMatch = !reqPrimary.isEmpty && reqPrimary == actPrimary
-        guard !reqArtist.isEmpty, (completeMatch || primaryMatch) else { return false }
+        let primaryMatch = !reqPrimary.isEmpty && (reqPrimary == actPrimary || reqPrimary.isSubset(of: actArtist) || (!actPrimary.isEmpty && actPrimary.isSubset(of: reqArtist)))
+        let subsetMatch = !reqArtist.isEmpty && !actArtist.isEmpty && (reqArtist.isSubset(of: actArtist) || actArtist.isSubset(of: reqArtist))
+        guard !reqArtist.isEmpty, (completeMatch || primaryMatch || subsetMatch) else { return false }
         guard similarity(title, foundTitle) >= 0.75 else { return false }
         if let d1 = durationMs, d1 > 0, let d2 = foundDurationMs, abs(d1 - d2) > 10_000 { return false }
         if let a1 = album, !a1.isEmpty, let a2 = foundAlbum, !a2.isEmpty, similarity(a1, a2) < 0.5 { return false }

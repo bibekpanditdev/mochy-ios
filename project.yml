@@ -51,6 +51,9 @@ targets:
           - -Wno-error=int-conversion
           - -Wno-error=incompatible-pointer-types
           - -Wno-error=implicit-int
+        MOCHY_LASTFM_API_KEY: ""
+        MOCHY_LASTFM_SECRET: ""
+        MOCHY_DISCORD_CLIENT_ID: ""
         OTHER_LDFLAGS:
           - $(inherited)
           - -lc++
@@ -71,6 +74,9 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.mochyios.socials
             CFBundleURLSchemes: [mochy-socials]
+        MochyLastFmApiKey: $(MOCHY_LASTFM_API_KEY)
+        MochyLastFmSecret: $(MOCHY_LASTFM_SECRET)
+        MochyDiscordClientId: $(MOCHY_DISCORD_CLIENT_ID)
         UIAppFonts:
           - inter_light.ttf
           - inter_regular.ttf

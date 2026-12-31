@@ -158,24 +158,48 @@ struct MonochromeOptionsView: View {
 }
 
 /// Visible browser sheet where the user completes Monochrome's own verification page themselves.
-/// Mochy never auto-solves, clicks through, or bypasses the check; the user taps Save once finished.
+/// Mochy never auto-solves, clicks through, or bypasses the check; the user completes it visibly and taps Save.
 struct MonochromeCheckSheet: View {
     let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var webView: WKWebView?
+    @State private var loading = true
+    @State private var pageError: String?
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                MonochromeWebPage(url: Monochrome.checkURL, webView: $webView)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    Color(hex: 0x1E1E22)
+                    MonochromeWebPage(url: Monochrome.checkURL, webView: $webView, loading: $loading, pageError: $pageError)
+                    if loading {
+                        VStack(spacing: 10) {
+                            ProgressView().tint(.white)
+                            Text("Loading Monochrome check…").type(13, .medium).foregroundStyle(.white.opacity(0.7))
+                        }
+                        .padding(18).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    if let pageError {
+                        VStack(spacing: 10) {
+                            Text("Page failed to load: \(pageError)").type(13, .medium).foregroundStyle(Color(hex: 0xFF6961)).multilineTextAlignment(.center)
+                            WideButton(title: "Reload", dark: true) {
+                                self.pageError = nil
+                                loading = true
+                                webView?.load(URLRequest(url: Monochrome.checkURL))
+                            }
+                        }
+                        .padding(20)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 VStack(spacing: 8) {
                     if let error {
                         Text(error).type(12.5, .medium).foregroundStyle(Color(hex: 0xFF6961)).multilineTextAlignment(.center)
                     } else {
-                        Text("Complete the check above, then tap Save session.").type(12.5, .medium).foregroundStyle(.white.opacity(0.65))
+                        Text("If a check prompt appears above, finish it, then tap Save session. Note: songs still play automatically via YouTube/Audius even without this check.")
+                            .type(12.5, .medium).foregroundStyle(.white.opacity(0.68)).multilineTextAlignment(.center)
                     }
                     WideButton(title: busy ? "Saving…" : "I finished — save session") {
                         readAndExchangeToken()
@@ -190,6 +214,14 @@ struct MonochromeCheckSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Reload") {
+                        error = nil
+                        pageError = nil
+                        loading = true
+                        webView?.load(URLRequest(url: Monochrome.checkURL))
+                    }
                 }
             }
         }
@@ -210,7 +242,7 @@ struct MonochromeCheckSheet: View {
                 let token = (result as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !token.isEmpty else {
                     busy = false
-                    error = "The check isn't complete yet. Finish the prompt on the page first."
+                    error = "The check isn't complete yet. Wait for the page above to finish or tap Reload."
                     return
                 }
                 do {
@@ -230,15 +262,59 @@ struct MonochromeCheckSheet: View {
 private struct MonochromeWebPage: UIViewRepresentable {
     let url: URL
     @Binding var webView: WKWebView?
+    @Binding var loading: Bool
+    @Binding var pageError: String?
+
+    func makeCoordinator() -> Coordinator { Coordinator(loading: $loading, pageError: $pageError) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView(frame: .zero)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
         view.isOpaque = false
-        view.backgroundColor = .black
+        view.backgroundColor = UIColor(red: 0.12, green: 0.12, blue: 0.13, alpha: 1)
+        view.scrollView.backgroundColor = UIColor(red: 0.12, green: 0.12, blue: 0.13, alpha: 1)
         view.load(URLRequest(url: url))
         DispatchQueue.main.async { webView = view }
         return view
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private var loadingBinding: Binding<Bool>
+        private var pageErrorBinding: Binding<String?>
+
+        init(loading: Binding<Bool>, pageError: Binding<String?>) {
+            self.loadingBinding = loading
+            self.pageErrorBinding = pageError
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            DispatchQueue.main.async {
+                self.loadingBinding.wrappedValue = true
+                self.pageErrorBinding.wrappedValue = nil
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            DispatchQueue.main.async { self.loadingBinding.wrappedValue = false }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            DispatchQueue.main.async {
+                self.loadingBinding.wrappedValue = false
+                self.pageErrorBinding.wrappedValue = error.localizedDescription
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            DispatchQueue.main.async {
+                self.loadingBinding.wrappedValue = false
+                self.pageErrorBinding.wrappedValue = error.localizedDescription
+            }
+        }
+    }
 }

@@ -114,6 +114,10 @@ final class NewFeaturesTests: XCTestCase {
         let act = DiscordRPC.Activity.build(track: track, isPlaying: true, position: 30, rate: 1, nowMs: 100_000)
         XCTAssertEqual(act.startMs, 70_000)
         XCTAssertEqual(act.endMs, 250_000)
+        let jsonNoApp = act.toJSON(applicationID: "", largeAsset: nil)
+        XCTAssertNil(jsonNoApp["application_id"])
+        let jsonWithApp = act.toJSON(applicationID: "12345", largeAsset: nil)
+        XCTAssertEqual(jsonWithApp["application_id"] as? String, "12345")
     }
 
     // MARK: 5. Moving Covers
@@ -133,6 +137,11 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertTrue(MovingCovers.matches(
             title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", durationMs: 200_000,
             foundTitle: "Blinding Lights", foundArtist: "The Weeknd", foundAlbum: "After Hours", foundDurationMs: 200_500
+        ))
+        XCTAssertTrue(MovingCovers.matches(
+            title: "Blinding Lights", artist: "The Weeknd - Topic", album: nil, durationMs: 200_000,
+            foundTitle: "Blinding Lights", foundArtist: "The Weeknd", foundAlbum: "After Hours", foundDurationMs: 200_200,
+            primaryArtist: "The Weeknd - Topic", foundPrimaryArtist: "The Weeknd"
         ))
     }
 

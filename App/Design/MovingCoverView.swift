@@ -66,11 +66,12 @@ private struct LoopingCoverLayer: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject {
-        private var player: AVQueuePlayer?
-        private var looper: AVPlayerLooper?
+        private var player: AVPlayer?
         private var currentURL: URL?
+        private var isPlaying = false
         private var readyObs: NSKeyValueObservation?
         private var itemObs: NSKeyValueObservation?
+        private var endObs: NSObjectProtocol?
         private var readyBinding: Binding<Bool>
         private var failedBinding: Binding<Bool>
 
@@ -82,18 +83,16 @@ private struct LoopingCoverLayer: UIViewRepresentable {
         func attach(to layer: AVPlayerLayer, url: URL, playing: Bool) {
             teardown(layer: layer)
             currentURL = url
-            let q = AVQueuePlayer()
-            q.isMuted = true
-            q.actionAtItemEnd = .none
-            q.preventsDisplaySleepDuringVideoPlayback = false
-            layer.videoGravity = .resizeAspectFill
-            layer.player = q
-
+            isPlaying = playing
             let item = AVPlayerItem(url: url)
             item.preferredForwardBufferDuration = 2
-            let loop = AVPlayerLooper(player: q, templateItem: item)
-            player = q
-            looper = loop
+            let p = AVPlayer(playerItem: item)
+            p.isMuted = true
+            p.actionAtItemEnd = .none
+            p.preventsDisplaySleepDuringVideoPlayback = false
+            layer.videoGravity = .resizeAspectFill
+            layer.player = p
+            player = p
 
             readyObs = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] l, _ in
                 guard l.isReadyForDisplay else { return }
@@ -104,7 +103,16 @@ private struct LoopingCoverLayer: UIViewRepresentable {
                     DispatchQueue.main.async { self?.failedBinding.wrappedValue = true }
                 }
             }
-            if playing { q.play() }
+            // Standard AVPlayer + seek-to-zero loop works reliably for both Apple Music HLS (.m3u8) and cached .mp4 files.
+            endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+                guard let self, let p = self.player else { return }
+                p.seek(to: .zero) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        if self?.isPlaying == true { self?.player?.play() }
+                    }
+                }
+            }
+            if playing { p.play() }
         }
 
         func update(url: URL, playing: Bool, layer: AVPlayerLayer) {
@@ -112,17 +120,17 @@ private struct LoopingCoverLayer: UIViewRepresentable {
                 attach(to: layer, url: url, playing: playing)
                 return
             }
+            isPlaying = playing
             if playing { player?.play() } else { player?.pause() }
         }
 
         func teardown(layer: AVPlayerLayer) {
             readyObs?.invalidate(); readyObs = nil
             itemObs?.invalidate(); itemObs = nil
+            if let endObs { NotificationCenter.default.removeObserver(endObs); self.endObs = nil }
             player?.pause()
-            looper?.disableLooping()
-            looper = nil
             layer.player = nil
-            player?.removeAllItems()
+            player?.replaceCurrentItem(with: nil)
             player = nil
             currentURL = nil
         }

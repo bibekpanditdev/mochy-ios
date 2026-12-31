@@ -91,9 +91,10 @@ final class PlaylistImport {
                 let own = SongList.match(want, in: library.search(want.title))
                 var hit = own
                 let words = "\(want.title) \(want.artist.split(separator: ",").first ?? "")"
-                if hit == nil, Monochrome.allowed { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
+                if hit == nil, Monochrome.isReadyToPlay { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
                 if hit == nil, YouTubeMusic.allowed { hit = SongList.match(want, in: (try? await YouTubeMusic.songs(words)) ?? []) }
                 if hit == nil { hit = SongList.match(want, in: (try? await Audius.songs(words)) ?? []) }
+                if hit == nil, Monochrome.allowed, !Monochrome.isReadyToPlay { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
                 if Task.isCancelled { break }
                 if let hit { found += 1; songs[want.list, default: []].append(hit) } else { missing.append(want.artist.isEmpty ? want.title : "\(want.artist) - \(want.title)") }
                 done += 1
