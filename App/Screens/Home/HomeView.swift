@@ -20,13 +20,11 @@ struct HomeView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    if heroes.isEmpty {
-                        if discover.enabled, discover.problem == nil { bones } else { empty }
-                    } else {
+                    if heroes.isEmpty { nothingYet } else {
                         // Starts over when the online songs arrive, because the pages are counted from the middle.
                         HeroCarousel(items: heroes, dial: dial, pool: pool) { summoned = true }.id(heroes.count)
-                        VStack(alignment: .leading, spacing: 38) { ForEach(order.shown) { row($0, feed) } }
                     }
+                    VStack(alignment: .leading, spacing: 38) { ForEach(order.shown) { row($0, feed) } }
                 }
                 .id("top")
                 .onGeometryChange(for: CGFloat.self) { min(max(-$0.frame(in: .scrollView).minY / cards, 0), 1) } action: { scroll.progress = $0 }
@@ -56,31 +54,37 @@ struct HomeView: View {
 
     /// Speed dial and Random plays follow the first card, as in Mochy.
     private func heroes(_ feed: HomeFeed, dial: Bool, random: Bool) -> [HomeFeed.Hero] {
+        // Someone who has not listened yet gets Mochy's empty card.
+        guard !feed.heroes.isEmpty else { return [] }
         var cards = Array((feed.heroes + discover.heroes).prefix(6))
-        guard !cards.isEmpty else { return [] }
         if random { cards.insert(HomeFeed.Hero(kind: .random, id: "random", label: "", title: "Random plays", cover: .liked, tracks: [], route: nil), at: 1) }
         if dial { cards.insert(HomeFeed.Hero(kind: .speedDial, id: "dial", label: "", title: "Speed Dial", cover: .liked, tracks: [], route: nil), at: 1) }
         return cards
     }
 
-    private var empty: some View {
-        EmptyState(icon: "music.note", title: "Your music goes here",
-                   message: discover.problem.map { "Online music could not be loaded. \($0) You can still import songs from the Files app." }
-                       ?? "Import songs from the Files app, or search for music online.",
-                   button: discover.problem == nil ? "Import music" : "Try again") {
-            if discover.problem == nil { router.importing = true } else { Task { await discover.load(favourite: nil) } }
+    private var nothingYet: some View {
+        let offline = discover.problem != nil
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(offline ? "Online music could not be loaded" : "Nothing here yet").type(14, .semibold, em: -0.04).foregroundStyle(.white.opacity(0.69))
+            Text(discover.problem ?? "Play something and it shows up here").type(24, .bold, em: -0.06).foregroundStyle(.white)
+            if offline { LightPill(title: "Try again") { Task { await discover.load(favourite: nil) } }.padding(.top, 11) }
         }
-            .padding(.top, screen.size.height * 0.28)
+        .padding(.horizontal, Theme.homeInset).padding(.bottom, 64)
+        .frame(width: screen.size.width, height: screen.size.height * 0.6, alignment: .bottomLeading)
+        .background(LinearGradient(colors: [Color(hex: 0x111111), .black], startPoint: .top, endPoint: .bottom))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("nothing-yet")
     }
 
-    /// Home's shape while the first online songs are on their way.
-    private var bones: some View {
-        VStack(alignment: .leading, spacing: 34) {
-            Theme.bone.opacity(0.5).frame(height: screen.size.height * 0.6)
-            VStack(spacing: 6) { ForEach(0..<3, id: \.self) { _ in BoneRow() } }.padding(.horizontal, Theme.homeInset)
+    /// A shelf's shape while its songs are on their way.
+    private var boneShelf: some View {
+        HStack(spacing: Theme.cardSpacing) {
+            ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: Theme.cardCorner).fill(Theme.bone).frame(width: 137, height: 137) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading")
+        .padding(.leading, Theme.homeInset)
+        .frame(width: screen.size.width, height: 176, alignment: .topLeading)
+        .clipped()
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
     }
 
     /// One row of Home. Nothing when there is nothing to show in it.
@@ -136,6 +140,14 @@ struct HomeView: View {
                     }
                 }
             }
+        case .discover:
+            ForEach(Discover.shelves, id: \.1) { small, title, genre in
+                if let songs = discover.rows.first(where: { $0.title == title })?.tracks {
+                    section(part, small: small, title: title, action: { router.open(.onlineGenre(genre)) }) { Shelf { ForEach(songs) { track in songCard(track, in: songs, title) } } }
+                } else if discover.loading {
+                    section(part, small: small, title: title) { boneShelf }
+                }
+            }
         case .trending:
             if !discover.trending.isEmpty {
                 section(part) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: part.title) }
@@ -164,9 +176,9 @@ struct HomeView: View {
         }
     }
 
-    private func section(_ part: HomePart, title: String? = nil, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+    private func section(_ part: HomePart, small: String? = nil, title: String? = nil, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: title ?? part.title, action: action)
+            SectionTitle(title: title ?? part.title, small: small, action: action)
             content()
         }
         // The rows come in one after the other, the first six of them.
@@ -249,7 +261,7 @@ private struct HomeTopBar: View {
 /// What Home shows, worked out from the library.
 struct HomeFeed {
     struct Hero: Identifiable {
-        enum Kind { case pick, speedDial, random }
+        enum Kind { case pick, resume, speedDial, random }
         var kind = Kind.pick
         let id: String
         let label: String
@@ -284,6 +296,9 @@ struct HomeFeed {
         for song in library.mostPlayed.prefix(20) + library.recent.prefix(20) where !dial.contains(where: { $0.id == song.id }) { dial.append(DialItem(song)) }
         dial = Array(dial.prefix(27))
 
+        if let last = recent.first {
+            heroes.append(Hero(kind: .resume, id: "continue", label: "Continue", title: "\(last.title) - \(last.artist)", cover: last.cover, tracks: recent, route: nil))
+        }
         if let top = mostPlayed.first, let artist = artists.first(where: { $0.name == top.artist }) {
             heroes.append(Hero(id: "artist", label: "Because you like", seed: top, title: artist.name, cover: top.cover,
                                tracks: artist.tracks, route: .artist(artist.name)))

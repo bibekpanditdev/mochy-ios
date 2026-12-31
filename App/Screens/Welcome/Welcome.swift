@@ -1,6 +1,5 @@
 import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Mochy's first start, page by page. Sources: ui/screens/setup/SetupWizardScreen.kt and its onboarding folder.
 struct Welcome: View {
@@ -294,25 +293,23 @@ private struct ImportPage: View {
     let services: Bool
     let next: () -> Void
     let back: () -> Void
-    @Environment(Router.self) private var router
-    @State private var picking: UTType?
-    private static let list = [("Spotify", "Liked Songs and playlists", 0x1ED760), ("Apple Music", "Library playlists and Favorite Songs", 0xFA3452), ("YouTube Music", "Liked music and playlists", 0xFF0000), ("Tidal", "My Tracks and your playlists", 0x000000)] as [(String, String, UInt32)]
+    @State private var file: MusicFile?
 
     var body: some View {
         PaperPage(icon: services ? "library_add" : "history", title: title, subtitle: subtitle) {
             if services {
-                ForEach(Self.list, id: \.0) { name, detail, color in
-                    row(name, detail, "music_note", Color(hex: color)) { router.say("Save your \(name) playlists as a .csv with tunemymusic.com, then choose Import from .csv here.") }
+                ForEach(MusicService.all) { service in
+                    row(service.name, service.detail, service.icon, Color(hex: service.color)) { file = .service(service.name) }
                 }
                 Text("or").type(13, .semibold, em: -0.02).foregroundStyle(Paper.muted).frame(maxWidth: .infinity).padding(.vertical, 6)
             } else {
-                row("Import from local", "A Mochy backup from this app", "backup", Color(hex: 0x4B4B4B)) { picking = .json }
+                row("Import from local", "A Mochy backup from this app", "backup", Color(hex: 0x4B4B4B)) { file = .backup }
             }
-            row("Import from .csv", services ? nil : "A playlist file from TuneMyMusic, Exportify or Mochy", "link", Color(hex: 0x6C5CF0)) { picking = .commaSeparatedText }
+            row("Import from .csv", services ? nil : "A playlist file from TuneMyMusic, Exportify or Mochy", "link", Color(hex: 0x6C5CF0)) { file = .csv(from: MusicService.other.name) }
         } footer: {
             PaperButton("hell nah, go back", dark: true, action: back)
         }
-        .readsMusicFile($picking, done: next)
+        .readsMusicFile($file, done: next)
     }
 
     private func row(_ name: String, _ detail: String?, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {

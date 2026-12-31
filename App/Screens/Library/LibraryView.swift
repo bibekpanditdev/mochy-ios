@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     enum Part: String, CaseIterable, Identifiable {
-        case all = "All", local = "Local", history = "History", genres = "Genres"
+        case all = "All", local = "Local", offline = "Offline", history = "History", genres = "Genres", imported = "Imported"
         var id: String { rawValue }
     }
 
@@ -11,12 +11,12 @@ struct LibraryView: View {
     @Environment(Router.self) private var router
     @State private var part = Part.all
     @State private var text = ""
-    @State private var naming = false
     @FocusState private var focused: Bool
+    private let prefs = Prefs.shared
 
     var body: some View {
         CollapsingPage(title: "Library", tab: .library) {
-            SearchField(prompt: "Search your library", text: $text, focused: $focused)
+            SearchField(prompt: part == .local ? "Search your local music" : part == .offline ? "Search offline music" : "Search your library", text: $text, focused: $focused)
         } content: {
             if text.isEmpty {
                 PartPicker(selection: $part)
@@ -24,18 +24,22 @@ struct LibraryView: View {
                     .padding(.bottom, 14)
                 switch part {
                 case .all: all
-                case .local: TrackList(tracks: library.tracks.filter { $0.source == .file || $0.source == .demo }, title: "Local", empty: "Import songs from the Files app to see them here.")
+                case .local: local
+                case .offline: TrackList(tracks: files, title: "Offline", empty: "Nothing saved for offline yet")
                 case .history: history
                 case .genres: genres
+                case .imported: imported
                 }
             } else {
-                TrackList(tracks: library.search(text), title: "Library", empty: "No song matches “\(text)”.")
+                let found = library.search(text).filter { (part != .local && part != .offline) || isLocal($0) }
+                TrackList(tracks: found, title: "Library", empty: "Nothing in your library matches “\(text)”")
             }
         }
-        .playlistNameAlert("New playlist", isPresented: $naming) { name in
-            router.open(.playlist(library.createPlaylist(name).id))
-        }
     }
+
+    /// Songs on this iPhone. They are also the ones that play without a connection.
+    private var files: [Track] { library.tracks.filter(isLocal) }
+    private func isLocal(_ track: Track) -> Bool { track.source == .file || track.source == .demo }
 
     // MARK: All
 
@@ -43,46 +47,167 @@ struct LibraryView: View {
         let pinned = library.playlists.filter(\.pinned)
         let kept = library.kept
         VStack(spacing: 10) {
-            if !pinned.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                    ForEach(pinned) { playlist in
-                        Button { Haptic.tap(); router.open(.playlist(playlist.id)) } label: {
-                            Color.clear.aspectRatio(1, contentMode: .fit)
-                                .overlay { PlaylistCover(playlist: playlist) }
-                                .clipShape(RoundedRectangle(cornerRadius: 18))
+            if !prefs.on(.hideImportBanner) {
+                ImportBanner { withAnimation(Motion.bars) { prefs.set(.hideImportBanner, true) } }.padding(.bottom, 12)
+            }
+            if kept.isEmpty, library.playlists.isEmpty {
+                NothingToShow(text: prefs.on(.hideImportBanner) ? "Nothing here yet. Import your music to fill your library." : "Nothing here yet. Import your music above to fill your library.")
+                if prefs.on(.hideImportBanner) { ManagePill(title: "Manage imports") { router.open(.setting(.imports)) } }
+            } else {
+                if !pinned.isEmpty {
+                    Text("Pinned").type(20, .bold).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Theme.pageInset).accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                        ForEach(pinned) { playlist in
+                            Button { Haptic.tap(); router.open(.playlist(playlist.id)) } label: {
+                                Color.clear.aspectRatio(1, contentMode: .fit)
+                                    .overlay { PlaylistCover(playlist: playlist) }
+                                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                            }
+                            .buttonStyle(PressBounce(scale: 0.95))
+                            .accessibilityLabel(playlist.name)
                         }
-                        .buttonStyle(PressBounce(scale: 0.95))
-                        .accessibilityLabel(playlist.name)
+                    }
+                    .padding(.horizontal, Theme.pageInset).padding(.bottom, 12)
+                }
+                cards {
+                    LibraryCard("Songs", kept.count, kept.map(\.cover)) { router.open(.songs) }
+                    LibraryCard("Playlists", library.playlists.count, library.playlists.flatMap { library.tracks(in: $0) }.map(\.cover)) { router.open(.playlists) }
+                    LibraryCard("Albums", library.albums.count, library.albums.map(\.cover)) { router.open(.albums) }
+                    LibraryCard("Artists", library.artists.count, library.artists.map(\.cover)) { router.open(.artists) }
+                }
+                VStack(spacing: 10) {
+                    LibraryCard("Recently added", kept.count, kept.map(\.cover), wide: true) { router.open(.recentlyAdded) }
+                    LibraryCard("Liked", library.liked.count, [.liked] + library.liked.map(\.cover), wide: true) { router.open(.liked) }
+                }
+                .padding(.horizontal, Theme.pageInset)
+            }
+        }
+    }
+
+    private func cards(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10, content: content).padding(.horizontal, Theme.pageInset)
+    }
+
+    // MARK: Local
+
+    @ViewBuilder private var local: some View {
+        let songs = files
+        if songs.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                LocalCard(title: "Import your local music here", count: 0) { router.importing = true }.accessibilityIdentifier("import")
+                Text("Or").type(13, .bold, em: 0).foregroundStyle(.white).padding(.horizontal, 2).padding(.vertical, 10)
+                LocalCard(title: "Let Mochy read a folder to find all your songs") { router.importing = true }
+            }
+            .padding(.horizontal, Theme.pageInset)
+        } else {
+            cards {
+                LibraryCard("All songs", songs.count, songs.map(\.cover)) { player.play(songs, title: "Local") }
+                LibraryCard("Recently added", songs.count, songs.dropFirst(2).map(\.cover)) { router.open(.recentlyAdded) }
+            }
+            .padding(.bottom, 22)
+            TrackList(tracks: songs, title: "Local")
+        }
+        ManagePill(title: songs.isEmpty ? "Manage folders" : "Add music") { router.importing = true }.padding(.top, 14)
+            .accessibilityIdentifier("manage-local")
+    }
+
+    // MARK: History and genres
+
+    @ViewBuilder private var history: some View {
+        let songs = library.recent
+        let days = Dictionary(grouping: songs) { Calendar.current.startOfDay(for: $0.lastPlayed ?? .distantPast) }
+        let shown = days.keys.sorted(by: >).prefix(3)
+        if songs.isEmpty { NothingToShow(text: "Nothing played yet. Songs show up here as you listen.") } else {
+            LibraryCard("All history", nil, songs.map(\.cover), wide: true) { router.open(.recentlyPlayed) }.padding(.horizontal, Theme.pageInset)
+        }
+        LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(shown, id: \.self) { day in
+                Text(day.formatted(date: .long, time: .omitted)).type(20, .bold).foregroundStyle(.white)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach((days[day] ?? []).prefix(8)) { track in
+                    TrackRow(track: track) { player.play(songs, at: songs.firstIndex(of: track) ?? 0, title: "History") }
+                }
+            }
+        }
+        .padding(.horizontal, Theme.pageInset).padding(.top, 8)
+    }
+
+    @ViewBuilder private var genres: some View {
+        if library.genres.isEmpty {
+            NothingToShow(text: "No genres yet. Save, like or play a few songs and they'll sort themselves in here.")
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(library.genres, id: \.name) { genre in
+                    LinkRow(title: genre.name, subtitle: genre.tracks.count == 1 ? "1 song" : "\(genre.tracks.count) songs", arrow: false, route: .genre(genre.name)) { CoverImage(genre.tracks[0].cover) }
+                }
+            }
+            .padding(.horizontal, Theme.pageInset)
+        }
+    }
+
+    // MARK: Imported
+
+    @ViewBuilder private var imported: some View {
+        let found = (MusicService.all + [.other]).map { service in
+            (service: service, songs: PlaylistImport.songs(from: service.name, in: library), lists: PlaylistImport.playlists(from: service.name, in: library))
+        }
+        let shown = found.filter { $0.service.id != MusicService.other.id || !$0.lists.isEmpty }
+        VStack(alignment: .leading, spacing: 22) {
+            ImportBanner()
+            group("All music") {
+                ForEach(shown, id: \.service.id) { item in
+                    LibraryCard(item.service.name, item.songs.count, item.songs.map(\.cover), service: item.service) {
+                        router.open(item.songs.isEmpty ? .setting(.imports) : .imported(item.service.name, lists: false))
                     }
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                category("Songs", kept.count, kept.map(\.cover), .songs)
-                category("Playlists", library.playlists.count, library.playlists.flatMap { library.tracks(in: $0) }.map(\.cover), .playlists)
-                category("Albums", library.albums.count, library.albums.map(\.cover), .albums)
-                category("Artists", library.artists.count, library.artists.map(\.cover), .artists)
+            group("Playlists") {
+                ForEach(shown, id: \.service.id) { item in
+                    LibraryCard(item.service.name, item.lists.count, item.lists.compactMap { library.tracks(in: $0).first?.cover }, service: item.service) {
+                        router.open(item.lists.isEmpty ? .setting(.imports) : .imported(item.service.name, lists: true))
+                    }
+                }
             }
-            category("Recently added", kept.count, kept.map(\.cover), .recentlyAdded, wide: true)
-            category("Liked", library.liked.count, [.liked] + library.liked.map(\.cover), .liked, wide: true)
-            HStack(spacing: 9) {
-                LightPill(title: "Import music", icon: "plus") { router.importing = true }
-                    .accessibilityIdentifier("import")
-                LightPill(title: "New playlist", icon: "text.badge.plus") { naming = true }
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 14)
+            ManagePill(title: "Manage imports") { router.open(.setting(.imports)) }
         }
-        .padding(.horizontal, Theme.pageInset)
     }
 
-    private func category(_ title: String, _ count: Int, _ covers: [Cover], _ route: Route, wide: Bool = false) -> some View {
-        Button { Haptic.tap(); router.open(route) } label: {
+    private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.uppercased()).type(13, .bold, em: 0.03).foregroundStyle(.white).padding(.horizontal, Theme.pageInset).accessibilityAddTraits(.isHeader)
+            cards(content)
+        }
+    }
+}
+
+/// A name, a number and two covers. Opens one part of the library. Source: LibraryDesign.kt.
+private struct LibraryCard: View {
+    let title: String
+    let count: Int?
+    let covers: [Cover]
+    let wide: Bool
+    let service: MusicService?
+    let action: () -> Void
+
+    init(_ title: String, _ count: Int?, _ covers: [Cover], wide: Bool = false, service: MusicService? = nil, action: @escaping () -> Void) {
+        self.title = title; self.count = count; self.covers = covers; self.wide = wide; self.service = service; self.action = action
+    }
+
+    var body: some View {
+        let height: CGFloat = wide ? 104 : 78
+        Button { Haptic.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).type(15, .bold, em: -0.04).foregroundStyle(.white)
-                Text("\(count)").type(32, .bold).foregroundStyle(Theme.secondary)
+                if count == nil { Spacer(minLength: 0) }
+                HStack(spacing: 6) {
+                    if let service { service.tile(18) }
+                    Text(title).type(15, .bold, em: -0.04).foregroundStyle(.white).lineLimit(1)
+                }
+                if let count { Text("\(count)").type(32, .bold).foregroundStyle(Theme.secondary) }
             }
-            .padding(.leading, 14).padding(.top, 12)
-            .frame(maxWidth: .infinity, minHeight: wide ? 104 : 78, maxHeight: wide ? 104 : 78, alignment: .leading)
+            .padding(.leading, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
             .overlay(alignment: .bottomTrailing) { FannedCovers(covers: covers, size: wide ? 60 : 46).offset(x: 6, y: 12) }
             .background(Theme.tile)
             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -91,37 +216,42 @@ struct LibraryView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("category-\(title)")
     }
+}
 
-    // MARK: History and genres
-
-    @ViewBuilder private var history: some View {
-        let songs = library.recent
-        let days = Dictionary(grouping: songs) { Calendar.current.startOfDay(for: $0.lastPlayed ?? .distantPast) }
-        if songs.isEmpty { NothingToShow(text: "Songs you play show up here.") }
-        LazyVStack(alignment: .leading, spacing: 10) {
-            ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                Text(day.formatted(date: .long, time: .omitted)).type(20, .bold).foregroundStyle(.white)
-                    .padding(.top, 14)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(days[day] ?? []) { track in
-                    TrackRow(track: track) { player.play(songs, at: songs.firstIndex(of: track) ?? 0, title: "History") }
+private struct LocalCard: View {
+    let title: String
+    var count: Int?
+    let action: () -> Void
+    var body: some View {
+        Button { Haptic.tap(); action() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).type(21, .bold, em: -0.03).multilineTextAlignment(.leading)
+                if let count {
+                    HStack(alignment: .lastTextBaseline, spacing: 8) {
+                        Text("\(count)").font(.system(size: 44, weight: .thin)).foregroundStyle(Theme.secondary)
+                        Text("Imported from local").type(12, .medium, em: -0.02).foregroundStyle(Theme.secondary)
+                    }
                 }
             }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18).background(Theme.tile, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .padding(.horizontal, Theme.pageInset)
+        .buttonStyle(PressBounce(scale: 0.985))
+        .accessibilityElement(children: .combine)
     }
+}
 
-    @ViewBuilder private var genres: some View {
-        if library.genres.isEmpty {
-            NothingToShow(text: "Genres of the songs you play or import show up here.")
-        } else {
-            LazyVStack(spacing: 6) {
-                ForEach(library.genres, id: \.name) { genre in
-                    LinkRow(title: genre.name, subtitle: summary(genre.tracks), arrow: false, route: .genre(genre.name)) { CoverImage(genre.tracks[0].cover) }
-                }
-            }
-            .padding(.horizontal, Theme.pageInset)
+private struct ManagePill: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button { Haptic.tap(); action() } label: {
+            Text(title).type(12, .semibold, em: -0.02).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 30).background(Color(hex: 0x2E2E31), in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
+        .buttonStyle(PressBounce(scale: 0.95))
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -145,24 +275,21 @@ struct FannedCovers: View {
     }
 }
 
+/// The parts of the library. Those that don't fit go to a second row. Source: LibraryTabs.kt.
 struct PartPicker: View {
     @Binding var selection: LibraryView.Part
-    @Namespace private var pill
 
     var body: some View {
-        HStack(spacing: 4) {
+        ChipRows {
+            // One track behind each row. There are never more rows than chips.
+            ForEach(LibraryView.Part.allCases) { _ in Capsule().fill(Theme.chipTrack).accessibilityHidden(true) }
             ForEach(LibraryView.Part.allCases) { part in
                 Button { Haptic.tick(); withAnimation(Motion.tabs) { selection = part } } label: {
                     Text(part.rawValue).type(13, .semibold, em: -0.03)
                         .foregroundStyle(.white.opacity(part == selection ? 1 : 0.72))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 32)
-                        .background {
-                            if part == selection {
-                                Capsule().fill(Theme.chipSelected).matchedGeometryEffect(id: "pill", in: pill)
-                            }
-                        }
-                        .background(Theme.chip, in: Capsule())
+                        .background(part == selection ? Theme.chipSelected : Theme.chip, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressBounce(scale: 0.95))
@@ -170,8 +297,48 @@ struct PartPicker: View {
                 .accessibilityIdentifier("part-\(part.rawValue)")
             }
         }
-        .padding(3)
-        .background(Theme.chipTrack, in: Capsule())
+    }
+}
+
+/// The first half of the views are the tracks, the second half the chips on them.
+private struct ChipRows: Layout {
+    private let pad: CGFloat = 3, gap: CGFloat = 4, rowGap: CGFloat = 6
+
+    /// Each chip's place and each row's size.
+    private func arrange(_ subviews: Subviews, _ width: CGFloat) -> (chips: [CGRect], rows: [CGRect]) {
+        var chips: [CGRect] = [], rows: [CGRect] = []
+        var x = pad, y = pad, height: CGFloat = 0
+        func close() { rows.append(CGRect(x: 0, y: y - pad, width: x - gap + pad, height: height + 2 * pad)) }
+        for chip in subviews.dropFirst(subviews.count / 2) {
+            let size = chip.sizeThatFits(.unspecified)
+            if x > pad, x + size.width > width - pad {
+                close()
+                y += height + 2 * pad + rowGap
+                x = pad; height = 0
+            }
+            chips.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + gap
+            height = max(height, size.height)
+        }
+        if !chips.isEmpty { close() }
+        return (chips, rows)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity, rows = arrange(subviews, width).rows
+        return CGSize(width: width.isFinite ? width : rows.map(\.width).max() ?? 0, height: rows.last?.maxY ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (chips, rows) = arrange(subviews, bounds.width)
+        let half = subviews.count / 2
+        for i in 0..<half {
+            let row = i < rows.count ? rows[i] : CGRect(x: 0, y: 0, width: 0, height: 0)
+            subviews[i].place(at: CGPoint(x: bounds.minX + row.minX, y: bounds.minY + row.minY), proposal: ProposedViewSize(row.size))
+        }
+        for (i, chip) in chips.enumerated() {
+            subviews[half + i].place(at: CGPoint(x: bounds.minX + chip.minX, y: bounds.minY + chip.minY), proposal: ProposedViewSize(chip.size))
+        }
     }
 }
 
@@ -179,9 +346,9 @@ struct NothingToShow: View {
     var text = "Nothing to show"
     var body: some View {
         Text(text).type(14, .medium, em: -0.02).foregroundStyle(Theme.secondary)
-            .multilineTextAlignment(.center)
+            .lineSpacing(5)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, Theme.homeInset).padding(.vertical, 60)
+            .padding(.horizontal, Theme.pageInset).padding(.vertical, 60)
     }
 }
 
@@ -239,9 +406,14 @@ struct LibraryListPage: View {
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
+    @State private var naming = false
 
     var body: some View {
         PlainPage(title: title) {
+            if route == .playlists {
+                LightPill(title: "New playlist", icon: "text.badge.plus") { naming = true }.padding(.horizontal, Theme.pageInset).padding(.bottom, 12)
+                    .playlistNameAlert("New playlist", isPresented: $naming) { name in router.open(.playlist(library.createPlaylist(name).id)) }
+            }
             switch route {
             case .songs:
                 let songs = library.kept.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -327,7 +499,7 @@ struct RecentlyAddedPage: View {
 struct RecentlyPlayedPage: View {
     @Environment(Library.self) private var library
     var body: some View {
-        PlainPage(title: "Recently Played") { TrackList(tracks: library.recent, title: "Recently Played") }
+        PlainPage(title: "History") { TrackList(tracks: library.recent, title: "History") }
     }
 }
 

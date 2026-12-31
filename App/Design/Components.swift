@@ -110,12 +110,17 @@ struct CircleAction: View {
 /// A section title with its chevron. Without an action it is plain text.
 struct SectionTitle: View {
     let title: String
+    /// A line over the title, as in "Try something new".
+    var small: String?
     var action: (() -> Void)?
 
     var body: some View {
         Button { action?() } label: {
-            HStack(spacing: 6) {
-                Text(title).type(16, .bold, em: -0.06).foregroundStyle(.white.opacity(0.69))
+            HStack(spacing: small == nil ? 6 : 14) {
+                VStack(alignment: .leading, spacing: 1) {
+                    if let small { Text(small).type(13, .medium, em: -0.04).foregroundStyle(.white.opacity(0.5)) }
+                    Text(title).type(16, .bold, em: -0.06).foregroundStyle(.white.opacity(0.69))
+                }
                 if action != nil {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))

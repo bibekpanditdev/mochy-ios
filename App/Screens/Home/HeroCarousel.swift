@@ -54,7 +54,7 @@ struct HeroCarousel: View {
 
     @ViewBuilder private func card(_ item: HomeFeed.Hero, inFront: Bool) -> some View {
         switch item.kind {
-        case .pick: page(item)
+        case .pick, .resume: page(item)
         case .speedDial: dialPage
         case .random: randomPage(moving: inFront && visible && !reduceMotion)
         }
@@ -101,7 +101,8 @@ struct HeroCarousel: View {
     }
 
     private func page(_ item: HomeFeed.Hero) -> some View {
-        let playing = player.isPlaying && player.queue.title == item.title
+        let mine = item.kind == .resume ? player.current?.id == item.tracks.first?.id : player.queue.title == item.title && player.current != nil
+        let playing = player.isPlaying && mine
         return CoverImage(item.cover, large: true)
             .frame(width: screen.size.width, height: height)
             .overlay {
@@ -131,7 +132,7 @@ struct HeroCarousel: View {
                     Text(item.title).type(24, .bold, em: -0.06).foregroundStyle(.white).lineLimit(2)
                         .padding(.bottom, 11)
                     PlayPill(playing: playing) {
-                        if player.queue.title == item.title, player.current != nil { player.toggle() } else { player.play(item.tracks, title: item.title) }
+                        if mine { player.toggle() } else { player.play(item.tracks, title: item.kind == .resume ? "Recently Played" : item.title) }
                     }
                 }
                 .padding(.horizontal, Theme.homeInset)

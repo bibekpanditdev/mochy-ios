@@ -58,7 +58,7 @@ struct RootView: View {
         .sheet(item: $router.listMenu, onDismiss: menuGone) { ListMenu(target: $0) }
         .onChange(of: prefs.on(.keepAwake) && player.expanded, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
         .sheet(item: $router.sheet) { SettingsSheetView(sheet: $0) }
-        .fileImporter(isPresented: $router.importing, allowedContentTypes: [.audio], allowsMultipleSelection: true, onCompletion: importFiles)
+        .fileImporter(isPresented: $router.importing, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true, onCompletion: importFiles)
         .alert("Something went wrong", isPresented: problemShown) {
             if player.problem != nil, player.current != nil {
                 Button("Skip song") { player.next() }
@@ -111,6 +111,8 @@ struct RootView: View {
         case .onlineArtist(let id, let name): ArtistPage(name: name, onlineID: id)
         case .onlinePlaylist(let list): OnlinePage(title: list.title, by: list.by, cover: list.cover, id: list.id) { try await Audius.songs(inPlaylist: list.id) }
         case .onlineGenre(let name): OnlinePage(title: name) { try await Audius.trending(genre: name) }
+        case .onlineMood(let name): OnlinePage(title: name) { try await Audius.songs(mood: Audius.moods.first { $0.name == name }?.word ?? name) }
+        case .imported(let service, let lists): ImportedPage(service: service, lists: lists)
         case .playlist(let id): PlaylistPage(id: id)
         case .genre(let name): GenrePage(name: name)
         case .liked: LikedPage()
@@ -152,7 +154,7 @@ struct RootView: View {
         case .failure(let error): library.problem = error.localizedDescription
         case .success(let urls):
             guard !urls.isEmpty else { return }
-            router.say(urls.count == 1 ? "Importing 1 song…" : "Importing \(urls.count) songs…")
+            router.say("Importing…")
             Task {
                 let read = await ImportedMusic.read(urls)
                 let added = library.add(read.tracks)
@@ -160,7 +162,7 @@ struct RootView: View {
                 if !read.failed.isEmpty {
                     library.problem = "iOS can't play these files, so they were not added: \(read.failed.joined(separator: ", "))"
                 }
-                if known > 0, added == 0 { router.say("Already in your library") }
+                if added == 0, read.failed.isEmpty { router.say(known > 0 ? "Already in your library" : "No songs in this folder") }
                 else if added > 0 { router.say(added == 1 ? "1 song added" : "\(added) songs added") }
             }
         }

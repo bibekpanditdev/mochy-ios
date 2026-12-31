@@ -172,12 +172,38 @@ struct CollectionPage: View {
                 }
             }
             .padding(.horizontal, Theme.homeInset)
-            // Mochy ends a list like a till receipt.
-            Text("\(shown.count) × songs ........ \(shown.reduce(0) { $0 + $1.duration }.clock)")
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.4))
-                .padding(.vertical, 28)
-                .accessibilityHidden(true)
+            endOfLine
+            let artists = Array(shown.reduce(into: [String: Int]()) { $0[$1.artist, default: 0] += 1 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(12).map(\.key))
+            if artists.count > 1 {
+                SectionTitle(title: "Featured Artist").padding(.top, 22)
+                Shelf {
+                    ForEach(artists, id: \.self) { name in
+                        if let song = shown.first(where: { $0.artist == name }) {
+                            CoverCard(title: name, subtitle: "", size: 95, round: true, action: { router.open(song.artistRoute) }) { CoverImage(song.cover) }
+                        }
+                    }
+                }
+                .padding(.top, 9)
+            }
         }
+    }
+
+    /// Mochy ends a list like a till receipt.
+    private var endOfLine: some View {
+        let minutes = Int((shown.reduce(0) { $0 + $1.duration } + 30) / 60)
+        return HStack(spacing: 0) {
+            Text(shown.count == 1 ? "1 SONG" : "\(shown.count) SONGS").font(.system(size: 8.5, weight: .medium, design: .monospaced)).tracking(0.3).opacity(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("END OF LINE").font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(4.2).opacity(0.78).fixedSize()
+            Text(minutes == 1 ? "1 MINUTE" : "\(minutes) MINUTES").font(.system(size: 8.5, weight: .medium, design: .monospaced)).tracking(0.3).opacity(0.6)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .foregroundStyle(.white).lineLimit(1)
+        .frame(height: 25)
+        .overlay(alignment: .top) { Color.white.opacity(0.24).frame(height: 0.75) }
+        .overlay(alignment: .bottom) { Color.white.opacity(0.24).frame(height: 0.75) }
+        .padding(.horizontal, Theme.homeInset).padding(.top, 18).padding(.bottom, 6)
+        .accessibilityHidden(true)
     }
 
     private var more: some View {

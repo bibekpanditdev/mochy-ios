@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct ImportsView: View {
     @Environment(Router.self) private var router
     @Environment(Library.self) private var library
-    @State private var picking: UTType?
+    @State private var file: MusicFile?
     private let job = PlaylistImport.shared
 
     var body: some View {
@@ -13,18 +13,16 @@ struct ImportsView: View {
             if job.total > 0 { progress.padding(.bottom, 26) }
             RowGroup(section: RowSection(title: "From a file", rows: [
                 .link("Import songs", "folder", "Audio files from the Files app. They play offline") { router.importing = true },
-                .link("Import from .csv", "sync", "Playlists from TuneMyMusic, Exportify or Soundiiz") { picking = .commaSeparatedText },
-                .link("Mochy backup", "backup", "Likes, playlists, stats and settings from another phone") { picking = .json },
+                .link("Import from .csv", "sync", "Playlists from TuneMyMusic, Exportify or Soundiiz") { file = .csv(from: MusicService.other.name) },
+                .link("Mochy backup", "backup", "Likes, playlists, stats and settings from another phone") { file = .backup },
             ]))
-            RowGroup(section: RowSection(title: "Other services", rows: ["Spotify", "Apple Music", "YouTube Music", "Tidal", "Amazon Music, SoundCloud, Pandora…"].map { name in
-                .link(name, "music_note", "Export it to .csv first, then pick it above") {
-                    router.say("Open tunemymusic.com, choose \(name.contains(",") ? "your service" : name), export to a file, then tap Import from .csv.")
-                }
+            RowGroup(section: RowSection(title: "Other services", rows: MusicService.all.map { service in
+                .link(service.name, service.icon, service.detail) { file = .service(service.name) }
             }))
             Text("Songs from a .csv are looked up on Audius, where artists upload their own music. Many chart songs are not there, and those are listed as not found.")
                 .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
-        .readsMusicFile($picking)
+        .readsMusicFile($file)
     }
 
     private var progress: some View {
@@ -54,18 +52,42 @@ struct ImportsView: View {
     }
 }
 
+/// What the user wants to bring in.
+enum MusicFile: Equatable {
+    /// From an app: first a word on how to get the file.
+    case service(String)
+    case csv(from: String)
+    case backup
+}
+
 /// Picks a playlist .csv or a backup and starts bringing it in.
 private struct ReadsMusicFile: ViewModifier {
-    @Binding var picking: UTType?
+    @Binding var file: MusicFile?
     let done: () -> Void
     @Environment(Router.self) private var router
     @Environment(Library.self) private var library
+    @Environment(\.openURL) private var openURL
     @State private var backup: Backup?
+    @State private var service = MusicService.other.name
     private let job = PlaylistImport.shared
+
+    private var asked: String? { if case .service(let name) = file { name } else { nil } }
+    private var picking: Bool { file != nil && asked == nil }
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }), allowedContentTypes: picking == .json ? [.json] : [.commaSeparatedText, .plainText]) { read($0) }
+            .confirmationDialog("Import from \(asked ?? "")", isPresented: Binding(get: { asked != nil }, set: { if !$0, asked != nil { file = nil } }), titleVisibility: .visible, presenting: asked) { name in
+                Button("Choose the .csv") {
+                    // The question must be gone before the Files app can open.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.5))
+                        file = .csv(from: name)
+                    }
+                }
+                Button("Open tunemymusic.com") { if let url = URL(string: "https://www.tunemymusic.com") { openURL(url) } }
+            } message: { Text("Mochy can't sign in to \($0) on iPhone. Save your playlists as a .csv file with tunemymusic.com or Exportify, then choose that file here.") }
+            .fileImporter(isPresented: Binding(get: { picking }, set: { if !$0, picking { file = nil } }), allowedContentTypes: file == .backup ? [.json] : [.commaSeparatedText, .plainText]) { read($0) }
+            .onChange(of: file) { _, new in if case .csv(let name) = new { service = name } }
             .restores($backup, done: done)
     }
 
@@ -79,7 +101,7 @@ private struct ReadsMusicFile: ViewModifier {
                 return library.problem = "This .csv has no column with song names."
             }
             if job.running { return router.say("An import is already running") }
-            job.start(wanted, library: library)
+            job.start(wanted, from: service, library: library)
             done()
         } catch { library.problem = "This file could not be read. \(error.localizedDescription)" }
     }
@@ -103,5 +125,5 @@ private struct Restores: ViewModifier {
 
 extension View {
     func restores(_ backup: Binding<Backup?>, done: @escaping () -> Void = {}) -> some View { modifier(Restores(backup: backup, done: done)) }
-    func readsMusicFile(_ picking: Binding<UTType?>, done: @escaping () -> Void = {}) -> some View { modifier(ReadsMusicFile(picking: picking, done: done)) }
+    func readsMusicFile(_ file: Binding<MusicFile?>, done: @escaping () -> Void = {}) -> some View { modifier(ReadsMusicFile(file: file, done: done)) }
 }

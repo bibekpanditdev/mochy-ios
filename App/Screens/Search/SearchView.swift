@@ -66,7 +66,7 @@ final class SearchModel {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
         submitted = text
-        history = Array(([query] + history.filter { $0.localizedCaseInsensitiveCompare(query) != .orderedSame }).prefix(10))
+        if !Prefs.shared.on(.pauseSearches) { history = Array(([query] + history.filter { $0.localizedCaseInsensitiveCompare(query) != .orderedSame }).prefix(10)) }
         saveHistory()
         task?.cancel()
         youTube = .loading
@@ -122,6 +122,13 @@ struct SearchView: View {
 
     @ViewBuilder private var browse: some View {
         if model.online {
+            header("Moods & moments", rule: false, under: true)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                ForEach(Audius.moods, id: \.name) { mood in
+                    MoodTile(title: mood.name, tint: Color(hex: mood.tint), covers: [.generated(mood.name), .generated("\(mood.name)|back")]) { router.open(.onlineMood(mood.name)) }
+                }
+            }
+            .padding(.horizontal, Theme.pageInset).padding(.bottom, 34)
             header("Genres", rule: false, under: true)
             GenreTiles(online: true)
         } else if library.genres.isEmpty {

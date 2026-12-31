@@ -20,7 +20,7 @@ final class Discover {
 
     struct Row: Identifiable { var id: String { title }; let small: String; let title: String; let genre: String; let tracks: [Track] }
     /// The headings Mochy shows a new user, over the nearest Audius genre.
-    private static let shelves = [("Try something new", "Indie & alternative", "Alternative"), ("Try something new", "Dance & electronic", "Electronic"),
+    static let shelves = [("Try something new", "Indie & alternative", "Alternative"), ("Try something new", "Dance & electronic", "Electronic"),
                                   ("Try something new", "Folk & Americana", "Folk"), ("Try something new", "Music from around the world", "World")]
 
     var heroes: [HomeFeed.Hero] {

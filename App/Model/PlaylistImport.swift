@@ -64,7 +64,24 @@ final class PlaylistImport {
     private(set) var stopped = false
     @ObservationIgnored private var job: Task<Void, Never>?
 
-    func start(_ wanted: [SongList.Wanted], library: Library) {
+    /// Playlist id to app, one pair a line.
+    private static var origins: [String: String] {
+        Dictionary(Pref.importedFrom.text.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: "|", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }, uniquingKeysWith: { $1 })
+    }
+
+    static func playlists(from service: String, in library: Library) -> [Playlist] {
+        let origins = origins
+        return library.playlists.filter { origins[$0.id.uuidString] == service }
+    }
+
+    static func songs(from service: String, in library: Library) -> [Track] {
+        playlists(from: service, in: library).flatMap { library.tracks(in: $0) }.uniqued()
+    }
+
+    func start(_ wanted: [SongList.Wanted], from service: String, library: Library) {
         guard !running else { return }
         total = wanted.count; done = 0; found = 0; missing = []; lists = []; running = true; stopped = false
         job = Task {
@@ -78,7 +95,11 @@ final class PlaylistImport {
                 if let hit { found += 1; songs[want.list, default: []].append(hit) } else { missing.append(want.artist.isEmpty ? want.title : "\(want.artist) - \(want.title)") }
                 done += 1
             }
-            for name in order { if let tracks = songs[name] { library.createPlaylist(name, tracks: tracks.uniqued()); lists.append(name) } }
+            for name in order { if let tracks = songs[name] {
+                let list = library.createPlaylist(name, tracks: tracks.uniqued())
+                Prefs.shared.set(.importedFrom, Pref.importedFrom.text + "\(list.id.uuidString)|\(service)\n")
+                lists.append(name)
+            } }
             stopped = done < total
             running = false
         }

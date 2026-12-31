@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The rows of Home below the big cards. The names are stored, so they must not change.
 enum HomePart: String, CaseIterable, Identifiable {
-    case recent, pinned, mostPlayed, added, artists, playlists, forgotten, videos, trending, popular, genre, month
+    case recent, pinned, mostPlayed, added, artists, playlists, forgotten, videos, discover, trending, popular, genre, month
     var id: String { rawValue }
 
     var title: String {
@@ -15,6 +15,7 @@ enum HomePart: String, CaseIterable, Identifiable {
         case .playlists: "Your playlists"
         case .forgotten: "Don't forget these songs"
         case .videos: "Music videos"
+        case .discover: "Try something new"
         case .trending: "Trending now"
         case .popular: "Popular playlists"
         case .genre: "More of your favourite genre"
@@ -32,6 +33,7 @@ enum HomePart: String, CaseIterable, Identifiable {
         case .playlists: "music.note.list"
         case .forgotten: "heart"
         case .videos: "play.rectangle"
+        case .discover: "safari"
         case .trending: "chart.line.uptrend.xyaxis"
         case .popular: "sparkles"
         case .genre: "guitars"

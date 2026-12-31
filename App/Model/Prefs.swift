@@ -29,6 +29,8 @@ enum Pref: String, CaseIterable {
     case nodeAudius, nodeYouTube
     // First start
     case welcomed, profileName, cardNumber, joined, scratched
+    // Library: which app each imported playlist came from, and whether the banner was closed
+    case importedFrom, hideImportBanner
 
     /// What a new user starts with. Switches not named here start off.
     static let defaults: [Pref: Any] = [

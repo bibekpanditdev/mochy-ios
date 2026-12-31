@@ -28,7 +28,9 @@ enum Route: Hashable {
     case album(String), artist(String), playlist(UUID), genre(String)
     case settings
     case liked, recentlyAdded, recentlyPlayed, songs, albums, artists, playlists
-    case onlineArtist(id: String, name: String), onlinePlaylist(Audius.Playlist), onlineGenre(String)
+    case onlineArtist(id: String, name: String), onlinePlaylist(Audius.Playlist), onlineGenre(String), onlineMood(String)
+    /// What came from one app: its playlists or its songs.
+    case imported(String, lists: Bool)
     case setting(Place), module(ModuleInfo), looks(ModuleKind)
     /// A licence shipped with the app, by file name.
     case licence(String)

@@ -30,6 +30,11 @@ enum Audius {
     static let genres = ["Pop", "Hip-Hop/Rap", "R&B/Soul", "Electronic", "Lo-Fi", "Rock", "House", "Ambient", "Jazz", "Acoustic",
                          "World", "Latin", "Alternative", "Folk", "Classical", "Metal", "Trap", "Funk", "Devotional", "Soundtrack"]
 
+    /// Mochy's "Moods & moments", over the moods Audius knows.
+    static let moods: [(name: String, word: String, tint: UInt32)] = [
+        ("Chill", "Peaceful", 0x6F8FC4), ("Commute", "Easygoing", 0xB79A3B), ("Energize", "Energizing", 0xB0A070), ("Feel good", "Upbeat", 0x6FBF78), ("Focus", "Sophisticated", 0x9A9A9A),
+        ("Gaming", "Fiery", 0x8C8C8C), ("Party", "Rowdy", 0x9A6BD1), ("Romance", "Romantic", 0xD0454A), ("Sad", "Melancholy", 0x8A8A8A), ("Sleep", "Tender", 0x7A5BD0), ("Workout", "Aggressive", 0xB4714A)]
+
     // MARK: Asking
 
     static func trending(genre: String? = nil, month: Bool = false) async throws -> [Track] {
@@ -41,6 +46,11 @@ enum Audius {
 
     static func songs(_ text: String) async throws -> [Track] {
         try songs(from: await get("tracks/search", ["query": text, "limit": "30"]))
+    }
+
+    static func songs(mood: String) async throws -> [Track] {
+        // Hour-long mixes don't belong between songs here either.
+        try songs(from: await get("tracks/search", ["mood": mood, "sort_method": "popular", "limit": "60"])).filter { $0.duration < 900 }
     }
 
     static func artists(_ text: String) async throws -> [Artist] {

@@ -27,8 +27,8 @@ struct WelcomeGirl: View {
                 $0.distortionEffect(ShaderLibrary.girlBase(.float(s), .float(pose.turn), .float(pose.head), .float(pose.phone), .float2(pose.moveX, pose.moveY)), maxSampleOffset: CGSize(width: 12, height: 12))
             }
             ZStack(alignment: .topLeading) {
-                eye("mochy/onboarding_girl_eye_l", CGRect(x: 563, y: 507, width: 127, height: 70), CGRect(x: 562, y: 528, width: 122, height: 37), s, pose.eyes)
-                eye("mochy/onboarding_girl_eye_r", CGRect(x: 769, y: 543, width: 126, height: 73), CGRect(x: 778, y: 571, width: 125, height: 32), s, pose.eyes)
+                eye("mochy/onboarding_girl_eye_l", "mochy/onboarding_girl_eye_l_closed", CGRect(x: 563, y: 507, width: 127, height: 70), CGRect(x: 562, y: 528, width: 122, height: 37), s, pose.eyes)
+                eye("mochy/onboarding_girl_eye_r", "mochy/onboarding_girl_eye_r_closed", CGRect(x: 769, y: 543, width: 126, height: 73), CGRect(x: 778, y: 571, width: 125, height: 32), s, pose.eyes)
                 layer("mochy/onboarding_girl_mouth", CGRect(x: 663, y: 636, width: 98, height: 107), s) {
                     $0.scaleEffect(x: 1 + 0.05 * (1 - pose.mouth), y: pose.mouth, anchor: UnitPoint(x: 0.5, y: 0.09))
                 }
@@ -57,13 +57,13 @@ struct WelcomeGirl: View {
             .offset(x: (rect.minX - 225) * s, y: (rect.minY - 178) * s)
     }
 
-    private func eye(_ name: String, _ open: CGRect, _ shut: CGRect, _ s: CGFloat, _ amount: CGFloat) -> some View {
+    private func eye(_ name: String, _ closed: String, _ open: CGRect, _ shut: CGRect, _ s: CGFloat, _ amount: CGFloat) -> some View {
         let seen: CGFloat = smoothstep(0.12, 0.45, amount)
         // The lid comes down to where the closed eye lies.
         let lid = UnitPoint(x: 0.5, y: (shut.minY + shut.height * 0.8 - open.minY) / open.height)
         return ZStack(alignment: .topLeading) {
             layer(name, open, s) { $0.scaleEffect(x: 1, y: 0.15 + 0.85 * amount, anchor: lid) }.opacity(Double(seen))
-            layer(name + "_closed", shut, s) { $0 }.opacity(Double(1 - seen))
+            layer(closed, shut, s) { $0 }.opacity(Double(1 - seen))
         }
     }
 

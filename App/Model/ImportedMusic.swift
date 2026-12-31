@@ -15,14 +15,23 @@ enum ImportedMusic {
     static func read(_ urls: [URL]) async -> Result {
         var result = Result()
         for url in urls {
-            do { result.tracks.append(try await read(url)) } catch { result.failed.append(url.lastPathComponent) }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            for song in songs(at: url) {
+                do { result.tracks.append(try await read(song)) } catch { result.failed.append(song.lastPathComponent) }
+            }
         }
         return result
     }
 
+    /// The file itself, or every song in a folder and the folders in it.
+    static func songs(at url: URL) -> [URL] {
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return [url] }
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.contentTypeKey], options: [.skipsHiddenFiles])
+        return (files?.compactMap { $0 as? URL } ?? []).filter { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .audio) == true }
+    }
+
     private static func read(_ url: URL) async throws -> Track {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 

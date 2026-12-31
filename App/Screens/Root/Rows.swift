@@ -14,13 +14,19 @@ struct TrackRow: View {
     var style = Style.home
     var rank: Int?
     var playlist: Playlist?
+    /// Off in rows that already scroll sideways.
+    var swipes = true
     let play: () -> Void
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
 
     var body: some View {
+        if swipes { row.modifier(SongSwipe(track: track)) } else { row }
+    }
+
+    private var row: some View {
         let current = player.current?.id == track.id
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             Button {
                 // Letting go after a long press must not start the song.
                 guard router.menu == nil else { return }
@@ -132,7 +138,7 @@ struct TrackGrid: View {
         ScrollView(.horizontal) {
             LazyHGrid(rows: Array(repeating: GridItem(.fixed(54), spacing: 12), count: rows), spacing: 39) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { i, track in
-                    TrackRow(track: track, rank: ranked ? i + 1 : nil) { player.play(tracks, at: i, title: title) }
+                    TrackRow(track: track, rank: ranked ? i + 1 : nil, swipes: false) { player.play(tracks, at: i, title: title) }
                         .frame(width: screen.size.width - 100)
                 }
             }
@@ -145,10 +151,10 @@ struct TrackGrid: View {
     }
 }
 
-/// Counts as one line under a title: "12 songs · 48 min".
+/// Counts as one line under a title: "12 songs · 48m".
 func summary(_ tracks: [Track]) -> String {
     let minutes = Int((tracks.reduce(0) { $0 + $1.duration } / 60).rounded())
     let songs = tracks.count == 1 ? "1 song" : "\(tracks.count) songs"
     guard minutes > 0 else { return songs }
-    return minutes >= 60 ? "\(songs) · \(minutes / 60) h \(minutes % 60) min" : "\(songs) · \(minutes) min"
+    return minutes >= 60 ? "\(songs) · \(minutes / 60)h \(minutes % 60)m" : "\(songs) · \(minutes)m"
 }
