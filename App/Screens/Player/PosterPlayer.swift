@@ -38,7 +38,7 @@ struct PosterPlayer: View {
                 Button(action: openArtist) {
                     Text(track.artist).type(min(max(w * 0.034, 12), 15), .semibold, em: -0.035).lineLimit(1)
                 }
-                .buttonStyle(PressBounce(scale: 0.97))
+                .buttonStyle(PressBounce(scale: 0.97)).accessibilityIdentifier("player-artist")
                 .accessibilityHint("Opens the artist")
                 .padding(.top, 12)
                 if player.lyrics.isSynced {

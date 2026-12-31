@@ -94,7 +94,8 @@ final class ScreenTests: ScreenCase {
         app.launch()
         shot("welcome", after: 4)
         tap("welcome-hello"); shot("welcome-terms", after: 2)
-        for _ in 0..<12 where !element("terms-agree").isHittable { element("terms").swipeUp(velocity: .fast) }
+        for _ in 0..<12 where !element("terms-agree").exists { drag(CGVector(dx: 0.5, dy: 0.8), CGVector(dx: 0.5, dy: 0.45)) }
+        Thread.sleep(forTimeInterval: 1)
         tap("terms-agree"); shot("welcome-terms-read"); tap("welcome-Continue")
         shot("welcome-before", after: 2); tap("welcome-I'm new to Mochy")
         shot("welcome-importing", after: 2); tap("welcome-Yes!")
@@ -205,8 +206,7 @@ final class ScreenTests: ScreenCase {
         app.activate()
         XCTAssertGreaterThan(position - before, 15, "The song stopped in the background")
 
-        tap("player-menu"); tap("menu-Other menu")
-        reveal("menu-View artist"); shot("online-artist", after: 5)
+        tap("player-artist"); shot("online-artist", after: 5)
         tap("tab-Home"); shot("home-continue", after: 2)
     }
 }

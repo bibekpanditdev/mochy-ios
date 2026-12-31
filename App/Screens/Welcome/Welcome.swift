@@ -263,18 +263,20 @@ private struct TermsPage: View {
             .background(Paper.card, in: UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34))
             .overlay(alignment: .bottom) { LinearGradient(colors: [Paper.page.opacity(0), Paper.page], startPoint: .top, endPoint: .bottom).frame(height: 90).allowsHitTesting(false) }
             .padding(.horizontal, 28).padding(.top, 20)
-            Button { Haptic.tick(); agreed.toggle() } label: {
-                HStack(spacing: 12) {
-                    Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.4).background(Circle().fill(.white.opacity(agreed ? 1 : 0)))
-                        .overlay { if agreed { Ic("check", 13).foregroundStyle(.black) } }.frame(width: 23, height: 23)
-                    Text("I've read all of this and I agree").type(14, .semibold, em: -0.03)
-                    Spacer(minLength: 0)
+            if read {
+                Button { Haptic.tick(); agreed.toggle() } label: {
+                    HStack(spacing: 12) {
+                        Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.4).background(Circle().fill(.white.opacity(agreed ? 1 : 0)))
+                            .overlay { if agreed { Ic("check", 13).foregroundStyle(.black) } }.frame(width: 23, height: 23)
+                        Text("I've read all of this and I agree").type(14, .semibold, em: -0.03)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 22).frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 22).frame(minHeight: 44).contentShape(Rectangle())
+                .padding(.horizontal, 28)
+                .accessibilityAddTraits(agreed ? .isSelected : []).accessibilityIdentifier("terms-agree")
+                .transition(.opacity)
             }
-            .padding(.horizontal, 28)
-            .frame(height: read ? 44 : 0).opacity(read ? 1 : 0).clipped()
-            .accessibilityAddTraits(agreed ? .isSelected : []).accessibilityHidden(!read).accessibilityIdentifier("terms-agree")
             PaperButton(read ? "Continue" : "Read to the end first", dark: !agreed, action: next).disabled(!agreed)
                 .padding(.horizontal, 40).padding(.top, 10).padding(.bottom, max(screen.bottom, 18))
         }

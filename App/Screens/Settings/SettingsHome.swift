@@ -260,6 +260,7 @@ enum SettingsIndex {
         .sources: ["Audius", "YouTube", "YouTube API key", "LRCLIB", "Your files"],
         .integrations: ["YouTube Music", "Discord", "Last.fm", "Libre.fm", "ListenBrainz", "Backup"],
         .stats: [], .appManager: ["Nodes"], .devices: [], .store: [], .logs: [], .socials: [], .imports: ["Import from .csv", "Import songs"], .contributors: ["Licences", "Credits", "Version"],
+        .support: [], .playground: [],
     ]
 
     @MainActor static let all: [Hit] = {
