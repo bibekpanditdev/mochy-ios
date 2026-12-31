@@ -25,6 +25,10 @@ final class PlayerModel {
     var active = true {
         didSet {
             if !active { pauseIfHidden() }
+            else if interrupted, !isPlaying, current != nil, source?.playsInBackground == true,
+                    !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+                resume()
+            }
             tick()
             updateTicker()
         }
@@ -40,8 +44,9 @@ final class PlayerModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var sleep: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    /// A phone call paused the music, so it may start again afterwards.
+    /// A phone call or another app (Reels, YouTube, etc.) paused the music, so it can resume automatically afterwards.
     @ObservationIgnored private var interrupted = false
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
     /// Turning the volume all the way down paused the music.
     @ObservationIgnored private var muted = false
     @ObservationIgnored private var volume: NSKeyValueObservation?
@@ -89,6 +94,7 @@ final class PlayerModel {
 
     func play(_ tracks: [Track], at index: Int = 0, title: String, keepShuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
+        resumeTask?.cancel(); interrupted = false
         if queue.shuffled, !keepShuffle, !Pref.keepShuffle.on { queue.toggleShuffle() }
         queue.start(tracks, at: index, title: title)
         start(by: skip)
@@ -104,6 +110,7 @@ final class PlayerModel {
 
     func resume() {
         guard current != nil else { return }
+        resumeTask?.cancel(); interrupted = false
         guard let source else { return start() }
         if !source.playsInBackground {
             guard active else { return }
@@ -116,6 +123,7 @@ final class PlayerModel {
 
     /// `now` is for calls and pulled-out headphones: there is no time for a fade.
     func pause(now: Bool = false) {
+        if !now { resumeTask?.cancel(); interrupted = false }
         if !now, let stream = source as? StreamSource { stream.pauseSoftly() } else { source?.pause() }
     }
 
@@ -358,6 +366,8 @@ final class PlayerModel {
         case .speed:
             let new = Float(pref.number)
             if new != rate { rate = new; source?.setRate(new); publish() }
+        case .mixWithOthers:
+            try? stream.applyAudioSession()
         case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
         case .islandLyrics, .lockScreenStyle:
@@ -479,10 +489,41 @@ final class PlayerModel {
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
                 let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
                 let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                let reason = (note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt).flatMap(AVAudioSession.InterruptionReason.init(rawValue:))
                 MainActor.assumeIsolated {
                     guard let self, self.source?.playsInBackground == true else { return }
-                    if type == .began { self.interrupted = self.isPlaying; self.pause(now: true) }
-                    if type == .ended, self.interrupted, options.contains(.shouldResume) { self.resume() }
+                    if type == .began {
+                        self.resumeTask?.cancel()
+                        guard reason != .appWasSuspended else { return }
+                        if self.isPlaying { self.interrupted = true }
+                        self.pause(now: true)
+                    } else if type == .ended, self.interrupted {
+                        self.resumeTask?.cancel()
+                        if options.contains(.shouldResume) {
+                            self.resume()
+                        } else {
+                            // Apps like Instagram Reels and YouTube often end an interruption without setting .shouldResume.
+                            self.resumeTask = Task { [weak self] in
+                                try? await Task.sleep(for: .milliseconds(350))
+                                guard !Task.isCancelled, let self, self.interrupted, !self.isPlaying,
+                                      !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return }
+                                self.resume()
+                            }
+                        }
+                    }
+                }
+            },
+            center.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil, queue: .main) { [weak self] note in
+                let type = (note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:))
+                MainActor.assumeIsolated {
+                    guard let self, self.source?.playsInBackground == true else { return }
+                    if type == .begin {
+                        self.resumeTask?.cancel()
+                        if self.isPlaying { self.interrupted = true; self.pause(now: true) }
+                    } else if type == .end, self.interrupted, !self.isPlaying, !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+                        self.resume()
+                    }
                 }
             },
             center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in

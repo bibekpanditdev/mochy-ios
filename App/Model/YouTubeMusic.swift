@@ -12,6 +12,8 @@ enum YouTubeMusic {
     struct Sound: Equatable {
         let url: URL
         let length: TimeInterval
+        var headers: [String: String] = [:]
+        var isHLS: Bool = false
     }
 
     struct YTMArtist: Identifiable, Hashable {
@@ -77,13 +79,121 @@ enum YouTubeMusic {
 
     // MARK: Stream URL Resolution
 
-    static func sound(_ id: String, quality: String? = nil) async throws -> Sound {
+    /// Resolves a playable audio URL for a single videoId using a multi-client fallback ladder:
+    /// 1) VISIONOS on music.youtube.com, 2) IOS on www.youtube.com, 3) VISIONOS with refreshed visitorData on www.youtube.com, 4) WEB_EMBEDDED_PLAYER.
+    static func sound(_ id: String, quality: String? = nil, allowHLS: Bool = true, skipPrimaryClient: Bool = false) async throws -> Sound {
         guard id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { throw Refused(reason: "Its address is not valid.") }
-        var client = headsetClient
-        client["visitorData"] = try await visitor()
         let picked = quality ?? Pref.ytStreamQuality.text
-        let data = try await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true])
-        return try sound(from: data, quality: picked)
+        var lastRefusal: Refused?
+        var lastError: Error?
+
+        if !skipPrimaryClient {
+            do {
+                var client = headsetClient
+                if let vd = try? await visitor() { client["visitorData"] = vd }
+                let data = try await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true], timeout: max(Pref.wait, 12))
+                return try sound(from: data, quality: picked, allowHLS: allowHLS)
+            } catch let refusal as Refused {
+                lastRefusal = refusal
+            } catch {
+                lastError = error
+            }
+        }
+
+        // Fallback 1: Authentic iOS YouTube client (serves direct AAC mp4 & native HLS streams).
+        do {
+            var client = iosClient
+            if let vd = try? await visitor() { client["visitorData"] = vd }
+            let data = try await post(
+                "player",
+                client,
+                ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
+                host: "www.youtube.com",
+                userAgent: iosUserAgent,
+                timeout: max(Pref.wait, 12)
+            )
+            return try sound(from: data, quality: picked, allowHLS: allowHLS, headers: ["User-Agent": iosUserAgent])
+        } catch let refusal as Refused {
+            lastRefusal = refusal
+        } catch {
+            lastError = error
+        }
+
+        // Fallback 2: Refresh visitorData in case the cached session was rate-limited, and try www.youtube.com.
+        do {
+            await resetVisitor()
+            var client = headsetClient
+            if let vd = try? await visitor() { client["visitorData"] = vd }
+            let data = try await post(
+                "player",
+                client,
+                ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
+                host: "www.youtube.com",
+                timeout: max(Pref.wait, 12)
+            )
+            return try sound(from: data, quality: picked, allowHLS: allowHLS)
+        } catch let refusal as Refused {
+            lastRefusal = refusal
+        } catch {
+            lastError = error
+        }
+
+        // Fallback 3: Embedded player client (often plays tracks gated on main clients).
+        do {
+            var client = webEmbeddedClient
+            if let vd = try? await visitor() { client["visitorData"] = vd }
+            let data = try await post(
+                "player",
+                client,
+                ["videoId": id, "contentCheckOk": true, "racyCheckOk": true],
+                host: "www.youtube.com",
+                thirdParty: ["embedUrl": "https://www.youtube.com/"],
+                timeout: max(Pref.wait, 12)
+            )
+            return try sound(from: data, quality: picked, allowHLS: allowHLS)
+        } catch let refusal as Refused {
+            lastRefusal = refusal
+        } catch {
+            lastError = error
+        }
+
+        throw lastRefusal ?? lastError ?? Refused(reason: "It plays only in YouTube's own player.")
+    }
+
+    /// Resolves a track's own videoId first; if that upload is region-blocked, removed, or refused, searches YouTube Music for an alternate playable upload of the same song.
+    static func sound(for track: Track, quality: String? = nil, allowHLS: Bool = true, skipPrimaryClient: Bool = false, excludeVideoIDs: Set<String> = []) async throws -> Sound {
+        var tried = excludeVideoIDs
+        var firstError: Error?
+        let hasValidID = (track.source == .tube || track.source == .youtube) && track.location.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil
+        if hasValidID, !tried.contains(track.location) {
+            tried.insert(track.location)
+            do {
+                return try await sound(track.location, quality: quality, allowHLS: allowHLS, skipPrimaryClient: skipPrimaryClient)
+            } catch {
+                firstError = error
+            }
+        }
+
+        // Alternate upload recovery: search for the same song and try up to 3 other playable uploads.
+        let primaryArtist = track.artist == "Unknown artist" ? "" : (track.artist.split(separator: ",").first.map(String.init) ?? track.artist)
+        let query = "\(track.title) \(primaryArtist)".trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty, let hits = try? await songs(query) {
+            let wanted = SongList.Wanted(title: track.title, artist: track.artist, list: "")
+            var candidates: [Track] = []
+            if let best = SongList.match(wanted, in: hits) { candidates.append(best) }
+            candidates.append(contentsOf: hits.filter { cand in !candidates.contains(where: { $0.location == cand.location }) })
+            var attempts = 0
+            for candidate in candidates where !tried.contains(candidate.location) {
+                tried.insert(candidate.location)
+                attempts += 1
+                if let alt = try? await sound(candidate.location, quality: quality, allowHLS: allowHLS) {
+                    return alt
+                }
+                if attempts >= 3 { break }
+            }
+        }
+
+        throw firstError ?? Refused(reason: "No playable YouTube Music stream was found for this song.")
     }
 
     // MARK: Home, Charts, Explore & Personalized Recommendations
@@ -299,40 +409,83 @@ enum YouTubeMusic {
         try sound(from: data, quality: small ? "Low" : "High")
     }
 
-    static func sound(from data: Data, quality: String) throws -> Sound {
+    static func sound(from data: Data, quality: String, allowHLS: Bool = true, headers: [String: String] = [:]) throws -> Sound {
         let reply = try JSONDecoder().decode(Reply.self, from: data)
         guard reply.playabilityStatus?.status == "OK" else { throw Refused(reason: reply.playabilityStatus?.reason ?? "") }
-        let sounds = (reply.streamingData?.adaptiveFormats ?? [])
-            .filter { $0.mimeType.hasPrefix("audio/mp4") && $0.address != nil }
-            .sorted { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
-        guard !sounds.isEmpty else { throw Refused(reason: "It plays only in YouTube's own player.") }
-        let pick: Reply.Format
-        switch quality {
-        case "Low":
-            pick = sounds.first!
-        case "Medium":
-            pick = sounds[sounds.count / 2]
-        case "High":
-            pick = sounds.last!
-        default: // Auto
-            pick = Connection.shared.saving ? sounds.first! : sounds.last!
+
+        let adaptive = reply.streamingData?.adaptiveFormats ?? []
+        let mp4All = adaptive.filter { $0.mimeType.hasPrefix("audio/mp4") && $0.address != nil }
+        // Prefer original-language stereo AAC (mp4a) so AVPlayer + StreamTap never pick 6-ch ec-3/ac-3, opus-in-mp4, or dubbed tracks.
+        let stereoAACDefault = mp4All.filter {
+            $0.mimeType.localizedCaseInsensitiveContains("mp4a")
+                && ($0.audioChannels ?? 2) <= 2
+                && $0.audioTrack?.audioIsDefault != false
         }
-        guard let url = pick.address else { throw Refused(reason: "It plays only in YouTube's own player.") }
-        return Sound(url: url, length: (Double(pick.approxDurationMs ?? "") ?? 0) / 1000)
+        let stereoAACNonDRC = stereoAACDefault.filter { $0.isDrc != true }
+        let stereoAAC = mp4All.filter { $0.mimeType.localizedCaseInsensitiveContains("mp4a") && ($0.audioChannels ?? 2) <= 2 }
+        let muxedMP4 = (reply.streamingData?.formats ?? []).filter { $0.mimeType.hasPrefix("video/mp4") && $0.address != nil }
+
+        let pool: [Reply.Format]
+        if !stereoAACNonDRC.isEmpty { pool = stereoAACNonDRC }
+        else if !stereoAACDefault.isEmpty { pool = stereoAACDefault }
+        else if !stereoAAC.isEmpty { pool = stereoAAC }
+        else if !mp4All.isEmpty { pool = mp4All }
+        else if !muxedMP4.isEmpty { pool = muxedMP4 }
+        else { pool = [] }
+
+        let sounds = pool.sorted { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
+        if !sounds.isEmpty {
+            let pick: Reply.Format
+            switch quality {
+            case "Low":
+                pick = sounds.first!
+            case "Medium":
+                pick = sounds[sounds.count / 2]
+            case "High":
+                pick = sounds.last!
+            default: // Auto
+                pick = Connection.shared.saving ? sounds.first! : sounds.last!
+            }
+            guard let url = pick.address else { throw Refused(reason: "It plays only in YouTube's own player.") }
+            return Sound(url: url, length: (Double(pick.approxDurationMs ?? "") ?? 0) / 1000, headers: headers, isHLS: false)
+        }
+
+        if allowHLS, let hls = reply.streamingData?.hlsURL {
+            let fallbackLength = Double(reply.videoDetails?.lengthSeconds ?? "") ?? 0
+            return Sound(url: hls, length: fallbackLength, headers: headers, isHLS: true)
+        }
+
+        throw Refused(reason: "It plays only in YouTube's own player.")
     }
 
     private struct Reply: Decodable {
         struct Status: Decodable { var status: String; var reason: String? }
-        struct Streams: Decodable { var adaptiveFormats: [Format]? }
+        struct Details: Decodable { var lengthSeconds: String? }
+        struct Streams: Decodable {
+            var adaptiveFormats: [Format]?
+            var formats: [Format]?
+            var hlsManifestUrl: String?
+            var hlsURL: URL? {
+                hlsManifestUrl.flatMap(URL.init(string:)).flatMap { url in
+                    guard url.scheme == "https", let host = url.host() else { return nil }
+                    return (host.hasSuffix(".googlevideo.com") || host.hasSuffix(".youtube.com")) ? url : nil
+                }
+            }
+        }
         struct Format: Decodable {
+            struct AudioTrack: Decodable { var audioIsDefault: Bool? }
             var mimeType: String
             var bitrate: Int?
             var url: String?
             var approxDurationMs: String?
+            var audioChannels: Int?
+            var isDrc: Bool?
+            var audioTrack: AudioTrack?
             var address: URL? { url.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" && $0.host()?.hasSuffix(".googlevideo.com") == true ? $0 : nil } }
         }
         var playabilityStatus: Status?
         var streamingData: Streams?
+        var videoDetails: Details?
     }
 
     private static func parseBrowseTracks(in node: Any, fallbackArtist: String, fallbackAlbum: String, fallbackArtwork: String) -> [Track] {
@@ -351,7 +504,7 @@ enum YouTubeMusic {
                 ?? (((row["overlay"] as? [String: Any])?["musicItemThumbnailOverlayRenderer"] as? [String: Any])?["content"] as? [String: Any])
                     .flatMap { ($0["musicPlayButtonRenderer"] as? [String: Any])?["playNavigationEndpoint"] as? [String: Any] }
                     .flatMap { ($0["watchEndpoint"] as? [String: Any])?["videoId"] as? String }
-            guard let id, !id.isEmpty, seen.insert(id).inserted, !columns.isEmpty, !columns[0].isEmpty else { return nil }
+            guard let id, id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil, seen.insert(id).inserted, !columns.isEmpty, !columns[0].isEmpty else { return nil }
 
             // Extract artist browseId (UC...) if embedded in flex column runs.
             var artistID = ""
@@ -398,7 +551,7 @@ enum YouTubeMusic {
         guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
         var seen: Set<String> = []
         return findObjects(named: "playlistPanelVideoRenderer", in: obj).compactMap { row -> Track? in
-            guard let id = row["videoId"] as? String, !id.isEmpty, seen.insert(id).inserted else { return nil }
+            guard let id = row["videoId"] as? String, id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil, seen.insert(id).inserted else { return nil }
             let title = runsText(row["title"] as? [String: Any])
             guard !title.isEmpty else { return nil }
             let shortArtist = runsText(row["shortBylineText"] as? [String: Any])
@@ -482,7 +635,7 @@ enum YouTubeMusic {
                     let nav = two["navigationEndpoint"] as? [String: Any]
                     let art = bestTwoRowThumb(in: two)
                     if let vid = (nav?["watchEndpoint"] as? [String: Any])?["videoId"] as? String,
-                       !vid.isEmpty, !itemTitle.isEmpty, seenTracks.insert(vid).inserted {
+                       vid.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil, !itemTitle.isEmpty, seenTracks.insert(vid).inserted {
                         let artist = subtitle.components(separatedBy: " • ").first ?? ""
                         tracks.append(Track(id: "ytm-\(vid)", title: itemTitle, artist: artist.isEmpty ? "YouTube Music" : artist, source: .tube, location: vid, artwork: art))
                     } else if let bid = (nav?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
@@ -621,7 +774,26 @@ enum YouTubeMusic {
         ]
     }
 
+    private static let iosUserAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+
+    private static var iosClient: [String: Any] {
+        [
+            "clientName": "IOS", "clientVersion": "20.10.4",
+            "osName": "iPhone", "osVersion": "18.3.2.22D82",
+            "deviceMake": "Apple", "deviceModel": "iPhone16,2",
+            "hl": languageCode, "gl": regionCode,
+        ]
+    }
+
+    private static var webEmbeddedClient: [String: Any] {
+        [
+            "clientName": "WEB_EMBEDDED_PLAYER", "clientVersion": "1.20250101.01.00",
+            "hl": languageCode, "gl": regionCode,
+        ]
+    }
+
     @MainActor private static var known: String?
+    @MainActor static func resetVisitor() { known = nil }
     @MainActor private static func visitor() async throws -> String {
         if let known { return known }
         struct Answer: Decodable { struct Context: Decodable { var visitorData: String }; var responseContext: Context }
@@ -630,14 +802,24 @@ enum YouTubeMusic {
         return number
     }
 
-    private static func post(_ path: String, _ client: [String: Any], _ body: [String: Any]) async throws -> Data {
+    private static func post(
+        _ path: String,
+        _ client: [String: Any],
+        _ body: [String: Any],
+        host: String = "music.youtube.com",
+        userAgent: String? = nil,
+        thirdParty: [String: Any]? = nil,
+        timeout: TimeInterval? = nil
+    ) async throws -> Data {
         guard allowed else { throw YouTubeSearch.Failure.refused(Pref.offline.on ? "Offline mode is on." : "YouTube is switched off in App Manager.") }
-        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/\(path)?prettyPrint=false")!, timeoutInterval: Pref.wait)
+        var request = URLRequest(url: URL(string: "https://\(host)/youtubei/v1/\(path)?prettyPrint=false")!, timeoutInterval: timeout ?? Pref.wait)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
-        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": ["client": client]]) { $1 })
+        request.setValue(userAgent ?? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://\(host)", forHTTPHeaderField: "Origin")
+        var context: [String: Any] = ["client": client]
+        if let thirdParty { context["thirdParty"] = thirdParty }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": context]) { $1 })
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw path == "player" ? Refused(reason: "It answered with an error (\(status)).") : YouTubeSearch.Failure.server(status) }

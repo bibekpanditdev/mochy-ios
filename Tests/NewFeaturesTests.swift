@@ -309,9 +309,50 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "Low").url.absoluteString, "https://rr1.googlevideo.com/low")
         XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "Medium").url.absoluteString, "https://rr1.googlevideo.com/mid")
         XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "High").url.absoluteString, "https://rr1.googlevideo.com/high")
+
+        // Prefer stereo AAC (mp4a) over higher-bitrate 6ch ec-3 or dubbed secondary audio tracks.
+        let mixedCodecs = Data("""
+        {
+          "playabilityStatus": {"status": "OK"},
+          "streamingData": {
+            "adaptiveFormats": [
+              {"mimeType": "audio/mp4; codecs=mp4a.40.2", "bitrate": 128000, "audioChannels": 2, "audioTrack": {"audioIsDefault": true}, "url": "https://rr1.googlevideo.com/stereo-aac", "approxDurationMs": "200000"},
+              {"mimeType": "audio/mp4; codecs=mp4a.40.2", "bitrate": 256000, "audioChannels": 2, "audioTrack": {"audioIsDefault": false}, "url": "https://rr1.googlevideo.com/dubbed", "approxDurationMs": "200000"},
+              {"mimeType": "audio/mp4; codecs=ec-3", "bitrate": 384000, "audioChannels": 6, "url": "https://rr1.googlevideo.com/surround-ec3", "approxDurationMs": "200000"}
+            ]
+          }
+        }
+        """.utf8)
+        XCTAssertEqual(try YouTubeMusic.sound(from: mixedCodecs, quality: "High").url.absoluteString, "https://rr1.googlevideo.com/stereo-aac")
+
+        // Fall back to HLS manifest when no direct adaptive audio/mp4 or muxed video/mp4 exists.
+        let hlsOnly = Data("""
+        {
+          "playabilityStatus": {"status": "OK"},
+          "videoDetails": {"lengthSeconds": "215"},
+          "streamingData": {
+            "adaptiveFormats": [],
+            "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/test.m3u8"
+          }
+        }
+        """.utf8)
+        let hlsSound = try YouTubeMusic.sound(from: hlsOnly, quality: "High", allowHLS: true)
+        XCTAssertTrue(hlsSound.isHLS)
+        XCTAssertEqual(hlsSound.length, 215, accuracy: 0.01)
+        XCTAssertThrowsError(try YouTubeMusic.sound(from: hlsOnly, quality: "High", allowHLS: false))
+
         XCTAssertEqual(LyricsSource.allCases.count, 9)
         XCTAssertTrue(LyricsSource.allCases.contains(.youTubeMusic))
         XCTAssertTrue(LyricsSource.allCases.contains(.kuGou))
         XCTAssertTrue(LyricsSource.allCases.contains(.netEase))
+
+        // Recording a play on an online YouTube track must not put it into local-file ("Your files") search results.
+        let lib = Library(inMemory: true)
+        let local = Track(id: "loc-1", title: "Kesariya Acoustic", artist: "Local", source: .file, location: "a.mp3")
+        let online = Track(id: "ytm-NJAv_7lHUIU", title: "Kesariya", artist: "Arijit Singh", source: .tube, location: "NJAv_7lHUIU")
+        lib.add([local])
+        lib.recordPlay(online)
+        let localMatches = lib.search("Kesariya").filter { $0.source == .file || $0.source == .demo }
+        XCTAssertEqual(localMatches.map(\.id), ["loc-1"])
     }
 }

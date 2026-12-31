@@ -42,7 +42,7 @@ final class StreamSource: MusicSource {
         let before = deck
         if change != .cut, let deck, deck.playing { leaving = deck; deck.onEvent = nil } else { deck?.end() }
         deck = nil
-        let ready = spares.first { $0.track.id == track.id }
+        let ready = spares.first { $0.track.id == track.id && $0.canReuse }
         spares.removeAll { spare in
             // Skips that blend keep the songs after this one ready too.
             if spare !== ready, !Pref.fadeSkips.on { spare.end() }
@@ -55,8 +55,7 @@ final class StreamSource: MusicSource {
         }
         deck = next
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: Pref.mixWithOthers.on ? .mixWithOthers : [])
-            try AVAudioSession.sharedInstance().setActive(true)
+            try applyAudioSession()
         } catch {
             stop()
             onEvent?(.failed("“\(track.title)” could not be played. \(error.localizedDescription)"))
@@ -194,10 +193,15 @@ final class StreamSource: MusicSource {
         }
     }
 
+    func applyAudioSession() throws {
+        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: Pref.mixWithOthers.on ? .mixWithOthers : [])
+        try AVAudioSession.sharedInstance().setActive(true)
+    }
+
     func play() {
         guard let deck else { return }
         // A call or another app may have taken the session since the last play.
-        try? AVAudioSession.sharedInstance().setActive(true)
+        try? applyAudioSession()
         let from = parting ? deck.level : 0, soft = Pref.fade.on && (parting || !deck.playing)
         settle(at: soft ? from : 1)
         deck.play()
@@ -293,7 +297,11 @@ private final class Deck {
     private var target: TimeInterval?
     fileprivate var wanted = false
     private var told: Set<String> = []
+    /// Prevents looping infinitely if both the primary stream and fallback stream fail.
+    private var retriedFallback = false
+    private var itemIsHLS = false
 
+    var canReuse: Bool { trouble == nil && item?.status != .failed }
     var playing: Bool { player.rate != 0 }
     /// How far a fade is, 0 to 1.
     var level: Float = 1 { didSet { turn() } }
@@ -350,16 +358,31 @@ private final class Deck {
                     use(AVPlayerItem(url: flac.url))
                     return
                 }
-                let sound = try await YouTubeMusic.sound(track.location)
-                guard !Task.isCancelled else { return }
-                let item = AVPlayerItem(url: sound.url)
-                length = sound.length
-                if length > 0 {
-                    item.forwardPlaybackEndTime = CMTime(seconds: length, preferredTimescale: 600)
-                    onEvent?(.duration(length))
+                do {
+                    let sound = try await YouTubeMusic.sound(for: track)
+                    guard !Task.isCancelled else { return }
+                    use(makeItem(url: sound.url, headers: sound.headers, length: sound.length, isHLS: sound.isHLS), isHLS: sound.isHLS)
+                } catch let ytError {
+                    guard !Task.isCancelled else { return }
+                    // Before falling back to YouTube's embed player, try Audius for background audio playback.
+                    if Audius.allowed, let alt = await Self.audiusFallback(for: track) {
+                        guard !Task.isCancelled else { return }
+                        Log.write("YouTube unavailable for “\(track.title)” (\(ytError.localizedDescription)); playing via Audius")
+                        use(AVPlayerItem(url: alt))
+                        return
+                    }
+                    throw ytError
                 }
-                use(item)
             case .monochrome:
+                if !Monochrome.isReadyToPlay {
+                    if let fallback = await Monochrome.fallbackSound(for: track) {
+                        guard !Task.isCancelled else { return }
+                        Log.write("Monochrome check not completed; playing “\(track.title)” via \(fallback.source)")
+                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
+                        return
+                    }
+                    throw Monochrome.Failure.needsCheck
+                }
                 do {
                     let stream = try await Monochrome.stream(for: track)
                     guard !Task.isCancelled else { return }
@@ -369,13 +392,7 @@ private final class Deck {
                     if let fallback = await Monochrome.fallbackSound(for: track) {
                         guard !Task.isCancelled else { return }
                         Log.write("Monochrome unavailable (\(mcError.localizedDescription)); playing via \(fallback.source)")
-                        let item = AVPlayerItem(url: fallback.url)
-                        if fallback.source == "YouTube", fallback.length > 0 {
-                            length = fallback.length
-                            item.forwardPlaybackEndTime = CMTime(seconds: fallback.length, preferredTimescale: 600)
-                            onEvent?(.duration(fallback.length))
-                        }
-                        use(item)
+                        use(makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
                     } else {
                         throw mcError
                     }
@@ -398,29 +415,118 @@ private final class Deck {
         }
     }
 
-    private func use(_ item: AVPlayerItem) {
+    private func makeItem(url: URL, headers: [String: String], length: TimeInterval, isHLS: Bool) -> AVPlayerItem {
+        let item: AVPlayerItem = headers.isEmpty
+            ? AVPlayerItem(url: url)
+            : AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers]))
+        self.length = length
+        itemIsHLS = isHLS
+        if !isHLS, length > 1 {
+            item.forwardPlaybackEndTime = CMTime(seconds: length, preferredTimescale: 600)
+        }
+        if length > 0 {
+            onEvent?(.duration(length))
+        }
+        return item
+    }
+
+    private static func audiusFallback(for track: Track) async -> URL? {
+        let firstArtist = track.artist == "Unknown artist" ? "" : (track.artist.split(separator: ",").first.map(String.init) ?? track.artist)
+        let q = "\(track.title) \(firstArtist)".trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, let hits = try? await Audius.songs(q) else { return nil }
+        let wanted = SongList.Wanted(title: track.title, artist: track.artist, list: "")
+        guard let pick = SongList.match(wanted, in: hits) ?? hits.first else { return nil }
+        return Audius.stream(pick.location)
+    }
+
+    /// Retries once with an alternate client / source if AVPlayer fails on a stream URL (e.g., HTTP 403 on googlevideo or HTTP 404 on Audius).
+    private func handleItemFailure(_ reason: String, eventDetail: String) {
+        Log.write("Stream item failed for “\(track.title)” (\(track.source.rawValue)): \(reason)\(eventDetail.isEmpty ? "" : " [\(eventDetail)]")")
+        guard !retriedFallback, track.source == .tube || track.source == .audius || track.source == .monochrome else {
+            fail("“\(track.title)” could not be played. \(reason)")
+            return
+        }
+        retriedFallback = true
+        status = nil
+        endings.forEach { NotificationCenter.default.removeObserver($0) }
+        endings = []
+        finding?.cancel()
+        finding = Task { [weak self] in
+            guard let self else { return }
+            switch self.track.source {
+            case .tube:
+                YouTubeMusic.resetVisitor()
+                if let alt = try? await YouTubeMusic.sound(for: self.track, skipPrimaryClient: true) {
+                    guard !Task.isCancelled else { return }
+                    Log.write("Retrying “\(self.track.title)” via fallback YouTube client\(alt.isHLS ? " (HLS)" : "")")
+                    self.use(self.makeItem(url: alt.url, headers: alt.headers, length: alt.length, isHLS: alt.isHLS), isHLS: alt.isHLS)
+                    return
+                }
+                if Audius.allowed, let audiusURL = await Self.audiusFallback(for: self.track) {
+                    guard !Task.isCancelled else { return }
+                    Log.write("Retrying “\(self.track.title)” via Audius fallback")
+                    self.use(AVPlayerItem(url: audiusURL))
+                    return
+                }
+            case .audius:
+                if YouTubeMusic.allowed, let yt = try? await YouTubeMusic.sound(for: self.track) {
+                    guard !Task.isCancelled else { return }
+                    Log.write("Audius stream failed for “\(self.track.title)”; switched to YouTube Music")
+                    self.use(self.makeItem(url: yt.url, headers: yt.headers, length: yt.length, isHLS: yt.isHLS), isHLS: yt.isHLS)
+                    return
+                }
+            case .monochrome:
+                if let fallback = await Monochrome.fallbackSound(for: self.track) {
+                    guard !Task.isCancelled else { return }
+                    Log.write("Monochrome stream failed for “\(self.track.title)”; switched to \(fallback.source)")
+                    self.use(self.makeItem(url: fallback.url, headers: fallback.headers, length: fallback.length, isHLS: fallback.isHLS), isHLS: fallback.isHLS)
+                    return
+                }
+            default:
+                break
+            }
+            guard !Task.isCancelled else { return }
+            self.fail("“\(self.track.title)” could not be played. \(reason)")
+        }
+    }
+
+    private func use(_ item: AVPlayerItem, isHLS: Bool = false) {
         self.item = item
+        self.itemIsHLS = isHLS
         let track = track
         let whole = Connection.shared.saving ? "Off" : Pref.preloadWhole.text
-        if whole == "Always" || whole == "Wi-Fi" && !Connection.shared.metered { item.preferredForwardBufferDuration = track.duration }
-        let attach = tap
-        let song = item
-        Task { await attach.attach(to: song) }
+        if !isHLS, whole == "Always" || whole == "Wi-Fi" && !Connection.shared.metered { item.preferredForwardBufferDuration = track.duration }
+        if !isHLS {
+            let attach = tap
+            let song = item
+            Task { await attach.attach(to: song) }
+        }
         status = item.observe(\.status) { [weak self] item, _ in
-            let failed = item.status == .failed, reason = item.error?.localizedDescription ?? "", length = item.duration.seconds
+            let itemID = ObjectIdentifier(item)
+            let failed = item.status == .failed
+            let reason = item.error?.localizedDescription ?? ""
+            let length = item.duration.seconds
+            let logEvent = item.errorLog()?.events.last
+            let eventDetail = logEvent.map { "code=\($0.errorStatusCode) \($0.errorDomain) \($0.errorComment ?? "")" } ?? ""
             Task { @MainActor in
-                guard let self else { return }
-                if failed { self.fail("“\(track.title)” could not be played. \(reason)") }
-                else if track.source == .file, length.isFinite, length > 0 { self.onEvent?(.duration(length)) }
+                guard let self, self.item.map(ObjectIdentifier.init) == itemID else { return }
+                if failed { self.handleItemFailure(reason, eventDetail: eventDetail) }
+                else if (track.source == .file || isHLS), length.isFinite, length > 0 { self.onEvent?(.duration(length)) }
             }
         }
         let center = NotificationCenter.default
+        endings.forEach { center.removeObserver($0) }
         endings = [
             center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.onEvent?(.ended) }
             },
-            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.fail("The connection was lost while playing “\(track.title)”.") }
+            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+                let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "The connection was lost."
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.time < 2 { self.handleItemFailure(err, eventDetail: "failedToPlayToEnd") }
+                    else { self.fail("The connection was lost while playing “\(track.title)”.") }
+                }
             },
         ]
         dress()
@@ -456,6 +562,7 @@ private final class Deck {
 
     func start() {
         soundChanged(.stored())
+        if length > 0 { onEvent?(.duration(length)) }
         play()
         // After this call, because the player may move on to another song.
         if let trouble { Task { onEvent?(trouble) }; return }
@@ -463,6 +570,11 @@ private final class Deck {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(limit))
             guard let self, self.wanted, self.time == 0, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+            if !self.retriedFallback, self.item != nil, (self.track.source == .tube || self.track.source == .audius || self.track.source == .monochrome) {
+                self.handleItemFailure("Timed out loading stream.", eventDetail: "skipTimeout")
+                try? await Task.sleep(for: .seconds(limit))
+                guard self.wanted, self.time == 0, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+            }
             self.fail("“\(self.track.title)” took too long to load.")
         }
     }

@@ -188,7 +188,8 @@ struct SearchView: View {
     // MARK: Results
 
     @ViewBuilder private var results: some View {
-        let mine = library.search(model.text)
+        // "Your files" only includes imported/local library files so playing an online result (which calls library.recordPlay) never yanks it to Top Result and shuffles the list.
+        let mine = library.search(model.text).filter { $0.source == .file || $0.source == .demo }
         let known = Set(mine.map(\.id))
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
@@ -212,8 +213,16 @@ struct SearchView: View {
         }
         let seenOrdered = Set(orderedSongs.map(\.id))
         let songs = orderedSongs + model.found.modules.filter { !known.contains($0.id) && !seenOrdered.contains($0.id) }
-        let artists = library.artists.filter { $0.name.localizedStandardContains(model.text) }
-        let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
+        let ytArtistNames = Set(model.found.ytArtists.map { $0.name.lowercased() })
+        let artists = library.artists.filter {
+            $0.name.localizedStandardContains(model.text)
+                && $0.tracks.contains { $0.source == .file || $0.source == .demo }
+                && !ytArtistNames.contains($0.name.lowercased())
+        }
+        let albums = library.albums.filter {
+            "\($0.title) \($0.artist)".localizedStandardContains(model.text)
+                && $0.tracks.contains { $0.source == .file || $0.source == .demo }
+        }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
 
         chips

@@ -1,6 +1,53 @@
-# Mochy for iPhone (unofficial)
+<img src="docs/readme/banner.jpg" alt="Mochy for iPhone: the home screen, the welcome page and the player" />
 
-An iPhone app that recreates the interface of [Mochy Music](https://github.com/realidkroo/Mochy-Music), an open-source Android music player by realidkroo. It is a personal, non-commercial project. Mochy's authors did not make or approve it.
+<div align="center">
+
+  <sub>The unofficial iPhone version of <a href="https://github.com/realidkroo/Mochy-Music">Mochy Music</a> by realidkroo. Free and open source. It's still in development, so expect some bugs!! :3</sub>
+
+  <div>
+    <a href="https://github.com/bibekpanditdev/mochy-ios/stargazers"><img src="https://shieldcn.dev/github/stars/bibekpanditdev/mochy-ios.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logoColor=f9e2af" alt="Stars" /></a>
+    <a href="INSTALL.md"><img src="https://shieldcn.dev/badge/iOS-17%2B-313244.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logo=apple&logoColor=94e2d5" alt="iOS 17 or later" /></a>
+    <a href="LICENSE"><img src="https://shieldcn.dev/github/license/bibekpanditdev/mochy-ios.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logoColor=cba6f7" alt="GPL-3.0" /></a>
+    <a href="#contributing"><img src="https://shieldcn.dev/badge/Help-wanted-313244.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logo=github&logoColor=fab387" alt="Help wanted" /></a>
+  </div>
+</div>
+
+> [!NOTE]
+> This is a personal, non-commercial project that recreates [Mochy Music](https://github.com/realidkroo/Mochy-Music), the open-source Android music player, for the iPhone. Mochy's authors did not make or approve it, so please don't send them bugs from this app. Send them [here](https://github.com/bibekpanditdev/mochy-ios/issues).
+
+> [!WARNING]
+> <details>
+>   <summary>The use of this app to access YouTube Music may violate YouTube's Terms of Service.</summary>
+>   <p>You use it at your own risk. You are solely responsible for any consequences. The contributors are not liable for damages, claims or actions against your account.</p>
+> </details>
+
+---
+
+## How do I install the app?
+
+It is not in the App Store. You put it on your iPhone yourself with a computer, and a free Apple ID is enough.
+
+1. Open [Actions](https://github.com/bibekpanditdev/mochy-ios/actions/workflows/ios.yml), pick the newest green run and download **MochyIOS-unsigned** under **Artifacts**. You need to be signed in to GitHub.
+2. Put it on your iPhone with Sideloadly or AltStore. [INSTALL.md](INSTALL.md) shows every step.
+3. Open Mochy. The app walks you through the rest.
+
+> [!TIP]
+> With a free Apple ID the app stops opening after 7 days. Install it again over the old one, and your music and settings stay.
+
+## Screenshots!!!
+
+<img src="docs/readme/browse.jpg" alt="Home, an album, the library and search" />
+<img src="docs/readme/player.jpg" alt="Four of the player's styles" />
+<img src="docs/readme/lyrics.jpg" alt="Lyrics in different looks and the style picker" />
+<img src="docs/readme/settings.jpg" alt="Equalizer, Audio FX, Customize and the Module Manager" />
+
+<sub>From the iPhone simulator. The songs, artists, covers and lyrics in them are invented.</sub>
+
+## What is in it
+
+Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles with **Moving Covers** (animated editorial artwork), **Floating Lyrics** (native iOS Picture-in-Picture), **Mochy Lock Screen** mode (Flagship & Turntable in-app + styled Lock Screen Live Activity), **Discord Rich Presence**, **Last.fm & Libre.fm** scrobbling + love sync, **Custom Web & JavaScriptCore Modules** with static security scanning, **3D Sims** (native C++17 HRTF 6-band spatializer), **Sound Mixer** (native C++17 16-bus routing, 13 built-in effects, and sandboxed JamesDSP EEL2 LiveProg scripts), and **CrossMix** (BeatNet CNN beat/bar detection, Camelot KeyFinder, 27 DJ styles, and real-time stereo DSP).
+
+Hardware/OS features iOS forbids (USB bit-perfect DAC passthrough, Android `.apk`/`.so` dynamic code loading, replacing the OS lock screen) remain clearly documented and dimmed where applicable.
 
 ## What it plays
 
@@ -30,13 +77,34 @@ The app asks these services one after another, until one has the song with times
 | [Unison Lyrics](https://github.com/better-lyrics/unison) | Boidushya and its community |
 | [LRCLIB](https://lrclib.net) | tranxuanthang and its community |
 
-## What is in it
+## FAQ
 
-Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles with **Moving Covers** (animated editorial artwork), **Floating Lyrics** (native iOS Picture-in-Picture), **Mochy Lock Screen** mode (Flagship & Turntable in-app + styled Lock Screen Live Activity), **Discord Rich Presence**, **Last.fm & Libre.fm** scrobbling + love sync, **Custom Web & JavaScriptCore Modules** with static security scanning, **3D Sims** (native C++17 HRTF 6-band spatializer), **Sound Mixer** (native C++17 16-bus routing, 13 built-in effects, and sandboxed JamesDSP EEL2 LiveProg scripts), and **CrossMix** (BeatNet CNN beat/bar detection, Camelot KeyFinder, 27 DJ styles, and real-time stereo DSP).
+<details>
+  <summary>Q: Do I need to log in?</summary>
+  <p>A: No. Songs, lyrics and your own files work without an account. A login is only for extras such as Last.fm, Discord or importing from TIDAL.</p>
+</details>
 
-Hardware/OS features iOS forbids (USB bit-perfect DAC passthrough, Android `.apk`/`.so` dynamic code loading, replacing the OS lock screen) remain clearly documented and dimmed where applicable.
+<details>
+  <summary>Q: Is this the official Mochy?</summary>
+  <p>A: No. It is a separate app, based on Mochy's design and source code and rewritten in Swift. The real one is <a href="https://github.com/realidkroo/Mochy-Music">Mochy Music</a> for Android.</p>
+</details>
 
-## Build
+<details>
+  <summary>Q: Why did the app stop opening?</summary>
+  <p>A: Apple's 7 days for free Apple IDs are over. Install it again over the old one.</p>
+</details>
+
+<details>
+  <summary>Q: Something from Mochy is missing!!!</summary>
+  <p>A: iOS forbids a few things, and others are not done yet. Open an issue, or build it and send it. :3</p>
+</details>
+
+<details>
+  <summary>Q: Does everything work on a real iPhone?</summary>
+  <p>A: Not everything has been tried on one. Its tests run in the simulator, so reports from real iPhones help a lot.</p>
+</details>
+
+## How do I build it myself?
 
 You need a Mac with Xcode 16 or later, or the GitHub Actions workflow in `.github/workflows/ios.yml`.
 
@@ -50,15 +118,35 @@ To run with invented demo songs, start the app with the argument `-demo`. `-empt
 
 The workflow runs the tests, takes a screenshot of every screen and builds an unsigned IPA. [INSTALL.md](INSTALL.md) explains how to put that on an iPhone.
 
-## YouTube key
+### YouTube key
 
 Only needed with InnerTubeX switched off. Type it on the YouTube source: **Mochy tab > Open settings > Sources > YouTube**. It is stored in the iPhone's Keychain. Do not put a key in this repository.
 
-## Docs
+### Docs
 
 - [docs/UI_SPEC.md](docs/UI_SPEC.md): Mochy's screens, sizes, colours and animations, with the source file of each
 - [PLAN.md](PLAN.md): architecture, screen checklist and risks
 - [PROGRESS.md](PROGRESS.md): what is done and what was tested
+
+## Contributing
+
+Want to work on Mochy for iPhone? Everyone is welcome, for a big feature or a one-line fix.
+
+1. Fork this repo and make a branch with a short name, for example `fix/player-crash`.
+2. Make one fix or feature per pull request, and match the code around it.
+3. Run the tests. No Mac? Turn on **Actions** in your fork and start the **iOS** workflow there. It builds the app, runs the tests and takes the screenshots.
+4. Open a pull request against `main` and say what you changed and how you tried it. Add a screenshot or a recording if it can be seen.
+
+Good places to start:
+
+- **Try it on a real iPhone** and report what breaks: lyrics on the Dynamic Island, the lock screen, Picture in Picture, background playback, how the audio effects sound.
+- **Compare it with Mochy.** [docs/DIFF.md](docs/DIFF.md) lists what still looks different.
+- **Pick an [issue](https://github.com/bibekpanditdev/mochy-ios/issues)**, or open one with your idea.
+
+> [!WARNING]
+> AI written code is fine, blind AI slop is not. Read it, run it and understand it before you send it. Parts of this app were written with AI too.
+
+Found a bug? Report it on [issues](https://github.com/bibekpanditdev/mochy-ios/issues) with your iPhone model, iOS version and what went wrong. A screenshot or recording helps a lot. Never post passwords, tokens or API keys.
 
 ## Credits
 
@@ -78,6 +166,16 @@ Mochy also credits [Monochrome](https://monochrome.tf), [JamesDSP](https://githu
 
 The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 
+## Contributors
+
+<a href="https://github.com/bibekpanditdev/mochy-ios/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=bibekpanditdev/mochy-ios" alt="Contributors" />
+</a>
+
 ## Licence
 
 [GPL-3.0](LICENSE), the same as Mochy Music.
+
+<div align="center">
+  <sub>Go star <a href="https://github.com/realidkroo/Mochy-Music">the original</a> too, it deserves it! :3c</sub>
+</div>

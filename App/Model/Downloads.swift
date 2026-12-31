@@ -71,16 +71,16 @@ final class Downloads {
             guard try await Audius.about(song: track.location).download, let address = Audius.download(track.location) else { return nil }
             return try await downloadFile(from: address, headers: [:], trackID: track.id, fallbackExtension: "mp3")
         case .tube, .youtube:
-            let sound = try await YouTubeMusic.sound(track.location, quality: Pref.ytDownloadQuality.text)
-            return try await downloadFile(from: sound.url, headers: [:], trackID: track.id, fallbackExtension: "m4a")
+            let sound = try await YouTubeMusic.sound(for: track, quality: Pref.ytDownloadQuality.text, allowHLS: false)
+            return try await downloadFile(from: sound.url, headers: sound.headers, trackID: track.id, fallbackExtension: "m4a")
         case .monochrome:
             do {
                 let stream = try await Monochrome.stream(for: track)
                 return try await downloadFile(from: stream.url, headers: [:], trackID: track.id, fallbackExtension: stream.isFlac ? "flac" : "m4a")
             } catch let mcError {
-                if let fallback = await Monochrome.fallbackSound(for: track) {
+                if let fallback = await Monochrome.fallbackSound(for: track, allowHLS: false) {
                     let ext = fallback.source == "YouTube" ? "m4a" : "mp3"
-                    return try await downloadFile(from: fallback.url, headers: [:], trackID: track.id, fallbackExtension: ext)
+                    return try await downloadFile(from: fallback.url, headers: fallback.headers, trackID: track.id, fallbackExtension: ext)
                 }
                 throw mcError
             }
