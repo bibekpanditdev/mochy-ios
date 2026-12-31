@@ -29,8 +29,8 @@ struct IntegrationsView: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 33, height: 33).background(Color(hex: color), in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).type(15, .bold, em: -0.03).foregroundStyle(.white)
-                Text(detail).type(11.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Text(name).type(15, .semibold, em: 0).foregroundStyle(.white)
+                Text(detail).type(11, .regular, em: 0).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

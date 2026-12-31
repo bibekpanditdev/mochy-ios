@@ -90,8 +90,10 @@ struct ModulesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                RoundIcon(icon: "arrow_back_ios", label: "Back") { router.close() }.accessibilityIdentifier("back").padding(.bottom, 14)
-                Text("Module\nManager").type(38, .bold, em: -0.04).lineSpacing(-2).foregroundStyle(.white).accessibilityAddTraits(.isHeader).padding(.bottom, 6)
+                RoundIcon(icon: "arrow_back_ios", label: "Back") { router.close() }.accessibilityIdentifier("back").padding(.bottom, 12)
+                // Inter's lines are 53 high here; Mochy sets them 46 apart.
+                VStack(alignment: .leading, spacing: -7) { Text("Module"); Text("Manager") }.type(44, .bold, em: -0.03).foregroundStyle(.white)
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader).padding(.bottom, 8)
                 wide("Module Store") { Image("mochy/mochy_box").resizable().scaledToFit().frame(height: 62).frame(maxHeight: .infinity, alignment: .bottom) } action: { router.open(.setting(.store)) }
                     .accessibilityIdentifier("open-store")
                 HStack(spacing: 12) { tile(.looks); tile(.sources) }
@@ -118,7 +120,7 @@ struct ModulesView: View {
         Button { Haptic.tap(); action() } label: {
             HStack(spacing: 0) {
                 art().frame(width: 100)
-                Text(title).type(24, .bold, em: -0.03)
+                Text(title).type(23, .bold, em: -0.02)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.white).frame(height: 80).background(fill, in: RoundedRectangle(cornerRadius: 24))
@@ -131,13 +133,13 @@ struct ModulesView: View {
             HStack(spacing: 12) {
                 Image(systemName: kind.symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(kind.color).frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(kind.rawValue).type(16, .semibold, em: -0.03).foregroundStyle(.white).multilineTextAlignment(.leading)
-                    Text(kind.count == 1 ? "1 module" : "\(kind.count) modules").type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5))
+                    Text(kind.rawValue).type(15, .semibold, em: 0).foregroundStyle(.white).multilineTextAlignment(.leading)
+                    Text(kind.count == 1 ? "1 module" : "\(kind.count) modules").type(11, .regular, em: 0).foregroundStyle(Color(hex: 0x8A8A8E))
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: kind == .packs || kind == .integrations ? 92 : 76)
-            .background(fill, in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: kind == .packs || kind == .integrations ? 96 : 78)
+            .background(fill, in: RoundedRectangle(cornerRadius: 22))
         }
         .buttonStyle(PressBounce(scale: 0.97)).accessibilityIdentifier("modules-" + kind.rawValue)
     }

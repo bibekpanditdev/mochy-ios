@@ -292,6 +292,10 @@ final class SoundAndSettingsTests: XCTestCase {
         XCTAssertEqual(Romanised.line("今日", japanese: true)?.hasPrefix("ky"), true)
     }
 
+    func testStorageSizes() {
+        XCTAssertEqual([0, 717_000, 1_300_000, 55_900_000_000].map { Int64($0).storageSize }, ["0 B", "717 KB", "1.3 MB", "56 GB"])
+    }
+
     func testNamesFromFiles() {
         XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns")?.artist, "Mira Sol")
         XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns - Live")?.title, "Paper Lanterns - Live")

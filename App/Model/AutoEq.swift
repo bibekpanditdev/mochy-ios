@@ -39,7 +39,7 @@ enum AutoEq {
 
         /// New filters for the user's changes. Source: AutoEqFitter in eq/autoeq/AutoEqFitter.kt.
         func fitted() -> [Band] {
-            guard !isPublished, !curve.isEmpty else { return published }
+            guard !curve.isEmpty, !isPublished || published.isEmpty else { return published }
             let target = target
             let wish = curve.indices.map { target[$0] - curve[$0][1] }
             let middle = curve.indices.filter { (300...3000).contains(curve[$0][0]) }.map { wish[$0] }

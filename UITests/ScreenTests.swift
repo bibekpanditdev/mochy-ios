@@ -130,7 +130,7 @@ final class ScreenTests: ScreenCase {
         shot("tutorial-gestures"); element("tutorial-card").swipeUp(); Thread.sleep(forTimeInterval: 1); tap("welcome-Next")
         Thread.sleep(forTimeInterval: 3)
         let arrow = place(of: "tutorial-menu"); tap("tutorial-menu"); shot("tutorial-menu", after: 3)
-        XCTAssertTrue(element("tutorial-other").waitForExistence(timeout: 5), "The arrow was touched at \(String(describing: arrow))")
+        XCTAssertTrue(element("tutorial-other").waitForExistence(timeout: 5), "The arrow was touched at \(String(describing: arrow)), on screen: \(app.debugDescription.split(separator: "\n").filter { $0.contains("tutorial-") || $0.contains("Menu") }.joined(separator: " | "))")
         tap("tutorial-other"); shot("tutorial-menu-done", after: 2); tap("welcome-Finish")
         shot("welcome-done", after: 1.5)
         XCTAssertTrue(element("tab-Home").waitForExistence(timeout: 12))

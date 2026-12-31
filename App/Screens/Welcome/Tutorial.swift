@@ -117,11 +117,10 @@ struct TutorialPage: View {
                     Spacer()
                     round("heart")
                     Button { Haptic.tap(); if lesson == 2, stage == 0 { passed() } } label: {
-                        round("expand_more").rotationEffect(.degrees(lesson == 2 && stage > 0 ? 0 : 180)).frame(width: 44, height: 44).contentShape(Rectangle())
+                        round("expand_more").rotationEffect(.degrees(lesson == 2 && stage > 0 ? 0 : 180)).contentShape(Rectangle().inset(by: -8))
                     }
-                    .buttonStyle(.plain).padding(-5)
-                        .overlay { if lesson == 2, stage == 0, !telling { Pointer(kind: .tap) } }
-                        .accessibilityLabel("Menu").accessibilityIdentifier("tutorial-menu")
+                    .buttonStyle(.plain).accessibilityLabel("Menu").accessibilityIdentifier("tutorial-menu")
+                    .overlay { if lesson == 2, stage == 0, !telling { Pointer(kind: .tap) } }
                 }
                 .padding(.horizontal, 22).offset(y: -18)
                 Capsule().fill(.white.opacity(0.3)).frame(height: 4).overlay(alignment: .leading) { Capsule().frame(width: w * 0.27) }.padding(.horizontal, 22)

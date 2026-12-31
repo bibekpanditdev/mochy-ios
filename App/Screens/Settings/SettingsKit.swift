@@ -347,9 +347,9 @@ private struct SettingsHeader: View {
                 Text(back).type(14, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.85)).frame(height: 40)
                     .offset(x: 72, y: screen.top + 12).opacity(Double(1 - t * 2.5)).accessibilityHidden(true)
             }
-            Text(title).type(28, .bold).foregroundStyle(.white).lineLimit(1)
+            Text(title).type(32, .bold).foregroundStyle(.white).lineLimit(1)
                 .frame(height: 40, alignment: .leading)
-                .scaleEffect(mix(1, 0.64, t), anchor: .leading)
+                .scaleEffect(mix(1, 0.62, t), anchor: .leading)
                 .softBlur(still ? 0 : sin(raw * .pi) * 7)
                 .offset(x: mix(20, 74, t), y: screen.top + mix(64, 12, t))
                 .opacity(dropBar ? 0 : 1)
