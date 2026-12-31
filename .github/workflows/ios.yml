@@ -10,6 +10,10 @@ on:
       phone:
         description: The iPhone to take the pictures on
         default: iPhone 16 Pro
+      quick:
+        description: Only look for compile errors
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +24,26 @@ defaults:
     shell: bash -eo pipefail {0}
 
 jobs:
+  check:
+    name: Compile errors
+    if: ${{ inputs.quick }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read all the Swift code
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          FLAGS=(-sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -enable-bare-slash-regex)
+          mkdir module
+          find App -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -module-name MochyIOS -parse-as-library -enable-testing -emit-module -emit-module-path module/MochyIOS.swiftmodule
+          KIT="$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer"
+          for part in Tests UITests; do
+            find $part -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -typecheck -module-name $part -parse-as-library -I module -I "$KIT/usr/lib" -F "$KIT/Library/Frameworks"
+          done
+
   test:
+    if: ${{ !inputs.quick }}
     name: Tests and screenshots (${{ matrix.part }})
     runs-on: macos-15
     timeout-minutes: 50
@@ -84,6 +107,7 @@ jobs:
           retention-days: 7
 
   ipa:
+    if: ${{ !inputs.quick }}
     name: Unsigned IPA
     runs-on: macos-15
     timeout-minutes: 30
