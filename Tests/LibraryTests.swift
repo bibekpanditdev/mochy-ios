@@ -148,7 +148,8 @@ final class LibraryTests: XCTestCase {
 
         let player = PlayerModel(library: library)
         player.play([track], title: "Test")
-        try await Task.sleep(for: .seconds(1))
+        // A cold simulator can take a second to start its first sound.
+        for _ in 0..<50 where player.time <= 0.3 { try await Task.sleep(for: .seconds(0.1)) }
         XCTAssertNil(player.problem)
         XCTAssertTrue(player.isPlaying)
         XCTAssertGreaterThan(player.time, 0.3)

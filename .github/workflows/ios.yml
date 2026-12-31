@@ -35,6 +35,7 @@ jobs:
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           echo "DEVICE=platform=iOS Simulator,id=$PHONE" >> "$GITHUB_ENV"
       - name: Build
+        id: build
         run: |
           xcodebuild build-for-testing -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
@@ -44,6 +45,8 @@ jobs:
             -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSTests \
             -resultBundlePath unit.xcresult | xcbeautify --renderer github-actions
       - name: Screenshots of every screen
+        # A failed unit test must not cost the pictures too.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p shots
           xcrun simctl bootstatus "$PHONE" -b

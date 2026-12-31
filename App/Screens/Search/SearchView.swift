@@ -66,7 +66,7 @@ final class SearchModel {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
         submitted = text
-        if !Prefs.shared.on(.pauseSearches) { history = Array(([query] + history.filter { $0.localizedCaseInsensitiveCompare(query) != .orderedSame }).prefix(10)) }
+        if !Prefs.shared.on(.pauseSearchHistory) { history = Array(([query] + history.filter { $0.localizedCaseInsensitiveCompare(query) != .orderedSame }).prefix(10)) }
         saveHistory()
         task?.cancel()
         youTube = .loading
