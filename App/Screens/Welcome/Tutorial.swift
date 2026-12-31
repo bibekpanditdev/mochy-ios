@@ -132,7 +132,8 @@ private struct TutorialLesson: View {
                 .frame(width: screen.size.width, height: screen.size.height)
                 .scaleEffect(fit, anchor: .topLeading)
                 .frame(width: inner, height: innerHeight, alignment: .topLeading)
-                .accessibilityHidden(noted)
+                // Without a container, "not hidden" would reach every part inside and show the ones that are hidden.
+                .accessibilityElement(children: .contain).accessibilityHidden(noted)
                 .overlay { if noted { note.offset(y: shift).frame(maxWidth: .infinity, maxHeight: .infinity).background(Paper.card).contentShape(Rectangle()).transition(.opacity) } }
                 .background(.black)
                 .clipShape(RoundedRectangle(cornerRadius: 30))
@@ -588,6 +589,7 @@ private struct TutorialEditor: View {
         ZStack(alignment: .top) {
             Color.black
             card(TutorialPlayer(task: nil, hint: hint, record: true), scale).offset(x: w * scale + 18, y: up)
+                .accessibilityElement(children: .ignore).accessibilityHidden(true)
             card(TutorialPlayer(task: task, hint: hint) {
                 withAnimation(Motion.spring(0.88, 210)) { open = true }
                 passed()

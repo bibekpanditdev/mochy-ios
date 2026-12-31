@@ -153,7 +153,14 @@ final class ScreenTests: ScreenCase {
 
     /// A place on the screen, because XCUITest's own press gives up on the tutorial's light spot, which never rests.
     private func spot(_ id: String) -> XCUICoordinate? {
-        guard let place = place(of: id) else { XCTFail("No \(id) on screen"); return nil }
+        // A picture of the whole tree can fail while something moves, then the elements are asked one by one.
+        let frames = place(of: id) == nil ? app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame) : []
+        guard let place = place(of: id) ?? frames.map({ CGPoint(x: $0.midX, y: $0.midY) }).first(where: app.frame.contains) else {
+            var problem = "none"
+            do { _ = try app.snapshot() } catch { problem = "\(error)" }
+            XCTFail("No \(id) on screen. Found at \(frames), snapshot problem: \(problem)")
+            return nil
+        }
         return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y))
     }
 
