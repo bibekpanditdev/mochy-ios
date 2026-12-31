@@ -119,8 +119,9 @@ struct RootView: View {
         case .artist(let name): ArtistPage(name: name)
         case .onlineArtist(let id, let name): ArtistPage(name: name, onlineID: id)
         case .onlinePlaylist(let list): OnlinePage(title: list.title, by: list.by, cover: list.cover, id: list.id) { try await Audius.songs(inPlaylist: list.id) }
-        case .onlineGenre(let name): OnlinePage(title: name) { try await Audius.trending(genre: name) }
-        case .onlineMood(let name): OnlinePage(title: name) { try await Audius.songs(mood: Audius.moods.first { $0.name == name }?.word ?? name) }
+        case .ytmCollection(let col): OnlinePage(title: col.title, by: col.subtitle, cover: col.cover) { try await YouTubeMusic.collection(browseId: col.id) }
+        case .onlineGenre(let name): OnlinePage(title: name) { YouTubeMusic.allowed ? try await YouTubeMusic.genreSongs(name) : try await Audius.trending(genre: name) }
+        case .onlineMood(let name): OnlinePage(title: name) { YouTubeMusic.allowed ? try await YouTubeMusic.moodSongs(name) : try await Audius.songs(mood: Audius.moods.first { $0.name == name }?.word ?? name) }
         case .imported(let service, let lists): ImportedPage(service: service, lists: lists)
         case .playlist(let id): PlaylistPage(id: id)
         case .genre(let name): GenrePage(name: name)

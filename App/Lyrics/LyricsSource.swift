@@ -2,7 +2,7 @@ import Foundation
 
 /// The lyrics services, in the order they are asked. Mochy uses them too. None needs a key.
 enum LyricsSource: String, CaseIterable, Identifiable {
-    case lrcRed = "lrc.red", better = "Better Lyrics", plus = "LyricsPlus", simpMusic = "SimpMusic", unison = "Unison", lrclib = "LRCLIB"
+    case plus = "YouLyPlus", lrcRed = "lrc.red", lrclib = "LRCLIB", better = "Better Lyrics", simpMusic = "SimpMusic", unison = "Unison", youTubeMusic = "YouTube Music", netEase = "NetEase", kuGou = "KuGou"
     var id: String { rawValue }
 
     /// Empty with the lyrics pack off or the app offline.
@@ -20,12 +20,15 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .simpMusic: "https://simpmusic.org"
         case .unison: "https://unison.betterlyrics.org"
         case .lrclib: "https://lrclib.net"
+        case .youTubeMusic: "https://music.youtube.com"
+        case .netEase: "https://music.163.com"
+        case .kuGou: "https://www.kugou.com"
         }
     }
     /// The source code on GitHub, for its star button.
     var project: String? {
         switch self {
-        case .lrcRed: nil
+        case .lrcRed, .youTubeMusic, .netEase, .kuGou: nil
         case .better: "https://github.com/better-lyrics/api"
         case .plus: "https://github.com/ibratabian17/LyricsPlus"
         case .simpMusic: "https://github.com/maxrave-dev/SimpMusic"
@@ -37,10 +40,13 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         switch self {
         case .lrcRed: "A free catalogue of millions of songs, many timed word by word"
         case .better: "Timed syllable by syllable. Has the songs its listeners played before"
-        case .plus: "An open source server that searches several places at once"
+        case .plus: "Open-source YouLyPlus / LyricsPlus server that searches multiple providers"
         case .simpMusic: "Word-synced and line-synced lyrics from SimpMusic's community database"
         case .unison: "Written and voted on by its community"
         case .lrclib: "Free, open lyrics written by its community, most of them timed line by line"
+        case .youTubeMusic: "YouTube Music's own built-in lyrics via InnerTube"
+        case .netEase: "Synced LRC lyrics from NetEase Cloud Music"
+        case .kuGou: "Synced LRC lyrics from KuGou Music"
         }
     }
 
@@ -105,6 +111,14 @@ enum LyricsSource: String, CaseIterable, Identifiable {
             credit.byLink = song.submitter.map { "https://unison.betterlyrics.org/curator/\($0.keyId)" } ?? ""
         case .lrclib:
             text = try await LRCLIB.lyrics(for: track)
+        case .youTubeMusic:
+            text = try await YouTubeMusic.lyrics(for: track)
+        case .netEase:
+            guard named else { return nil }
+            text = try await Self.askNetEase(track)
+        case .kuGou:
+            guard named else { return nil }
+            text = try await Self.askKuGou(track)
         }
         guard let text, !text.isEmpty else { return nil }
         return credit.line + "\n" + text
@@ -226,6 +240,54 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         guard let encoded = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let data = try await fetch("https://api-lyrics.simpmusic.org/v1/\(encoded)", missing: [404], userAgent: "SimpMusicLyrics/1.0") else { return nil }
         return try parseSimpMusic(data, duration: track.duration)
+    }
+
+    // MARK: NetEase & KuGou
+
+    private static func askNetEase(_ track: Track) async throws -> String? {
+        let q = "\(track.title) \(track.artist.split(separator: ",").first ?? "")"
+        guard let searchData = try await fetch("https://music.xianqiao.wang/neteaseapiv2/search", [("keywords", q), ("type", "1"), ("limit", "6")], missing: [400, 404]),
+              let root = (try? JSONSerialization.jsonObject(with: searchData)) as? [String: Any],
+              let songs = (root["result"] as? [String: Any])?["songs"] as? [[String: Any]] else { return nil }
+        let wantTitle = bare(track.title), wantArtist = bare(track.artist)
+        guard let match = songs.first(where: { s in
+            let t = bare(s["name"] as? String ?? "")
+            let arts = (s["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.map(bare)
+            let titleOK = !t.isEmpty && (t == wantTitle || t.contains(wantTitle) || wantTitle.contains(t))
+            let artistOK = wantArtist.isEmpty || arts.contains { !$0.isEmpty && ($0.contains(wantArtist) || wantArtist.contains($0)) }
+            return titleOK && artistOK
+        }), let id = (match["id"] as? NSNumber)?.int64Value else { return nil }
+        guard let lyrData = try await fetch("https://music.xianqiao.wang/neteaseapiv2/lyric", [("id", String(id))], missing: [404]),
+              let lyrObj = (try? JSONSerialization.jsonObject(with: lyrData)) as? [String: Any],
+              let lyric = (lyrObj["lrc"] as? [String: Any])?["lyric"] as? String else { return nil }
+        let trimmed = lyric.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func askKuGou(_ track: Track) async throws -> String? {
+        let firstArtist = track.artist.split(separator: ",").first.map(String.init) ?? track.artist
+        let durMs = track.duration > 0 ? String(Int(track.duration * 1000)) : "0"
+        guard let searchData = try await fetch(
+            "https://krcs.kugou.com/search",
+            [("ver", "1"), ("man", "yes"), ("client", "mobi"), ("keyword", "\(firstArtist) - \(track.title)"), ("duration", durMs)],
+            missing: [400, 404]
+        ),
+        let root = (try? JSONSerialization.jsonObject(with: searchData)) as? [String: Any],
+        let candidates = root["candidates"] as? [[String: Any]],
+        let first = candidates.first,
+        let id = first["id"] as? String,
+        let key = first["accesskey"] as? String, !id.isEmpty, !key.isEmpty else { return nil }
+        guard let dlData = try await fetch(
+            "https://lyrics.kugou.com/download",
+            [("ver", "1"), ("client", "pc"), ("id", id), ("accesskey", key), ("fmt", "lrc"), ("charset", "utf8")],
+            missing: [404]
+        ),
+        let dlObj = (try? JSONSerialization.jsonObject(with: dlData)) as? [String: Any],
+        let b64 = dlObj["content"] as? String,
+        let decoded = Data(base64Encoded: b64),
+        let text = String(data: decoded, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !text.isEmpty else { return nil }
+        return text
     }
 
     // MARK: Answers

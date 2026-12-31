@@ -290,4 +290,28 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertTrue(heard.beat.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
         XCTAssertTrue(heard.bar.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
     }
+
+    // MARK: 9. YouTube Music Quality Picker & 9-Source Lyrics Stack
+
+    func testYouTubeMusicQualityPickerAndLyricsSources() throws {
+        let json = Data("""
+        {
+          "playabilityStatus": {"status": "OK"},
+          "streamingData": {
+            "adaptiveFormats": [
+              {"mimeType": "audio/mp4; codecs=mp4a", "bitrate": 48000, "url": "https://rr1.googlevideo.com/low", "approxDurationMs": "200000"},
+              {"mimeType": "audio/mp4; codecs=mp4a", "bitrate": 128000, "url": "https://rr1.googlevideo.com/mid", "approxDurationMs": "200000"},
+              {"mimeType": "audio/mp4; codecs=mp4a", "bitrate": 256000, "url": "https://rr1.googlevideo.com/high", "approxDurationMs": "200000"}
+            ]
+          }
+        }
+        """.utf8)
+        XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "Low").url.absoluteString, "https://rr1.googlevideo.com/low")
+        XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "Medium").url.absoluteString, "https://rr1.googlevideo.com/mid")
+        XCTAssertEqual(try YouTubeMusic.sound(from: json, quality: "High").url.absoluteString, "https://rr1.googlevideo.com/high")
+        XCTAssertEqual(LyricsSource.allCases.count, 9)
+        XCTAssertTrue(LyricsSource.allCases.contains(.youTubeMusic))
+        XCTAssertTrue(LyricsSource.allCases.contains(.kuGou))
+        XCTAssertTrue(LyricsSource.allCases.contains(.netEase))
+    }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 /// Where songs, lyrics and song facts come from. Mochy calls them modules.
 enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     /// The raw values are also the names in the streaming order.
-    case files = "Your files", monochrome = "Monochrome", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (6 sources)"
+    case files = "Your files", monochrome = "Monochrome", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (9 sources)"
     var id: String { rawValue }
 
     /// Nil for your own files, which need no switch.
@@ -403,6 +403,24 @@ struct ModulePage: View {
         .accessibilityLabel("InnerTubeX").accessibilityValue(prefs.on(.innerTube) ? "On" : "Off").accessibilityAddTraits([.isButton, .isToggle]).accessibilityIdentifier("module-innertube")
         if !prefs.on(.innerTube) {
             WideButton(title: "YouTube API key", dark: true) { router.sheet = .youTubeKey }.accessibilityIdentifier("open-youtube-key").padding(.top, 10)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Streaming quality").type(14, .semibold).foregroundStyle(.white)
+                    Segments(names: ["Auto", "High", "Medium", "Low"], selected: prefs.text(.ytStreamQuality).isEmpty ? "Auto" : prefs.text(.ytStreamQuality)) {
+                        prefs.set(.ytStreamQuality, $0)
+                    }
+                    .frame(height: 36)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Download quality").type(14, .semibold).foregroundStyle(.white)
+                    Segments(names: ["High", "Medium", "Low"], selected: prefs.text(.ytDownloadQuality).isEmpty ? "High" : prefs.text(.ytDownloadQuality)) {
+                        prefs.set(.ytDownloadQuality, $0)
+                    }
+                    .frame(height: 36)
+                }
+            }
+            .padding(14).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 22)).padding(.top, 10)
         }
     }
 }

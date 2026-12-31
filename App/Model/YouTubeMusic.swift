@@ -1,9 +1,7 @@
 import Foundation
 
-/// YouTube Music's songs without a key or an account, asked for the way InnerTubeX does it (GPL-3.0, MetrolistGroup, github.com/MetrolistGroup/innertubex).
-///
-/// YouTube offers no public way to do this, so it can stop working any day. Only plain addresses are used. When YouTube scrambles them,
-/// wants a sign-in or checks for robots, this gives up and the song goes to YouTube's own player.
+/// Full YouTube Music (InnerTube) backend without an API key or account — powers Search (songs, artists, albums, playlists),
+/// Home & regional charts, personalized Quick Picks, Up Next / Radio automix (`RDAMVM`), Browse, Audio playback (`VISIONOS`), and Lyrics.
 enum YouTubeMusic {
     /// YouTube keeps this song to its own player.
     struct Refused: LocalizedError {
@@ -16,48 +14,310 @@ enum YouTubeMusic {
         let length: TimeInterval
     }
 
+    struct YTMArtist: Identifiable, Hashable {
+        let id: String // UC...
+        let name: String
+        let subtitle: String
+        let artwork: String
+        var cover: Cover { URL(string: artwork).map(Cover.remote) ?? .generated(name) }
+    }
+
+    struct YTMCollection: Identifiable, Hashable {
+        let id: String // VL... or MPREb_...
+        let title: String
+        let subtitle: String
+        let artwork: String
+        let isAlbum: Bool
+        var cover: Cover { URL(string: artwork).map(Cover.remote) ?? .generated(title) }
+    }
+
+    struct HomeShelf: Identifiable {
+        var id: String { title }
+        let title: String
+        let collections: [YTMCollection]
+        let tracks: [Track]
+    }
+
+    struct HomeFeedData {
+        let shelves: [HomeShelf]
+        let trending: [Track]
+        let playlists: [YTMCollection]
+        let newReleases: [YTMCollection]
+    }
+
+    struct ArtistDetail {
+        let name: String
+        let artwork: String
+        let songs: [Track]
+        let albums: [YTMCollection]
+    }
+
     static var allowed: Bool { Pref.innerTube.on && Pref.nodeYouTube.on && !Pref.offline.on }
 
+    // MARK: Search (Songs, Artists, Albums, Playlists)
+
     static func songs(_ text: String) async throws -> [Track] {
-        // The last part asks for songs only, without videos, albums and artists.
-        try songs(from: await post("search", web, ["query": text, "params": "EgWKAQIIAWoKEAkQBRAKEAMQBA=="]))
+        try songs(from: await post("search", webClient, ["query": text, "params": "EgWKAQIIAWoKEAkQBRAKEAMQBA=="]))
     }
 
-    static func sound(_ id: String) async throws -> Sound {
+    static func artists(_ text: String) async throws -> [YTMArtist] {
+        let data = try await post("search", webClient, ["query": text, "params": "EgWKAQIgAWoKEAkQChADEAUQBA=="])
+        return parseArtists(from: data)
+    }
+
+    static func albums(_ text: String) async throws -> [YTMCollection] {
+        let data = try await post("search", webClient, ["query": text, "params": "EgWKAQIYAWoKEAkQChADEAUQBA=="])
+        return parseSearchCollections(from: data, isAlbum: true)
+    }
+
+    static func playlists(_ text: String) async throws -> [YTMCollection] {
+        let data = try await post("search", webClient, ["query": text, "params": "EgeKAQQoAEABagoQAxAEEAkQBRAK"])
+        return parseSearchCollections(from: data, isAlbum: false)
+    }
+
+    // MARK: Stream URL Resolution
+
+    static func sound(_ id: String, quality: String? = nil) async throws -> Sound {
         guard id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { throw Refused(reason: "Its address is not valid.") }
-        var client = headset
+        var client = headsetClient
         client["visitorData"] = try await visitor()
-        return try sound(from: await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true]), small: Connection.shared.saving)
+        let picked = quality ?? Pref.ytStreamQuality.text
+        let data = try await post("player", client, ["videoId": id, "contentCheckOk": true, "racyCheckOk": true])
+        return try sound(from: data, quality: picked)
     }
 
-    // MARK: Reading
+    // MARK: Home, Charts, Explore & Personalized Recommendations
+
+    static func home() async throws -> HomeFeedData {
+        async let homeData = try? post("browse", webClient, ["browseId": "FEmusic_home"])
+        async let exploreData = try? post("browse", webClient, ["browseId": "FEmusic_explore"])
+        async let chartsData = try? post("browse", webClient, ["browseId": "FEmusic_charts"])
+
+        var shelves: [HomeShelf] = []
+        var playlists: [YTMCollection] = []
+        var seenPlaylists: Set<String> = []
+        var newReleases: [YTMCollection] = []
+        var trendingTracks: [Track] = []
+
+        if let hd = await homeData, let obj = try? JSONSerialization.jsonObject(with: hd) {
+            let parsed = parseCarouselShelves(in: obj)
+            for shelf in parsed {
+                if !shelf.collections.isEmpty || !shelf.tracks.isEmpty {
+                    shelves.append(shelf)
+                }
+                for col in shelf.collections where !col.isAlbum && seenPlaylists.insert(col.id).inserted {
+                    playlists.append(col)
+                }
+            }
+        }
+
+        if let ed = await exploreData, let obj = try? JSONSerialization.jsonObject(with: ed) {
+            let parsed = parseCarouselShelves(in: obj)
+            for shelf in parsed {
+                if shelf.title.localizedCaseInsensitiveContains("new album") || shelf.title.localizedCaseInsensitiveContains("new release") {
+                    newReleases.append(contentsOf: shelf.collections)
+                    shelves.append(shelf)
+                } else if shelf.title.localizedCaseInsensitiveContains("video") && !shelf.tracks.isEmpty {
+                    trendingTracks.append(contentsOf: shelf.tracks)
+                }
+            }
+        }
+
+        // Pull regional/global top hits from the first Home playlist or Charts playlist so Trending & Hero have playable tracks.
+        var chartPlaylistID: String?
+        if let cd = await chartsData, let obj = try? JSONSerialization.jsonObject(with: cd) {
+            let chartCols = parseCarouselShelves(in: obj).flatMap(\.collections)
+            chartPlaylistID = chartCols.first?.id
+            for col in chartCols where seenPlaylists.insert(col.id).inserted {
+                playlists.append(col)
+            }
+        }
+
+        let seedPlaylistID = playlists.first?.id ?? chartPlaylistID
+        if let pid = seedPlaylistID, let fetched = try? await collection(browseId: pid), !fetched.isEmpty {
+            trendingTracks = fetched
+        }
+        if trendingTracks.count < 12, let cid = chartPlaylistID, cid != seedPlaylistID,
+           let extra = try? await collection(browseId: cid) {
+            var seen = Set(trendingTracks.map(\.id))
+            trendingTracks += extra.filter { seen.insert($0.id).inserted }
+        }
+
+        return HomeFeedData(
+            shelves: shelves,
+            trending: trendingTracks,
+            playlists: Array(playlists.prefix(20)),
+            newReleases: Array(newReleases.prefix(20))
+        )
+    }
+
+    /// YouTube Music's real Up Next / Radio automix (`RDAMVM<videoId>`) returning ~25-50 closely matched songs.
+    static func radio(videoId: String) async throws -> [Track] {
+        guard videoId.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { return [] }
+        let data = try await post("next", webClient, [
+            "videoId": videoId,
+            "playlistId": "RDAMVM\(videoId)",
+            "isAudioOnly": true,
+        ])
+        return parseNextPanelTracks(from: data)
+    }
+
+    /// Resolves a YouTube Music videoId for any track (directly for YT tracks, or by quick search for local/Monochrome/Audius tracks).
+    static func resolveVideoId(for track: Track) async -> String? {
+        if (track.source == .tube || track.source == .youtube),
+           track.location.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil {
+            return track.location
+        }
+        let q = "\(track.title) \(track.artist.split(separator: ",").first ?? "")".trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, let found = try? await songs(q) else { return nil }
+        let wanted = SongList.Wanted(title: track.title, artist: track.artist, list: "")
+        return (SongList.match(wanted, in: found) ?? found.first)?.location
+    }
+
+    /// Builds a personalized "Quick picks / Based on what you listen to" list using YouTube Music's own radio algorithm seeded from recent & top tracks.
+    static func recommendations(from seeds: [Track], limit: Int = 30) async -> [Track] {
+        guard allowed, !seeds.isEmpty else { return [] }
+        let chosen = Array(seeds.filter { $0.source != .demo }.prefix(3))
+        var seedIDs = Set(chosen.map(\.id))
+        var seedVideos: [String] = []
+        for track in chosen {
+            if let vid = await resolveVideoId(for: track), !seedVideos.contains(vid) {
+                seedVideos.append(vid)
+                seedIDs.insert("ytm-\(vid)")
+            }
+        }
+        guard !seedVideos.isEmpty else { return [] }
+
+        var buckets: [[Track]] = []
+        await withTaskGroup(of: [Track].self) { group in
+            for vid in seedVideos {
+                group.addTask { (try? await Self.radio(videoId: vid)) ?? [] }
+            }
+            for await batch in group {
+                if !batch.isEmpty { buckets.append(batch) }
+            }
+        }
+
+        // Interleave recommendations across seeds for variety while avoiding already-seeded tracks.
+        var merged: [Track] = []
+        var seen = seedIDs
+        let maxLen = buckets.map(\.count).max() ?? 0
+        for i in 0..<maxLen {
+            for bucket in buckets where i < bucket.count {
+                let item = bucket[i]
+                if seen.insert(item.id).inserted {
+                    merged.append(item)
+                    if merged.count >= limit { return merged }
+                }
+            }
+        }
+        return merged
+    }
+
+    // MARK: Browse (Artist, Album, Playlist, Mood, Genre)
+
+    static func collection(browseId: String) async throws -> [Track] {
+        let data = try await post("browse", webClient, ["browseId": browseId])
+        let obj = try JSONSerialization.jsonObject(with: data)
+        let header = extractHeaderMetadata(in: obj)
+        return parseBrowseTracks(in: obj, fallbackArtist: header.artist, fallbackAlbum: header.title, fallbackArtwork: header.artwork)
+    }
+
+    static func artist(browseId: String) async throws -> ArtistDetail {
+        let data = try await post("browse", webClient, ["browseId": browseId])
+        let obj = try JSONSerialization.jsonObject(with: data)
+        let header = extractArtistHeader(in: obj)
+        var tracks = parseBrowseTracks(in: obj, fallbackArtist: header.name, fallbackAlbum: "", fallbackArtwork: header.artwork)
+
+        // Follow the artist's "Songs" shelf browseId (VLOLAK5uy_...) for the full top-songs list when present.
+        if let moreID = findArtistSongsBrowseId(in: obj),
+           let full = try? await collection(browseId: moreID), !full.isEmpty {
+            tracks = full
+        }
+
+        let albums = parseCarouselShelves(in: obj)
+            .flatMap(\.collections)
+            .filter { $0.isAlbum || $0.id.hasPrefix("MPREb_") }
+
+        return ArtistDetail(name: header.name, artwork: header.artwork, songs: tracks, albums: albums)
+    }
+
+    static func genreSongs(_ genre: String) async throws -> [Track] {
+        // Search YouTube Music for top songs in this genre; pull a curated playlist if available for rich variety.
+        async let direct = try? songs("\(genre) top hits")
+        async let lists = try? playlists("\(genre) hits")
+        var out: [Track] = []
+        if let firstList = await lists?.first, let listTracks = try? await collection(browseId: firstList.id) {
+            out.append(contentsOf: listTracks)
+        }
+        if let d = await direct {
+            var seen = Set(out.map(\.id))
+            out.append(contentsOf: d.filter { seen.insert($0.id).inserted })
+        }
+        return Array(out.prefix(40))
+    }
+
+    static func moodSongs(_ mood: String) async throws -> [Track] {
+        async let lists = try? playlists("\(mood) music")
+        async let direct = try? songs("\(mood) vibes")
+        var out: [Track] = []
+        if let firstList = await lists?.first, let listTracks = try? await collection(browseId: firstList.id) {
+            out.append(contentsOf: listTracks)
+        }
+        if let d = await direct {
+            var seen = Set(out.map(\.id))
+            out.append(contentsOf: d.filter { seen.insert($0.id).inserted })
+        }
+        return Array(out.prefix(40))
+    }
+
+    // MARK: Built-in YouTube Music Lyrics
+
+    static func lyrics(videoId: String) async throws -> String? {
+        guard allowed, videoId.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { return nil }
+        let nextData = try await post("next", webClient, ["videoId": videoId, "isAudioOnly": true])
+        let nextObj = try JSONSerialization.jsonObject(with: nextData)
+        guard let lyricsBrowseId = findLyricsBrowseId(in: nextObj) else { return nil }
+        let browseData = try await post("browse", webClient, ["browseId": lyricsBrowseId])
+        let browseObj = try JSONSerialization.jsonObject(with: browseData)
+        return findDescriptionText(in: browseObj)
+    }
+
+    static func lyrics(for track: Track) async throws -> String? {
+        guard let vid = await resolveVideoId(for: track) else { return nil }
+        return try await lyrics(videoId: vid)
+    }
+
+    // MARK: Parsing
 
     static func songs(from data: Data) throws -> [Track] {
-        rows(in: try JSONSerialization.jsonObject(with: data)).compactMap { row in
-            let columns = (row["flexColumns"] as? [[String: Any]] ?? []).map { column -> String in
-                let text = (column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any]
-                return (text?["runs"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
-            }
-            guard let id = (row["playlistItemData"] as? [String: Any])?["videoId"] as? String, columns.count > 1, !columns[0].isEmpty else { return nil }
-            // "Artist • Album • 2:54"
-            var facts = columns[1].components(separatedBy: " • ")
-            let length = facts.last.flatMap(seconds) ?? 0
-            if length > 0 { facts.removeLast() }
-            let thumbnail = (row["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any]
-            let pictures = (thumbnail?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
-            let cover = (pictures?.last?["url"] as? String ?? "").replacing(/=w\d+-h\d+/, with: "=w544-h544")
-            return Track(id: "ytm-\(id)", title: columns[0], artist: facts.first ?? "", album: facts.count > 1 ? facts[1] : "", duration: length,
-                         source: .tube, location: id, artwork: cover)
-        }
-        .filter { !Pref.hides($0.artist) }
+        parseBrowseTracks(in: try JSONSerialization.jsonObject(with: data), fallbackArtist: "", fallbackAlbum: "", fallbackArtwork: "")
     }
 
-    /// The best sound an iPhone can play, or the smallest one to save data.
+    /// Picks the best audio stream for the requested quality (`Auto`, `High`, `Medium`, `Low`).
     static func sound(from data: Data, small: Bool = false) throws -> Sound {
+        try sound(from: data, quality: small ? "Low" : "High")
+    }
+
+    static func sound(from data: Data, quality: String) throws -> Sound {
         let reply = try JSONDecoder().decode(Reply.self, from: data)
         guard reply.playabilityStatus?.status == "OK" else { throw Refused(reason: reply.playabilityStatus?.reason ?? "") }
-        let sounds = (reply.streamingData?.adaptiveFormats ?? []).filter { $0.mimeType.hasPrefix("audio/mp4") && $0.address != nil }.sorted { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
-        guard let pick = small ? sounds.first : sounds.last, let url = pick.address else { throw Refused(reason: "It plays only in YouTube's own player.") }
+        let sounds = (reply.streamingData?.adaptiveFormats ?? [])
+            .filter { $0.mimeType.hasPrefix("audio/mp4") && $0.address != nil }
+            .sorted { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
+        guard !sounds.isEmpty else { throw Refused(reason: "It plays only in YouTube's own player.") }
+        let pick: Reply.Format
+        switch quality {
+        case "Low":
+            pick = sounds.first!
+        case "Medium":
+            pick = sounds[sounds.count / 2]
+        case "High":
+            pick = sounds.last!
+        default: // Auto
+            pick = Connection.shared.saving ? sounds.first! : sounds.last!
+        }
+        guard let url = pick.address else { throw Refused(reason: "It plays only in YouTube's own player.") }
         return Sound(url: url, length: (Double(pick.approxDurationMs ?? "") ?? 0) / 1000)
     }
 
@@ -75,34 +335,297 @@ enum YouTubeMusic {
         var streamingData: Streams?
     }
 
-    /// The songs lie deep in the reply, and the way there changes often.
+    private static func parseBrowseTracks(in node: Any, fallbackArtist: String, fallbackAlbum: String, fallbackArtwork: String) -> [Track] {
+        var seen: Set<String> = []
+        return rows(in: node).compactMap { row -> Track? in
+            let flexCols = (row["flexColumns"] as? [[String: Any]] ?? [])
+            let columns = flexCols.map { column -> String in
+                let text = (column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any]
+                return runsText(text)
+            }
+            let fixedCols = (row["fixedColumns"] as? [[String: Any]] ?? []).map { column -> String in
+                let text = (column["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any])?["text"] as? [String: Any]
+                return runsText(text)
+            }
+            let id = (row["playlistItemData"] as? [String: Any])?["videoId"] as? String
+                ?? (((row["overlay"] as? [String: Any])?["musicItemThumbnailOverlayRenderer"] as? [String: Any])?["content"] as? [String: Any])
+                    .flatMap { ($0["musicPlayButtonRenderer"] as? [String: Any])?["playNavigationEndpoint"] as? [String: Any] }
+                    .flatMap { ($0["watchEndpoint"] as? [String: Any])?["videoId"] as? String }
+            guard let id, !id.isEmpty, seen.insert(id).inserted, !columns.isEmpty, !columns[0].isEmpty else { return nil }
+
+            // Extract artist browseId (UC...) if embedded in flex column runs.
+            var artistID = ""
+            for col in flexCols.dropFirst() {
+                if let runs = ((col["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any])?["runs"] as? [[String: Any]] {
+                    for run in runs {
+                        if let bid = ((run["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                           bid.hasPrefix("UC") {
+                            artistID = bid
+                            break
+                        }
+                    }
+                }
+                if !artistID.isEmpty { break }
+            }
+
+            var facts = (columns.count > 1 ? columns[1] : "").components(separatedBy: " • ").filter { !$0.isEmpty }
+            var length: TimeInterval = fixedCols.compactMap(seconds).first ?? 0
+            if let lastSec = facts.last.flatMap(seconds) {
+                if length == 0 { length = lastSec }
+                facts.removeLast()
+            }
+            // Drop play-count strings like "1.1B plays" from artist/album slots.
+            facts.removeAll { $0.localizedCaseInsensitiveContains(" plays") || $0.localizedCaseInsensitiveContains(" views") }
+            let artist = facts.first ?? fallbackArtist
+            let album = facts.count > 1 ? facts[1] : fallbackAlbum
+            let cover = bestThumb(in: row) ?? fallbackArtwork
+            return Track(
+                id: "ytm-\(id)",
+                title: columns[0],
+                artist: artist.isEmpty ? "Unknown artist" : artist,
+                album: album,
+                duration: length,
+                source: .tube,
+                location: id,
+                artistID: artistID,
+                artwork: cover
+            )
+        }
+        .filter { !Pref.hides($0.artist) }
+    }
+
+    private static func parseNextPanelTracks(from data: Data) -> [Track] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        var seen: Set<String> = []
+        return findObjects(named: "playlistPanelVideoRenderer", in: obj).compactMap { row -> Track? in
+            guard let id = row["videoId"] as? String, !id.isEmpty, seen.insert(id).inserted else { return nil }
+            let title = runsText(row["title"] as? [String: Any])
+            guard !title.isEmpty else { return nil }
+            let shortArtist = runsText(row["shortBylineText"] as? [String: Any])
+            let longRuns = (row["longBylineText"] as? [String: Any])?["runs"] as? [[String: Any]] ?? []
+            var artistID = ""
+            for run in longRuns {
+                if let bid = ((run["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                   bid.hasPrefix("UC") {
+                    artistID = bid
+                    break
+                }
+            }
+            let longParts = runsText(row["longBylineText"] as? [String: Any]).components(separatedBy: " • ")
+            let artist = !shortArtist.isEmpty ? shortArtist : (longParts.first ?? "Unknown artist")
+            let album = longParts.count > 1 ? longParts[1] : ""
+            let dur = seconds(runsText(row["lengthText"] as? [String: Any])) ?? 0
+            let thumbs = (row["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
+            let cover = upgradedThumb((thumbs?.last?["url"] as? String) ?? "")
+            return Track(
+                id: "ytm-\(id)",
+                title: title,
+                artist: artist,
+                album: album,
+                duration: dur,
+                source: .tube,
+                location: id,
+                artistID: artistID,
+                artwork: cover
+            )
+        }
+        .filter { !Pref.hides($0.artist) }
+    }
+
+    private static func parseArtists(from data: Data) -> [YTMArtist] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        var seen: Set<String> = []
+        return rows(in: obj).compactMap { row -> YTMArtist? in
+            guard let bid = ((row["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                  bid.hasPrefix("UC"), seen.insert(bid).inserted else { return nil }
+            let cols = (row["flexColumns"] as? [[String: Any]] ?? []).map {
+                runsText(($0["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any])
+            }
+            guard let name = cols.first, !name.isEmpty, !Pref.hides(name) else { return nil }
+            let sub = cols.count > 1 ? cols[1] : "Artist"
+            return YTMArtist(id: bid, name: name, subtitle: sub, artwork: bestThumb(in: row) ?? "")
+        }
+    }
+
+    private static func parseSearchCollections(from data: Data, isAlbum: Bool) -> [YTMCollection] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        var seen: Set<String> = []
+        return rows(in: obj).compactMap { row -> YTMCollection? in
+            guard let bid = ((row["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                  !bid.isEmpty, seen.insert(bid).inserted else { return nil }
+            let cols = (row["flexColumns"] as? [[String: Any]] ?? []).map {
+                runsText(($0["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any])?["text"] as? [String: Any])
+            }
+            guard let title = cols.first, !title.isEmpty else { return nil }
+            let sub = cols.count > 1 ? cols[1] : (isAlbum ? "Album" : "Playlist")
+            return YTMCollection(id: bid, title: title, subtitle: sub, artwork: bestThumb(in: row) ?? "", isAlbum: isAlbum)
+        }
+    }
+
+    private static func parseCarouselShelves(in obj: Any) -> [HomeShelf] {
+        let carousels = findObjects(named: "musicCarouselShelfRenderer", in: obj)
+        var shelves: [HomeShelf] = []
+        for shelf in carousels {
+            let hdr = (shelf["header"] as? [String: Any])?["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
+            let title = runsText(hdr?["title"] as? [String: Any])
+            guard !title.isEmpty else { continue }
+            let contents = shelf["contents"] as? [[String: Any]] ?? []
+            var collections: [YTMCollection] = []
+            var tracks: [Track] = []
+            var seenCols: Set<String> = []
+            var seenTracks: Set<String> = []
+
+            for item in contents {
+                if let two = item["musicTwoRowItemRenderer"] as? [String: Any] {
+                    let itemTitle = runsText(two["title"] as? [String: Any])
+                    let subtitle = runsText(two["subtitle"] as? [String: Any])
+                    let nav = two["navigationEndpoint"] as? [String: Any]
+                    let art = bestTwoRowThumb(in: two)
+                    if let vid = (nav?["watchEndpoint"] as? [String: Any])?["videoId"] as? String,
+                       !vid.isEmpty, !itemTitle.isEmpty, seenTracks.insert(vid).inserted {
+                        let artist = subtitle.components(separatedBy: " • ").first ?? ""
+                        tracks.append(Track(id: "ytm-\(vid)", title: itemTitle, artist: artist.isEmpty ? "YouTube Music" : artist, source: .tube, location: vid, artwork: art))
+                    } else if let bid = (nav?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+                              !bid.isEmpty, !itemTitle.isEmpty, !bid.hasPrefix("UC"), seenCols.insert(bid).inserted {
+                        let isAlb = bid.hasPrefix("MPREb_") || subtitle.localizedCaseInsensitiveContains("Album") || subtitle.localizedCaseInsensitiveContains("Single") || subtitle.localizedCaseInsensitiveContains("EP")
+                        collections.append(YTMCollection(id: bid, title: itemTitle, subtitle: subtitle, artwork: art, isAlbum: isAlb))
+                    }
+                } else if item["musicResponsiveListItemRenderer"] != nil {
+                    let parsed = parseBrowseTracks(in: item, fallbackArtist: "", fallbackAlbum: "", fallbackArtwork: "")
+                    for t in parsed where seenTracks.insert(t.location).inserted { tracks.append(t) }
+                }
+            }
+            if !collections.isEmpty || !tracks.isEmpty {
+                shelves.append(HomeShelf(title: title, collections: collections, tracks: tracks))
+            }
+        }
+        return shelves
+    }
+
+    private static func extractHeaderMetadata(in obj: Any) -> (title: String, artist: String, artwork: String) {
+        if let hdr = findObjects(named: "musicResponsiveHeaderRenderer", in: obj).first ?? findObjects(named: "musicDetailHeaderRenderer", in: obj).first {
+            let title = runsText(hdr["title"] as? [String: Any])
+            let strap = runsText(hdr["straplineTextOne"] as? [String: Any])
+            let sub = runsText(hdr["subtitle"] as? [String: Any])
+            let artist = !strap.isEmpty ? strap : (sub.components(separatedBy: " • ").dropFirst().first ?? "")
+            let art = bestThumb(in: hdr) ?? ""
+            return (title, artist, art)
+        }
+        return ("", "", "")
+    }
+
+    private static func extractArtistHeader(in obj: Any) -> (name: String, artwork: String) {
+        if let hdr = findObjects(named: "musicImmersiveHeaderRenderer", in: obj).first ?? findObjects(named: "musicVisualHeaderRenderer", in: obj).first {
+            let name = runsText(hdr["title"] as? [String: Any])
+            let art = bestThumb(in: hdr) ?? ""
+            return (name, art)
+        }
+        return ("", "")
+    }
+
+    private static func findArtistSongsBrowseId(in obj: Any) -> String? {
+        for shelf in findObjects(named: "musicShelfRenderer", in: obj) {
+            if let bid = ((shelf["bottomEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+               !bid.isEmpty {
+                return bid
+            }
+        }
+        return nil
+    }
+
+    private static func findLyricsBrowseId(in obj: Any) -> String? {
+        for tab in findObjects(named: "tabRenderer", in: obj) {
+            if let bid = ((tab["endpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+               bid.hasPrefix("MPLYt") {
+                return bid
+            }
+        }
+        return nil
+    }
+
+    private static func findDescriptionText(in obj: Any) -> String? {
+        for shelf in findObjects(named: "musicDescriptionShelfRenderer", in: obj) {
+            let text = runsText(shelf["description"] as? [String: Any]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func runsText(_ dict: [String: Any]?) -> String {
+        (dict?["runs"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined()
+    }
+
+    private static func bestThumb(in dict: [String: Any]) -> String? {
+        let renderer = (dict["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any]
+        let pictures = (renderer?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
+        guard let url = pictures?.last?["url"] as? String, !url.isEmpty else { return nil }
+        return upgradedThumb(url)
+    }
+
+    private static func bestTwoRowThumb(in dict: [String: Any]) -> String {
+        let renderer = (dict["thumbnailRenderer"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any]
+        let pictures = (renderer?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
+        return upgradedThumb((pictures?.last?["url"] as? String) ?? "")
+    }
+
+    private static func upgradedThumb(_ raw: String) -> String {
+        raw.replacing(/=w\d+-h\d+/, with: "=w544-h544")
+    }
+
     private static func rows(in node: Any) -> [[String: Any]] {
-        if let list = node as? [Any] { return list.flatMap(rows) }
+        findObjects(named: "musicResponsiveListItemRenderer", in: node)
+    }
+
+    private static func findObjects(named key: String, in node: Any) -> [[String: Any]] {
+        if let list = node as? [Any] { return list.flatMap { findObjects(named: key, in: $0) } }
         guard let box = node as? [String: Any] else { return [] }
-        if let row = box["musicResponsiveListItemRenderer"] as? [String: Any] { return [row] }
-        return box.values.flatMap(rows)
+        var out: [[String: Any]] = []
+        if let hit = box[key] as? [String: Any] { out.append(hit) }
+        for (k, v) in box where k != key {
+            out.append(contentsOf: findObjects(named: key, in: v))
+        }
+        return out
     }
 
     /// Reads 2:54 and 1:02:03.
     private static func seconds(_ clock: String) -> TimeInterval? {
-        let parts = clock.split(separator: ":").map { Double($0) }
+        let trimmed = clock.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: ":").map { Double($0) }
         guard parts.count > 1, !parts.contains(nil) else { return nil }
         return parts.reduce(0) { $0 * 60 + ($1 ?? 0) }
     }
 
     // MARK: Asking
 
-    private static let web: [String: Any] = ["clientName": "WEB_REMIX", "clientVersion": "1.20260707.12.00", "hl": "en", "gl": "US"]
-    /// YouTube's app for Apple's headset, the one that gets plain addresses for a sound an iPhone can play.
-    private static let headset: [String: Any] = ["clientName": "VISIONOS", "clientVersion": "1.02", "osName": "visionOS", "osVersion": "26.5.23O471",
-                                                 "deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "hl": "en", "gl": "US"]
+    private static var regionCode: String {
+        let code = (Locale.current.region?.identifier ?? "US").uppercased()
+        return code.count == 2 && code.allSatisfy(\.isASCII) ? code : "US"
+    }
 
-    /// The number YouTube gives to a visitor without an account. Forgotten when the app closes.
+    private static var languageCode: String {
+        let code = (Locale.current.language.languageCode?.identifier ?? "en").lowercased()
+        return code.count == 2 && code.allSatisfy(\.isASCII) ? code : "en"
+    }
+
+    private static var webClient: [String: Any] {
+        ["clientName": "WEB_REMIX", "clientVersion": "1.20260707.12.00", "hl": languageCode, "gl": regionCode]
+    }
+
+    /// YouTube's app for Apple's headset, which gets plain direct audio URLs an iPhone can play in the background.
+    private static var headsetClient: [String: Any] {
+        [
+            "clientName": "VISIONOS", "clientVersion": "1.02",
+            "osName": "visionOS", "osVersion": "26.5.23O471",
+            "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+            "hl": languageCode, "gl": regionCode,
+        ]
+    }
+
     @MainActor private static var known: String?
     @MainActor private static func visitor() async throws -> String {
         if let known { return known }
         struct Answer: Decodable { struct Context: Decodable { var visitorData: String }; var responseContext: Context }
-        let number = try JSONDecoder().decode(Answer.self, from: await post("visitor_id", web, [:])).responseContext.visitorData
+        let number = try JSONDecoder().decode(Answer.self, from: await post("visitor_id", webClient, [:])).responseContext.visitorData
         known = number
         return number
     }
@@ -112,7 +635,8 @@ enum YouTubeMusic {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/\(path)?prettyPrint=false")!, timeoutInterval: Pref.wait)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("MochyIOS/0.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.httpBody = try JSONSerialization.data(withJSONObject: body.merging(["context": ["client": client]]) { $1 })
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
