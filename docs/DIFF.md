@@ -32,6 +32,8 @@ These show dimmed, with the reason, where Mochy has them.
 | App Manager | Boxes can be moved, but cables can't be pulled to another socket. |
 | Pages of Settings | A page opened from a tile grows out of it. The others slide in the way every iPhone page does. |
 | AutoEQ | No strip of letters beside the list. The search finds a model faster. |
+| Welcome tutorial | Made-up songs and drawn covers. Mochy shows real records, whose covers aren't Mochy's to give. |
+| Service logos | Coloured tiles with plain icons, because the logos belong to the services. |
 
 ## Rounds
 
@@ -74,3 +76,36 @@ Each round puts simulator screenshots (iPhone 16 Pro, iOS 18.5) next to frames o
 | Lyrics | After a break the current line stood 40 too high, and it moved with the length of the line before. | `LyricsInterludeDots.kt` | Yes |
 | Lyrics, queue | The card at the bottom showed its line in plain white and cut long lines off. In Mochy the words light up and the line slides along. | `MiniLyricsTicker.kt` | Yes |
 | Search | "Hip-Hop/Rap" still ran under the pictures after round 1. | | Yes, it breaks after the slash |
+
+Rounds 4 to 6 use the full tour of Mochy 10.6.7, page by page.
+
+### Round 4
+
+| Screen | Difference | Source | Fixed |
+| --- | --- | --- | --- |
+| Audio Lab | Equalizer, effects, transition and Audio Pass were lists of sliders. Mochy has a graph to drag, cards and a chain of boxes. | `ui/screens/audiolab/` | Yes, rebuilt |
+| App Manager | Didn't use the whole screen, title and map were missing. | `appmanager/` | Yes |
+| Settings pages | Headers and the import banner were wider than the screen. | | Yes |
+| Tabs, lyrics | Pages didn't slide with the tabs, lines moved all at once. | `LyricsStagger.kt` | Yes |
+| Cards | A page opened from a tile slid in. In Mochy the tile grows into it. | `ContainerTransform.kt` | Yes |
+
+### Round 5
+
+| Screen | Difference | Source | Fixed |
+| --- | --- | --- | --- |
+| Audio Lab | Headings too tight and too high. | `AudioLabKit.kt` | Yes |
+| Every sheet | Handle too bright and too low, wrong height. | `PopupSheet.kt`, `SheetHandle.kt` | Yes, one sheet for all |
+| Module Store | Welcome title 29 instead of 34, wrong greys, picture cut off. | `ModuleStoreGate.kt` | Yes |
+| Settings, stats | A finger on a slider or a chart kept the page from scrolling. | | Yes |
+| iPod | Its screen was larger than the frame, and the arrow was Apple's. | Recording | Yes |
+
+### Round 6
+
+| Screen | Difference | Source | Fixed |
+| --- | --- | --- | --- |
+| Every page | Small text 8 % too small and too loose, see UI_SPEC.md, section 17. | Recording | Yes, in one place |
+| Settings pages | Titles 28 instead of 32. | `SubSettingsScaffold.kt` | Yes |
+| Storage | A plain list. Mochy has one bar, sentences and coloured parts. It also had a button Mochy doesn't have. | `settings/storage/` | Yes, rebuilt |
+| Module Manager, Integrations | Rows and titles too small. | `settings/modules/` | Yes |
+| Tutorial | Showed the app's own player. Mochy draws a phone that slides to the part it explains. | `TutorialPages.kt`, `TutorialPlayer.kt` | Yes, rebuilt |
+| Welcome pages | Sizes, order of the services, badges and the terms card. | `setup/onboarding/` | Yes |

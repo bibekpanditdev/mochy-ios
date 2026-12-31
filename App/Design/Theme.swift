@@ -30,7 +30,6 @@ enum Theme {
     static let chipSelected = Color(hex: 0x3D3D41)
     static let settingsCard = Color(hex: 0x171718)
     static let profileCard = Color(hex: 0x131313)
-    static let sheet = Color(hex: 0x1A1A1C)
     /// The sheet behind a menu and the cards on it.
     static let menu = Color(hex: 0x0B0B0C)
     static let menuCard = Color(hex: 0x161619)

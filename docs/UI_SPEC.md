@@ -282,6 +282,8 @@ Mochy has around 270,000 lines of UI code. These are outside the request: other 
 
 Android 15, Mochy 10.6.7, 1080×2400 at 440 dpi (393×873 dp), system font scale 1.1. Where this section and the ones above disagree, this one is right.
 
+Android enlarges small text more than headings. Measured against the full tour by fitting rendered Inter to its frames: text up to 14 sp is shown 8 % larger than the source says, falling to 0 % at 24 sp. Letters stand −0.05em apart wherever the source sets nothing else. The app does the same in `Theme.swift` (`MochyType`), so sizes in the code are Mochy's own.
+
 - **Mini player:** 24 from both sides, 64 high, corner 20 (not a capsule), cover corner 9. Title and artist are both near white.
 - **Home banner:** no page dots. Labels seen: "On repeat", "From your playlists", "Gacha here!".
 - **Playlist:** play pill 94×33, then round 33pt buttons 4 apart: shuffle, search, save. Below them a sort menu, "custom order", 13 semibold. Row covers have corner 5. The second line is "artist • length". Back and more sit in dark 30pt circles.
@@ -336,10 +338,10 @@ A 5:49 recording of a first start and every page of Settings, kept on the PC onl
 | Page | What it looks like | Source |
 | --- | --- | --- |
 | Page change | A tapped card or tile grows into its page. Going back shrinks it again. | `component/ContainerTransform.kt` |
-| Welcome | Nine sheets on `#1C1C1C`, corner 32: hello, terms, two questions, import, profile with an ID card, style packs, permissions. Then three lessons on the real player. | `screens/setup/onboarding/` |
+| Welcome | Nine sheets on `#1C1C1C`, corner 32: hello, terms, two questions, import, profile with an ID card, style packs, permissions. Then three lessons on a drawn phone: hold the cover, the four gestures, the menu. A note says what to do for 2 seconds, then the view slides to the part that matters. The arrow opens once the lesson is done. | `screens/setup/onboarding/` |
 | Mochy tab | ID card on dots. Pulled down it turns over and can be scratched. The bar then reads "Hello again, name!". | `screens/settings/ProfileScreen.kt` |
 | Settings | Mark, title 34, search field 48. Folds into a search field beside the picture. Tiles or a list, chosen at the end. | `screens/settings/MochySettingsScreen.kt`, `SettingsGridView.kt` |
-| Every page below | Round back button 40 at 20, title 28 that shrinks to 18 beside it, search field 52 that folds into a round button. | `component/SubSettingsScaffold.kt` |
+| Every page below | Round back button 40 at 20, title 32 that shrinks to 18 beside it, search field 52 that folds into a round button. | `component/SubSettingsScaffold.kt` |
 | Audio Lab | See below. Equalizer with a draggable curve, Audio FX cards, Transition with its two curves, Audio Pass as a chain of boxes. | `screens/audiolab/`, `screens/equalizer/` |
 | Customize | Cards with a live preview each: icons, font, corners, player, playlist and home styles, blur, animation, lyrics, gestures. | `screens/gesture/GestureScreen.kt` and its neighbours |
 | App Manager | A map of boxes and lines to drag and zoom. A box switches its part of the app off. | `screens/settings/appmanager/` |

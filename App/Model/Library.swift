@@ -150,11 +150,6 @@ final class Library {
         save()
     }
 
-    func forgetLyrics() {
-        storedTracks.values.forEach { $0.lyrics = nil }
-        save()
-    }
-
     // MARK: Playlists
 
     func playlist(_ id: UUID) -> Playlist? { playlists.first { $0.id == id } }

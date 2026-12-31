@@ -72,7 +72,6 @@ struct StorageView: View {
                 button("Remove all downloads", red: true, off: own.isEmpty) { asking = .music }
                 button("Remove all music & cover cache", red: true) { clearCache() }
                 button("Clear local song covers", detail: use.map { "\(bytes($0.covers)) of pictures saved from your music files" }, red: true, off: !own.contains { !$0.artwork.isEmpty }) { asking = .covers }
-                button("Clear saved lyrics", red: true) { library.forgetLyrics(); router.say("Saved lyrics cleared") }
                 button("Clear Canvas GIFs", detail: "No GIFs saved", red: true, off: true) {}
                 button("Clear animated covers", detail: "Nothing kept", red: true, off: true) {}
                 button("Manage downloads", off: own.isEmpty) { router.open(.songs) }
