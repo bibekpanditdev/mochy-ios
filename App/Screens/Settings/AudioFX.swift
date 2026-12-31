@@ -176,10 +176,10 @@ struct AudioFXView: View {
             LabToggle("Audio normalization", .normalize)
             if prefs.on(.normalize) {
                 LabPanel {
-                    LabCaption("Every song as loud as the last")
+                    LabCaption("ReplayGain")
                     chips(["Track", "Album"], prefs.text(.normalizeMode)) { prefs.set(.normalizeMode, $0) }
                     LabSlider("Preamp", .preamp, -6...6, step: 0.5) { Lab.signed($0) + " dB" }
-                    LabNote("Mochy listens to a song and evens it out as it plays. Track keeps every song level, Album keeps an album's quiet and loud songs as mastered.")
+                    LabNote("A song needs no ReplayGain tag for this: Mochy listens to it and evens it out as it plays. Track keeps every song level, Album keeps an album's quiet and loud songs as mastered.")
                 }
                 .padding(.top, 10).transition(.opacity)
             }
