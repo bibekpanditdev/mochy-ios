@@ -136,19 +136,16 @@ enum Monochrome {
     static var allServers: [Server] { loadCustomServers() + [defaultServer] }
 
     /// Falls back to YouTube Music (no API key) or Audius (no API key) when a Monochrome track cannot open yet.
-    static func fallbackSound(for track: Track) async -> (url: URL, length: TimeInterval, source: String)? {
+    static func fallbackSound(for track: Track, allowHLS: Bool = true) async -> (url: URL, length: TimeInterval, source: String, headers: [String: String], isHLS: Bool)? {
         let query = "\(track.title) \(track.artist.split(separator: ",").first ?? "")".trimmingCharacters(in: .whitespaces)
         let wanted = SongList.Wanted(title: track.title, artist: track.artist, list: "")
-        if YouTubeMusic.allowed, let hits = try? await YouTubeMusic.songs(query) {
-            let pick = SongList.match(wanted, in: hits) ?? hits.first
-            if let pick, let sound = try? await YouTubeMusic.sound(pick.location) {
-                return (sound.url, sound.length > 0 ? sound.length : pick.duration, "YouTube")
-            }
+        if YouTubeMusic.allowed, let sound = try? await YouTubeMusic.sound(for: track, allowHLS: allowHLS) {
+            return (sound.url, sound.length > 0 ? sound.length : track.duration, "YouTube", sound.headers, sound.isHLS)
         }
         if Audius.allowed, let hits = try? await Audius.songs(query) {
             let pick = SongList.match(wanted, in: hits) ?? hits.first
             if let pick, let url = Audius.stream(pick.location) {
-                return (url, pick.duration, "Audius")
+                return (url, pick.duration, "Audius", [:], false)
             }
         }
         return nil

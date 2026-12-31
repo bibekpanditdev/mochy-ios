@@ -104,6 +104,7 @@ final class PlayerModel {
 
     func resume() {
         guard current != nil else { return }
+        interrupted = false
         guard let source else { return start() }
         if !source.playsInBackground {
             guard active else { return }
@@ -116,6 +117,7 @@ final class PlayerModel {
 
     /// `now` is for calls and pulled-out headphones: there is no time for a fade.
     func pause(now: Bool = false) {
+        if !now { interrupted = false }
         if !now, let stream = source as? StreamSource { stream.pauseSoftly() } else { source?.pause() }
     }
 
@@ -358,6 +360,8 @@ final class PlayerModel {
         case .speed:
             let new = Float(pref.number)
             if new != rate { rate = new; source?.setRate(new); publish() }
+        case .mixWithOthers:
+            try? stream.applyAudioSession()
         case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
         case .islandLyrics, .lockScreenStyle:
