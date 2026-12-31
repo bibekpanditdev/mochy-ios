@@ -52,6 +52,13 @@ final class LyricsModel {
     /// What is being sung right now.
     var line: String { if case .synced(let lines) = state, let current { lines[current].text } else { "" } }
 
+    /// The line being sung, and the part of it that fits on the small island.
+    func sung(at time: TimeInterval) -> (line: String, piece: String) {
+        guard case .synced(let lines) = state, let current else { return ("", "") }
+        let line = lines[current]
+        return (line.text, line.piece(at: time, until: current + 1 < lines.count ? lines[current + 1].time : line.time + 5))
+    }
+
     func retry() { load(track) }
 
     /// Takes the lyrics picked by hand.

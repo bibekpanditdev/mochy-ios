@@ -35,7 +35,7 @@ enum SwipeAction: String, CaseIterable, Identifiable {
             library.toggleLike(track)
             router.say(had ? "Removed from liked" : "Added to liked")
         case .queue: player.enqueue(track); router.say("Added to the queue")
-        case .download: download([track], library, router)
+        case .download: startDownload([track], library, router)
         case .next: player.playNext(track); router.say("Playing next")
         case .playlist: router.menu = MenuTarget(track: track, choosingPlaylist: true)
         case .details: router.menu = MenuTarget(track: track)
@@ -44,7 +44,7 @@ enum SwipeAction: String, CaseIterable, Identifiable {
 }
 
 /// Saves the songs that may be saved and says how it went.
-@MainActor func download(_ tracks: [Track], _ library: Library, _ router: Router) {
+@MainActor func startDownload(_ tracks: [Track], _ library: Library, _ router: Router) {
     if tracks.contains(where: { Downloads.never($0) == nil && Downloads.shared.files[$0.id] == nil }) { router.say("Downloading") }
     Task { router.say(await Downloads.shared.save(tracks, in: library)) }
 }

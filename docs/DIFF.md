@@ -13,6 +13,7 @@ These show dimmed, with the reason, where Mochy has them.
 | 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Drawn, dimmed. They need Mochy's own sound engine or Android's USB access. The first choice under Transition is Auto Crossfade, not CrossMix. |
 | Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |
 | Floating lyrics, own lock screen, transparent icons, app language | An iPhone app can't draw over other apps or replace the lock screen. The app is in English. |
+| Lyrics on the island | Built as a Live Activity: the Dynamic Island and the lock screen. It stays through a pause behind other apps, because an iPhone app can only start one while it is on the screen. |
 | Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, five lyrics services and ListenBrainz are built in as modules. |
 | Translated lyrics | The iPhone's own translation opens from the song menu. |
 

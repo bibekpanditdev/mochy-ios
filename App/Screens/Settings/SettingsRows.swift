@@ -31,7 +31,7 @@ enum SettingsRows {
                     .toggle("Albums from liked songs", "album", .albumsFromLikes),
                     .toggle("Local song automatic metadata", "cached", .autoMetadata),
                     .toggle("Pause search history", "history", .pauseSearchHistory),
-                    .blocked("Count plays on YouTube", "trending_up", "YouTube's own player counts its plays, and the app can't change that."),
+                    .blocked("Count plays on YouTube", "trending_up", "Songs played through InnerTubeX leave no plays on YouTube. YouTube's own player always counts them."),
                 ]),
                 RowSection(title: "Recommendations", rows: [
                     .toggle("Hide AI music", "sparks", .hideAI, "Keeps AI covers and AI-made songs out of Home, radio and autoplay"),
@@ -92,7 +92,7 @@ enum SettingsRows {
                     .toggle("Tinted lyrics", "palette", .softLight),
                     .toggle("Lyrics in the notification", "lyrics", .notificationLyrics, "Shows the line being sung on the lock screen"),
                     .blocked("Floating lyrics", "lyrics", "iPhone doesn't let an app draw over other apps."),
-                    .blocked("Lyrics on the island", "lyrics", "Not built for iPhone yet."),
+                    .toggle("Lyrics on the island", "lyrics", .islandLyrics),
                     .blocked("Translations from YouTube", "translate", video),
                     .blocked("Sync lyrics to music videos", "lyrics", video),
                 ]),

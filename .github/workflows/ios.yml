@@ -39,6 +39,7 @@ jobs:
           FLAGS=(-sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -enable-bare-slash-regex)
           mkdir module
           find App -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -module-name MochyIOS -parse-as-library -enable-testing -emit-module -emit-module-path module/MochyIOS.swiftmodule
+          xcrun swiftc "${FLAGS[@]}" -typecheck -module-name MochyIsland -parse-as-library -application-extension Island/*.swift App/Playback/SungLine.swift
           KIT="$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer"
           for part in Tests UITests; do
             find $part -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -typecheck -module-name $part -parse-as-library -I module -I "$KIT/usr/lib" -F "$KIT/Library/Frameworks"

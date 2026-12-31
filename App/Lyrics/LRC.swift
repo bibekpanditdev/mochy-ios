@@ -9,6 +9,36 @@ struct LyricLine: Identifiable, Hashable {
     var under: String?
     /// The time of every word, where the lyrics have them.
     var words: [TimedWord] = []
+
+    /// The part of the line sung at this moment, cut between words. Chinese and Japanese characters are twice as wide.
+    func piece(at time: TimeInterval, until end: TimeInterval, room: Int = 12) -> String {
+        func width(_ text: Substring) -> Int { text.reduce(0) { $0 + ($1.unicodeScalars.first!.value >= 0x2E80 ? 2 : 1) } }
+        // Languages without spaces are cut where the system sees a word end.
+        let parts = text.split(separator: " ").flatMap { part -> [Substring] in
+            guard width(part) > room else { return [part] }
+            var words: [Substring] = []
+            part.enumerateSubstrings(in: part.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, whole, _ in words.append(part[whole]) }
+            return words.isEmpty ? [part] : words
+        }
+        guard var piece = parts.first else { return "" }
+        for part in parts.dropFirst() {
+            let longer = text[piece.startIndex..<part.endIndex]
+            if width(longer) <= room { piece = longer; continue }
+            if starts(text.distance(from: text.startIndex, to: part.startIndex), end) > time + 0.15 { break }
+            piece = part
+        }
+        return String(piece)
+    }
+
+    /// When the singing reaches this character: by the word's own time, or by how far into the line it is.
+    private func starts(_ place: Int, _ end: TimeInterval) -> TimeInterval {
+        var reached = 0
+        for word in words {
+            reached += word.text.count + 1
+            if reached > place { return word.start }
+        }
+        return time + (end - time) * Double(place) / Double(max(text.count, 1))
+    }
 }
 
 enum LRC {

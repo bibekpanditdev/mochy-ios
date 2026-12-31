@@ -244,6 +244,24 @@ final class ScreenTests: ScreenCase {
         tap("player-artist"); shot("online-artist", after: 5)
         tap("tab-Home"); shot("home-continue", after: 2)
     }
+
+    /// The line being sung on the island, open and closed, and on the lock screen. The lines have to go on behind other apps.
+    func testIsland() {
+        launch("-demo", more: ["-islandLyrics", "YES", "-demoSound", "YES"])
+        tap("tab-Library"); reveal("category-Albums"); reveal("row-Paper Lanterns"); tap("play-all")
+        shot("island-app", after: 6)
+        XCUIDevice.shared.press(.home)
+        shot("island", after: 3); shot("island-later", after: 7)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
+        shot("island-open", after: 1)
+        XCUIDevice.shared.press(.home)
+        let lock = NSSelectorFromString("pressLockButton")
+        guard XCUIDevice.shared.responds(to: lock) else { return }
+        XCUIDevice.shared.perform(lock); Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        shot("island-lock", after: 2); shot("island-lock-later", after: 6)
+    }
 }
 
 /// Settings, page by page, and every look of the player.

@@ -13,6 +13,7 @@ build/
 *.ipa
 .DS_Store
 App/Info.plist
+Island/Info.plist
 
 # Screens from the owner's phone and test runs: personal library, artists' artwork
 docs/ui/

@@ -36,6 +36,7 @@ final class PlayerModel {
     @ObservationIgnored private var source: MusicSource?
     @ObservationIgnored private let library: Library
     @ObservationIgnored let nowPlaying = NowPlaying()
+    @ObservationIgnored private let island = Island()
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var sleep: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -143,14 +144,14 @@ final class PlayerModel {
         source?.seek(to: target)
         time = target
         lyrics.follow(target)
-        nowPlaying.update(self)
+        publish()
     }
 
     func setRate(_ rate: Float) {
         self.rate = rate
         Prefs.shared.set(.speed, Double(rate))
         source?.setRate(rate)
-        nowPlaying.update(self)
+        publish()
     }
 
     /// Plays slower or faster for a moment. Nil goes back to the speed from the menu.
@@ -188,7 +189,7 @@ final class PlayerModel {
         duration = current?.duration ?? 0
         lyrics.load(current)
         updateTicker()
-        nowPlaying.update(self)
+        publish()
     }
 
     /// Pauses after a number of minutes; nil turns the timer off.
@@ -223,7 +224,7 @@ final class PlayerModel {
                 source = nil
                 isPlaying = false
                 updateTicker()
-                nowPlaying.update(self)
+                publish()
                 return
             }
             expanded = true
@@ -235,7 +236,7 @@ final class PlayerModel {
         } else { next.load(track) }
         library.recordPlay(track)
         Log.write("Playing \(track.source.rawValue) song, \(track.format.isEmpty ? "stream" : track.format)")
-        nowPlaying.update(self)
+        publish()
         saveQueue()
     }
 
@@ -278,9 +279,12 @@ final class PlayerModel {
         switch pref {
         case .speed:
             let new = Float(pref.number)
-            if new != rate { rate = new; source?.setRate(new); nowPlaying.update(self) }
+            if new != rate { rate = new; source?.setRate(new); publish() }
         case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
+        case .islandLyrics:
+            island.update(self)
+            if pref.on, !Island.allowed { notice = "Turn on Live Activities for Mochy in the iPhone's Settings, so the lyrics can show on the island." }
         case .romanize, .romanizeMain: lyrics.load(current)
         case .lyricsPack, .lyricsOff, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
         default: break
@@ -315,7 +319,10 @@ final class PlayerModel {
             queue = peek
             return start(by: .cross(Pref.crossfade))
         case .moved:
-            if !active, Pref.notificationLyrics.on, let source { lyrics.follow(source.time) }
+            if !active, Pref.notificationLyrics.on || Pref.islandLyrics.on, let source {
+                lyrics.follow(source.time)
+                island.update(self)
+            }
             return
         case .refused(let message):
             guard let track = current, track.source == .tube else { return handle(.failed(message)) }
@@ -335,13 +342,20 @@ final class PlayerModel {
             problem = message
         }
         updateTicker()
+        publish()
+    }
+
+    /// Tells the lock screen and the island.
+    private func publish() {
         nowPlaying.update(self)
+        island.update(self)
     }
 
     private func tick() {
         guard let source else { return }
         time = source.time
         lyrics.follow(time)
+        island.update(self)
     }
 
     /// Moves the seek bar and the lyrics, only while someone can see them.

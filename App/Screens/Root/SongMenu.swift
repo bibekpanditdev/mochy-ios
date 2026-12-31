@@ -210,7 +210,7 @@ struct SongMenu: View {
         if downloads.files[track.id] != nil {
             MenuCard("offline", "Remove download") { downloads.remove(track.id); done("Download removed") }
         } else {
-            MenuCard("download", downloads.busy.contains(track.id) ? "Downloading" : "Download", why: noDownload) { download([track], library, router); dismiss() }
+            MenuCard("download", downloads.busy.contains(track.id) ? "Downloading" : "Download", why: noDownload) { startDownload([track], library, router); dismiss() }
         }
     }
 
@@ -336,7 +336,7 @@ struct ListMenu: View {
             MenuButton("offline", "Remove download") { songs.forEach { downloads.remove($0.id) }; done("Downloads removed") }
         } else {
             MenuButton("download", "Download", why: songs.contains { Downloads.never($0) == nil } ? nil : songs.first.flatMap(Downloads.never) ?? "This list is empty.") {
-                download(songs, library, router)
+                startDownload(songs, library, router)
                 dismiss()
             }
         }

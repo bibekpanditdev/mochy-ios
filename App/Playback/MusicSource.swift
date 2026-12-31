@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 
 enum SourceEvent {
     case playing(Bool)
@@ -43,6 +43,8 @@ final class DemoSource: MusicSource {
     private var rate: Double = 1
     private var length: TimeInterval = 0
     private var end: Task<Void, Never>?
+    /// `-demoSound YES` plays silence, so a test can watch the app work behind others.
+    private let engine: AVAudioEngine? = UserDefaults.standard.bool(forKey: "demoSound") ? AVAudioEngine() : nil
 
     var time: TimeInterval { min(base + (started.map { -$0.timeIntervalSinceNow * rate } ?? 0), length) }
 
@@ -58,6 +60,26 @@ final class DemoSource: MusicSource {
         started = Date()
         scheduleEnd()
         onEvent?(.playing(true))
+        if let engine, !engine.isRunning { playSilence(engine) }
+    }
+
+    private func playSilence(_ engine: AVAudioEngine) {
+        let node = AVAudioPlayerNode()
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2), let second = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100) else { return }
+        second.frameLength = 44100
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard (try? engine.start()) != nil else { return }
+        node.scheduleBuffer(second, at: nil, options: .loops)
+        node.play()
+        Task { [weak self] in
+            while let self {
+                self.onEvent?(.moved)
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     func pause() {

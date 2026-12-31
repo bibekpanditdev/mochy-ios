@@ -18,6 +18,7 @@ targets:
       - App
       - path: LICENSE
         buildPhase: resources
+    dependencies: [{target: MochyIsland}]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mochyios.app
@@ -33,6 +34,7 @@ targets:
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
@@ -44,6 +46,28 @@ targets:
           - inter_semibold.ttf
           - inter_bold.ttf
           - inter_extrabold.ttf
+  # Draws the lyrics on the Dynamic Island and the lock screen.
+  MochyIsland:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Island
+      - App/Playback/SungLine.swift
+      - path: App/Resources/Fonts/inter_medium.ttf
+        buildPhase: resources
+      - path: App/Resources/Fonts/inter_semibold.ttf
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mochyios.app.island
+    info:
+      path: Island/Info.plist
+      properties:
+        CFBundleDisplayName: Mochy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
+        UIAppFonts: [inter_medium.ttf, inter_semibold.ttf]
   MochyIOSTests:
     type: bundle.unit-test
     platform: iOS

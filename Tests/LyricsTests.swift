@@ -145,4 +145,26 @@ final class LyricsTests: XCTestCase {
         XCTAssertGreaterThan(ring.along(low, CGSize(width: 20, height: 0)), 0.99)
         XCTAssertLessThan(ring.along(low, CGSize(width: 0, height: 20)), 0.01)
     }
+
+    func testCutsALineForTheIsland() {
+        let plain = LyricLine(id: 0, time: 10, text: "One two three four five six")
+        XCTAssertEqual(plain.piece(at: 10, until: 20), "One two")
+        XCTAssertEqual(plain.piece(at: 14, until: 20), "three four")
+        XCTAssertEqual(plain.piece(at: 19, until: 20), "five six")
+        // Words with times of their own come up when they are sung.
+        var timed = plain
+        timed.words = plain.text.split(separator: " ").enumerated().map { TimedWord(text: String($1), start: 10 + Double($0) * 0.1, end: 10.1 + Double($0) * 0.1) }
+        XCTAssertEqual(timed.piece(at: 10.7, until: 20), "five six")
+        XCTAssertEqual(LyricLine(id: 0, time: 0, text: "Short").piece(at: 3, until: 5), "Short")
+        XCTAssertEqual(LyricLine(id: 0, time: 0, text: "").piece(at: 3, until: 5), "")
+    }
+
+    /// The system takes no more than 4 KB for the words and the picture.
+    @MainActor func testTheIslandStaysSmall() async throws {
+        let loaded = await Artwork.load(.generated("Paper Lanterns"), large: false)
+        let cover = try XCTUnwrap(Island.tiny(try XCTUnwrap(loaded)), "no picture fits")
+        let long = String(repeating: "गीत", count: 400)
+        let state = SungLine.ContentState(title: Island.cut(long, 200), artist: Island.cut(long, 150), line: Island.cut(long, 450), piece: Island.cut(long, 100), cover: cover)
+        XCTAssertLessThan(try JSONEncoder().encode(state).count, 4000)
+    }
 }
