@@ -38,8 +38,14 @@ struct IpodPlayer: View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [Color(hex: 0xE9E9E9), Color(hex: 0xD9D9D9)], startPoint: .top, endPoint: .bottom)
             Button { player.expanded = false } label: {
-                Image(systemName: "chevron.compact.down").font(.system(size: 26, weight: .semibold)).foregroundStyle(Color(hex: 0x555555))
-                    .frame(width: 80, height: 44).contentShape(Rectangle())
+                Path { path in
+                    path.move(to: .zero)
+                    path.addLine(to: CGPoint(x: w * 0.0367, y: w * 0.026))
+                    path.addLine(to: CGPoint(x: w * 0.0734, y: 0))
+                }
+                .stroke(Color(hex: 0x555555), style: StrokeStyle(lineWidth: w * 0.0075, lineCap: .round, lineJoin: .round))
+                .frame(width: w * 0.0734, height: w * 0.026)
+                .frame(width: 64, height: 48).contentShape(Rectangle())
             }
             .accessibilityLabel("Close player")
             .position(x: w / 2, y: screen.top + w * 0.064)
@@ -71,6 +77,7 @@ struct IpodPlayer: View {
             }
             .frame(width: width, height: body).clipped()
         }
+        .frame(width: width, height: height)
         .background(.white)
         .foregroundStyle(.black)
     }
@@ -168,6 +175,7 @@ struct IpodPlayer: View {
             .frame(width: size.width, height: 30 * u)
             .offset(y: size.height - 45 * u)
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private func bar(_ u: CGFloat, _ part: Double, left: some View, right: some View) -> some View {

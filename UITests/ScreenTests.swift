@@ -58,7 +58,16 @@ class ScreenCase: XCTestCase {
     }
 
     /// Opens the player's menu. Its rows fly in, so a touch before they stand still lands beside them.
-    func openMenu() { tap("player-menu"); Thread.sleep(forTimeInterval: 1) }
+    func openMenu() {
+        tap("player-menu")
+        var last: CGPoint?
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            let now = place(of: "menu-Lyrics")
+            if now != nil, now == last { break }
+            last = now
+        }
+    }
 
     /// Seconds into the song, from the seek bar's "1:23 of 3:45".
     var position: Int {
