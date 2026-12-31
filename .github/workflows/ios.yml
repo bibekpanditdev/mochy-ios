@@ -71,7 +71,9 @@ jobs:
         if: failure()
         with:
           name: test-reports-${{ matrix.part }}
-          path: "*.xcresult"
+          # The report of the screen tests is 400 MB, and the log already says what failed.
+          path: unit.xcresult
+          if-no-files-found: ignore
           retention-days: 7
 
   ipa:
