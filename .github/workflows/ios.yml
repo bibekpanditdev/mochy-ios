@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: Run one test alone, like ScreenTests/testWelcome
+        description: Run one test alone, like ScreenTests/testWelcome or Unit/LibraryTests
 
 permissions:
   contents: read
@@ -78,14 +78,16 @@ jobs:
           xcodebuild build-for-testing -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
       - name: Unit tests
-        if: matrix.part == 'ScreenTests'
+        if: matrix.part == 'ScreenTests' || startsWith(matrix.part, 'Unit/')
         run: |
+          TESTS=MochyIOSTests
+          [[ $PART != Unit/* ]] || TESTS=MochyIOSTests/${PART#Unit/}
           xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
-            -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSTests \
+            -destination "$DEVICE" -derivedDataPath build -only-testing:"$TESTS" \
             -resultBundlePath unit.xcresult | xcbeautify --renderer github-actions
       - name: Screenshots of every screen
         # A failed unit test must not cost the pictures too.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !startsWith(matrix.part, 'Unit/') }}
         run: |
           mkdir -p shots
           xcrun simctl bootstatus "$PHONE" -b
