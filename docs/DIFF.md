@@ -56,3 +56,10 @@ Each round puts simulator screenshots (iPhone 16 Pro, iOS 18.5) next to frames o
 | YouTube songs | Covers had YouTube's black bars, which also darkened the colours taken from them. | Yes |
 | YouTube songs | The error blamed the video's owner even when YouTube asks for a sign-in. | Yes |
 | Account popup | Edit home had a grid icon. Mochy has a pencil. | Yes |
+
+### Round 3
+
+| Screen | Difference | Source | Fixed |
+| --- | --- | --- | --- |
+| Lyrics | After a break the current line stood 40 too high, and it moved with the length of the line before. | `LyricsInterludeDots.kt` | Yes |
+| Lyrics, queue | The card at the bottom showed its line in plain white and cut long lines off. In Mochy the words light up and the line slides along. | `MiniLyricsTicker.kt` | Yes |

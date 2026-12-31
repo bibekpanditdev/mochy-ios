@@ -314,15 +314,33 @@ struct CardDeck: View {
     }
 
     private var lyric: some View {
-        HStack(spacing: 10) {
-            Text(line).type(16, .bold, em: -0.04).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
-                .id(line)
-                .transition(.push(from: .bottom).combined(with: .opacity))
-            Spacer(minLength: 0)
+        let words = player.lyrics.current.map { player.lyrics.script.words(of: $0) } ?? []
+        return Group {
+            if words.isEmpty {
+                Text(line).foregroundStyle(.white.opacity(0.92))
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: !player.isPlaying)) { _ in sweep(words, at: player.now) }
+            }
         }
+        .type(17, .bold, em: -0.04).lineLimit(1)
+        .id(line)
+        .transition(.push(from: .bottom).combined(with: .opacity))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .animation(Motion.tabs, value: line)
-        .padding(.horizontal, 18)
         .clipped()
+        .padding(.horizontal, 18)
+    }
+
+    /// The words light up as they are sung, and a line too long for the card slides along.
+    private func sweep(_ words: [TimedWord], at time: TimeInterval) -> some View {
+        let text = words.enumerated().reduce(Text("")) { text, item in
+            text + Text((item.offset == 0 ? "" : " ") + item.element.text)
+                .foregroundStyle(Color.white.opacity(0.45 + 0.55 * item.element.sung(time)))
+        }
+        let start = words[0].start, end = words[words.count - 1].end
+        let done = CGFloat(min(max((time - start) / max(end - start, 0.1), 0), 1))
+        let room = metrics.screen.size.width - 2 * (26 + 18)
+        return text.fixedSize().visualEffect { content, proxy in content.offset(x: -max(proxy.size.width - room, 0) * done) }
     }
 
     private var line: String {

@@ -104,9 +104,10 @@ struct LyricsPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
+                        // Scrolling goes to these marks, not to the lines, so the line being sung always stands this far down.
+                        Color.clear.frame(height: Self.above).id(line.id).padding(.top, -Self.above).allowsHitTesting(false)
                         LyricRow(line: line, next: lines.indices.contains(line.id + 1) ? lines[line.id + 1].time : player.duration,
                                  words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing, tint: tint)
-                            .id(line.id)
                             .onTapGesture {
                                 browsing = false
                                 touches += 1
@@ -114,7 +115,7 @@ struct LyricsPage: View {
                             }
                     }
                 }
-                .padding(.top, 20)
+                .padding(.top, Self.above)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .contentMargins(.bottom, 420, for: .scrollContent)
@@ -133,16 +134,24 @@ struct LyricsPage: View {
                                        .init(color: .clear, location: controlsHidden ? 1 : 0.64)],
                                startPoint: .top, endPoint: .bottom)
             }
-            .onAppear { proxy.scrollTo(max((current ?? 0) - 1, 0), anchor: .top) }
-            .onChange(of: current) { if !browsing { follow(proxy, current) } }
-            .onChange(of: browsing) { if !browsing { follow(proxy, current) } }
+            .onAppear { proxy.scrollTo(mark(lines, current), anchor: .top) }
+            .onChange(of: current) { if !browsing { follow(proxy, mark(lines, current)) } }
+            .onChange(of: browsing) { if !browsing { follow(proxy, mark(lines, current)) } }
         }
     }
 
-    private func follow(_ proxy: ScrollViewProxy, _ line: Int?) {
+    /// Room for the last sung line above the current one.
+    private static let above: CGFloat = 74
+
+    /// After a break the line slides up into the place of the dots, so its mark is theirs.
+    private func mark(_ lines: [LyricLine], _ line: Int?) -> Int {
+        let line = line ?? 0
+        return lines.indices.contains(line - 1) && lines[line - 1].text.isEmpty ? line - 1 : line
+    }
+
+    private func follow(_ proxy: ScrollViewProxy, _ mark: Int) {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .timingCurve(0.5, 0.45, 0, 1, duration: 0.95)) {
-            // One sung line stays in sight above the current one.
-            proxy.scrollTo(max((line ?? 0) - 1, 0), anchor: .top)
+            proxy.scrollTo(mark, anchor: .top)
         }
     }
 }
@@ -162,7 +171,7 @@ struct LyricRow: View {
         Group {
             if line.text.isEmpty {
                 // A short gap needs no dots.
-                if next - line.time >= 4 { InterludeDots(line: line, next: next, active: distance == 0) } else { Color.clear.frame(height: 1) }
+                if next - line.time >= 4 { InterludeDots(line: line, next: next, active: distance == 0) } else { Color.clear.frame(height: 0) }
             } else {
                 Group {
                     if distance == 0 {
@@ -220,11 +229,11 @@ struct InterludeDots: View {
                 Circle().frame(width: size, height: size).opacity(fill(i)).offset(y: bob(i))
             }
         }
-        .frame(height: active ? 56 : 20)
+        .opacity(active ? 1 : 0)
+        .frame(height: active ? 56 : 0)
     }
 
     private func fill(_ dot: Int) -> Double {
-        guard active else { return 0.3 }
         let done = (player.time - line.time) / max((next - line.time) * 0.88, 0.1)
         return 0.3 + 0.7 * min(max(done * 3 - Double(dot), 0), 1)
     }
