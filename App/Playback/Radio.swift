@@ -50,9 +50,13 @@ extension PlayerModel {
         var played = Set(queue.items.map(\.track.id))
         played.insert(finished.id)
         let fresh = nextTracks.filter { played.insert($0.id).inserted }
-        guard !fresh.isEmpty else { return false }
-        editQueue { $0.follow(with: Array(fresh.prefix(25)), title: "Up Next Radio") }
-        return queue.advance(ended: true)
+        guard !fresh.isEmpty, current?.id == finished.id, !isPlaying else { return false }
+        var advanced = false
+        editQueue {
+            $0.follow(with: Array(fresh.prefix(25)), title: "Up Next Radio")
+            advanced = $0.advance(ended: true)
+        }
+        return advanced
     }
 
     private static func audiusByArtist(_ artist: String?) async -> [Track] {
