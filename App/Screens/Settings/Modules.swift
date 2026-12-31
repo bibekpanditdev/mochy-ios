@@ -459,7 +459,8 @@ struct StoreSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Image("mochy/module_store_welcome").resizable().scaledToFill().frame(height: 250, alignment: .top).frame(maxWidth: .infinity).clipped()
+                // The picture is wider than the sheet. Laid over an empty box it can't push the text out.
+                Color.clear.frame(height: 250).overlay(alignment: .top) { Image("mochy/module_store_welcome").resizable().scaledToFill() }.clipped()
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     .padding(.horizontal, -26).padding(.bottom, -70).accessibilityHidden(true)
                 Text("Welcome to Module Store!").type(29, .bold, em: -0.04).foregroundStyle(.white).accessibilityAddTraits(.isHeader)

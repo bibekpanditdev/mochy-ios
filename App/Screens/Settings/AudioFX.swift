@@ -1,564 +1,354 @@
-import AVFoundation
 import SwiftUI
 
-/// Every effect as a card with a moving picture of what it does. Source: AudioFxScreen.kt and AudioFxPictures.kt.
+/// Every effect as a card with a moving picture of what it does. Source: ui/screens/audiolab/AudioFxScreen.kt.
 struct AudioFXView: View {
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
+    @State private var job: PresetJob?
     private let prefs = Prefs.shared
 
     var body: some View {
-        LabPage(first: "Audio", second: "FX") {
-            presets
-            blocked("3D Sims", "Open the room", "3D Sims needs Mochy's measured ears and its room engine, which aren't built for iPhone. Spatial audio below does work.") { StageArt() }
-            blocked("Sound Mixer", "Open", "The mixer's channels and scripts aren't built for iPhone. The equalizer, loudness and reverb do work.") { MixerArt() }
-            card("Reverb", .reverb, art: { time in ReverbArt(time: time, on: prefs.on(.reverb)) }) {
-                Chips(names: Sound.rooms.map(\.name), selected: prefs.text(.reverbRoom)) { name in
-                    prefs.set(.reverbRoom, name)
-                    prefs.set(.reverbMix, Double(Sound.rooms.first { $0.name == name }?.wet ?? 0.24))
-                }
-                .padding(.horizontal, -14)
-                LabSlider(title: "Mix", value: number(.reverbMix), range: 0...0.6) { "\(Int($0 * 100 / 0.6)) %" }
+        LabPage(LabHeading(first: "Audio", second: "FX", sizes: (40, 84), dim: (true, false))) { CardStack(names: Self.active) } content: {
+            presets.padding(.bottom, 24)
+            VStack(spacing: 14) {
+                closed("3D Sims", detail: nil, action: "Open the room", "3D Sims needs Mochy's measured ears and its room engine, which aren't built for iPhone. Spatial audio below does work.") { StageArt() }
+                closed("Sound Mixer", detail: "0 effects", action: "Open", "The mixer's channels and scripts aren't built for iPhone. The equalizer, loudness and reverb do work.") { MixerArt() }
+                reverb
+                eightD
+                loudness
+                spatial
+                LabCard(padding: 10) { LabToggle("Mono audio", .mono, dot: true) }
+                atmos
+                speed
+                volume
             }
-            card("8D Audio", .eightD, art: { time in OrbitArt(time: time, seconds: prefs.number(.eightDSpeed), on: prefs.on(.eightD)) }) {
-                LabSlider(title: "One turn", value: number(.eightDSpeed), range: 3...20, step: 1) { "\(Int($0)) s" }
-            }
-            loudness
-            card("Spatial audio", .spatial, art: { time in HeadArt(time: time, angle: prefs.number(.spatialAngle), on: prefs.on(.spatial)) }) {
-                Segments(names: ["Crossfeed", "Speakers"], selected: prefs.text(.spatialMode)) { prefs.set(.spatialMode, $0) }
-                LabSlider(title: "Amount", value: number(.spatialWidth), range: 0.1...1) { "\(Int($0 * 100)) %" }
-                if prefs.text(.spatialMode) == "Speakers" {
-                    LabSlider(title: "Speaker angle", value: number(.spatialAngle), range: 10...90, step: 5) { "\(Int($0))°" }
-                    note("Two virtual speakers in front of a modelled head: the far ear hears each one a little later and darker, as in a room. 30° is a studio pair.")
-                }
-            }
-            card("Mono audio", .mono, art: { _ in MonoArt(on: prefs.on(.mono)) }) { EmptyView() }
-            atmos
-            speed
-            card("Exponential volume", .volumeCurve, art: { _ in VolumeArt(limit: prefs.number(.volumeLimit), on: prefs.on(.volumeCurve)) }) {
-                LabSlider(title: "Volume limit", value: number(.volumeLimit), range: 0.2...1, step: 0.05) { "\(Int($0 * 100)) %" }
-                note("The limit caps how loud the app ever plays.")
+        }
+        .sheet(item: $job) { PresetSheet(job: $0) }
+    }
+
+    /// The effects that are on, by the names the cards and the hub use.
+    static var active: [String] {
+        let prefs = Prefs.shared
+        let switches: [(Pref, String)] = [(.reverb, "Reverb"), (.loudness, "Loudness"), (.normalize, "Normalization"), (.eightD, "8D Audio"), (.spatial, "Spatial"), (.surround, "Surround"), (.mono, "Mono")]
+        var names = switches.filter { prefs.on($0.0) }.map(\.1)
+        if prefs.number(.speed) != 1 || prefs.number(.pitch) != 0 { names.append("Playback") }
+        if prefs.on(.volumeCurve) { names.append("Volume") }
+        return names
+    }
+
+    // MARK: Parts of a card
+
+    private func card<Art: View, Options: View, Footer: View>(_ pref: Pref, _ title: String, @ViewBuilder art: () -> Art, @ViewBuilder options: () -> Options, @ViewBuilder footer: () -> Footer = { EmptyView() }) -> some View {
+        let on = prefs.on(pref)
+        return LabCard {
+            art().padding(.bottom, 10)
+            LabToggle(title, pref)
+            if on { VStack(alignment: .leading, spacing: 10) { options() }.padding(.top, 10).transition(.opacity) }
+            footer()
+        }
+        .animation(.easeInOut(duration: 0.3), value: on)
+    }
+
+    /// A card whose page needs one of Mochy's own engines.
+    private func closed<Art: View>(_ title: String, detail: String?, action: String, _ why: String, @ViewBuilder art: () -> Art) -> some View {
+        LabCard {
+            art().padding(.bottom, 10)
+            LabToggle(title, on: false, why: why)
+            HStack {
+                if let detail { Text(detail).type(13, .regular).foregroundStyle(Lab.soft).padding(.leading, 6) }
+                Spacer()
+                LabAction(action, "arrow_forward") { router.say(why) }.opacity(0.4)
             }
         }
     }
 
-    private func number(_ pref: Pref) -> Binding<Double> { Binding(get: { prefs.number(pref) }, set: { prefs.set(pref, $0) }) }
-    private func note(_ text: String) -> some View {
-        Text(text).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45)).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func frame<Content: View>(_ id: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) { content() }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14).background(Color(hex: 0x1A1A1C), in: RoundedRectangle(cornerRadius: 26)).id(id)
-    }
-
-    private func picture<Art: View>(@ViewBuilder _ art: @escaping (Double) -> Art) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { time in
-            art(time.date.timeIntervalSinceReferenceDate).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(height: 126).background(Color(hex: 0x0C0C0D)).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-    }
-
-    private func card<Art: View, More: View>(_ title: String, _ pref: Pref, @ViewBuilder art: @escaping (Double) -> Art, @ViewBuilder more: () -> More) -> some View {
-        frame(title) {
-            picture(art)
-            line(title, pref)
-            if prefs.on(pref) { more().transition(.opacity) }
-        }
-        .animation(.easeInOut(duration: 0.3), value: prefs.on(pref))
-    }
-
-    private func line(_ title: String, _ pref: Pref) -> some View {
-        Button { Haptic.tick(); prefs.set(pref, !pref.on) } label: {
-            HStack { Text(title).type(16, .semibold, em: -0.03).foregroundStyle(.white); Spacer(); MochySwitch(on: prefs.on(pref)) }.padding(.horizontal, 6).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.isToggle).accessibilityValue(prefs.on(pref) ? "On" : "Off").accessibilityIdentifier("switch-" + pref.rawValue)
-    }
-
-    private func blocked<Art: View>(_ title: String, _ button: String, _ why: String, @ViewBuilder art: @escaping () -> Art) -> some View {
-        Button { Haptic.tap(); router.say(why) } label: {
-            frame(title) {
-                picture { _ in art() }
-                HStack { Text(title).type(16, .semibold, em: -0.03); Spacer(); MochySwitch(on: false) }.padding(.horizontal, 6)
-                HStack { Spacer(); Ic("arrow_forward", 16); Text(button).type(14, .semibold, em: -0.03) }.padding(.horizontal, 6)
-            }
-            .foregroundStyle(.white)
-        }
-        .buttonStyle(.plain).opacity(0.38).accessibilityHint(why)
+    private func chips(_ names: [String], _ selected: String, _ pick: @escaping (String) -> Void) -> some View {
+        Chips(names: names, selected: selected, inset: 14, pick: pick).padding(.horizontal, -14)
     }
 
     // MARK: Presets
 
     private var presets: some View {
-        frame("Presets") {
-            HStack { Text("Presets").type(16, .semibold, em: -0.03); Spacer(); Text("Audio FX").type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45)) }.foregroundStyle(.white).padding(.horizontal, 6)
-            Chips(names: FXPreset.all.map(\.name), selected: FXPreset.current ?? "") { name in FXPreset.all.first { $0.name == name }?.apply() }.padding(.horizontal, -14)
+        let names = FXPresets.names, picked = FXPresets.picked
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Presets").type(20, .bold, em: -0.02).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if names.contains(picked) { LabAction("Edit", "edit") { edit(picked) } }
+            }
+            .frame(height: 34).padding(.horizontal, 4)
+            Chips(names: names, selected: picked, inset: 24, add: (label: "New preset", first: true, action: { edit("") }), hold: { edit($0) }) { FXPresets.pick($0) }.padding(.horizontal, -24)
+        }
+        .id("Presets")
+    }
+
+    private func edit(_ name: String) {
+        job = PresetJob(place: "Audio FX", icon: "tune", example: "Late night drive", name: name, taken: FXPresets.names,
+                        save: { name.isEmpty ? FXPresets.save($0) : FXPresets.rename(name, to: $0) }, delete: name.isEmpty ? nil : { FXPresets.delete(name) })
+    }
+
+    // MARK: Reverb
+
+    private var room: Sound.Room {
+        var room = Sound.Room(name: "")
+        for (pref, part) in Sound.roomParts { room[keyPath: part] = Float(prefs.number(pref)) }
+        return room
+    }
+
+    private var reverb: some View {
+        let now = room
+        let name = Sound.rooms.first { preset in Sound.roomParts.allSatisfy { abs(preset[keyPath: $0.1] - now[keyPath: $0.1]) < 0.001 } }?.name ?? "Custom"
+        return card(.reverb, "Reverb") { ReverbArt(on: prefs.on(.reverb), room: now) } options: {
+            chips((name == "Custom" ? ["Custom"] : []) + Sound.rooms.map(\.name), name) { Self.enter($0) }
+            LabPanel {
+                LabSlider("Mix", .reverbMix, 0...1, step: 0.01, label: Lab.percent)
+                LabSlider("Room size", .reverbSize, 0...1, step: 0.01, label: Lab.percent)
+                LabSlider("Damping", .reverbDamp, 0...1, step: 0.01, label: Lab.percent)
+                LabSlider("Wet", .reverbWet, 0...1, step: 0.01, label: Lab.percent)
+                LabCaption("Fine tune")
+                LabSlider("Dry", .reverbDry, 0...1, step: 0.01, label: Lab.percent)
+                LabSlider("Width", .reverbWidth, 0...1, step: 0.01, label: Lab.percent)
+                LabSlider("Pre-delay", .reverbDelay, 0...120, step: 1) { "\(Int($0)) ms" }
+                LabSlider("Low cut", Binding(get: { log10(max(prefs.number(.reverbLowCut), 20)) }, set: { prefs.set(.reverbLowCut, pow(10, $0).rounded()) }), log10(20)...3) { "\(Int(pow(10, $0).rounded())) Hz" }
+            }
         }
     }
+
+    /// Takes over one of the ready-made rooms.
+    static func enter(_ name: String) {
+        guard let room = Sound.rooms.first(where: { $0.name == name }) else { return }
+        for (pref, part) in Sound.roomParts { Prefs.shared.set(pref, (Double(room[keyPath: part]) * 100).rounded() / 100) }
+        Prefs.shared.set(.reverbRoom, name)
+    }
+
+    // MARK: 8D
+
+    private static let orbits: [(name: String, hertz: Double, depth: Double, room: Double)] = [("Chill", 0.08, 0.45, 0.2), ("Balanced", 0.15, 0.85, 0.4), ("Extreme", 0.5, 1, 0.85)]
+
+    private var eightD: some View {
+        let on = prefs.on(.eightD), hertz = prefs.number(.eightDSpeed), depth = prefs.number(.eightDDepth), room = prefs.number(.eightDRoom)
+        let name = Self.orbits.first { on && abs($0.hertz - hertz) < 0.001 && abs($0.depth - depth) < 0.001 && abs($0.room - room) < 0.001 }?.name ?? ""
+        return LabCard {
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("8D Audio").type(17, .semibold, em: -0.02).foregroundStyle(.white)
+                    Text("Rotating spatial sound that moves around you").type(12, .regular).foregroundStyle(Lab.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button { Haptic.tap(); prefs.reset(.eightDSpeed, .eightDDepth, .eightDRoom) } label: { Ic("refresh", 20).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("Reset 8D Audio")
+                Button { Haptic.tick(); prefs.set(.eightD, !on) } label: { MochySwitch(on: on) }.buttonStyle(.plain)
+                    .accessibilityAddTraits(.isToggle).accessibilityLabel("8D Audio").accessibilityValue(on ? "On" : "Off").accessibilityIdentifier("switch-eightD")
+            }
+            .padding(.leading, 6)
+            OrbitArt(on: on, hertz: hertz, depth: depth).padding(.vertical, 10)
+            chips(Self.orbits.map(\.name), name) { name in
+                guard let orbit = Self.orbits.first(where: { $0.name == name }) else { return }
+                prefs.set(.eightDSpeed, orbit.hertz); prefs.set(.eightDDepth, orbit.depth); prefs.set(.eightDRoom, orbit.room); prefs.set(.eightD, true)
+            }
+            .padding(.bottom, 10)
+            LabPanel {
+                LabSlider("Rotation speed", .eightDSpeed, 0.05...0.5, step: 0.01, on: on) { String(format: "%.2f Hz (~%.1fs/round)", $0, 1 / max($0, 0.01)) }
+                LabSlider("Spatial depth", .eightDDepth, 0...1, step: 0.01, on: on, label: Lab.percent)
+                LabSlider("Room reverb", .eightDRoom, 0...1, step: 0.01, on: on) { "\(Lab.percent($0)) · \($0 < 0.4 ? "Small" : $0 < 0.75 ? "Medium" : "Large")" }
+            }
+        }
+        .id("8D Audio")
+    }
+
+    // MARK: Loudness
+
+    private static let presses: [(name: String, boost: Double, squash: Double)] = [("Gentle", 2, 0.15), ("Punchy", 4, 0.3), ("Night mode", 3, 0.85), ("Max", 9, 0.5)]
 
     private var loudness: some View {
-        frame("Loudness") {
-            picture { time in LoudArt(time: time, on: prefs.on(.loudness)) }
-            line("Loudness", .loudness)
-            if prefs.on(.loudness) {
-                Chips(names: Sound.presses.map(\.name), selected: prefs.text(.loudnessMode)) { prefs.set(.loudnessMode, $0) }.padding(.horizontal, -14)
-                note("Compression lifts the quiet parts up toward the loud ones. Night mode keeps whispers and explosions close.")
+        let boost = prefs.number(.loudBoost), squash = prefs.number(.loudSquash)
+        let name = Self.presses.first { abs($0.boost - boost) < 0.01 && abs($0.squash - squash) < 0.001 }?.name ?? ""
+        return card(.loudness, "Loudness") { LoudArt(on: prefs.on(.loudness), press: .init(boost: Float(boost), squash: Float(squash))) } options: {
+            chips(Self.presses.map(\.name), name) { name in
+                guard let press = Self.presses.first(where: { $0.name == name }) else { return }
+                prefs.set(.loudBoost, press.boost); prefs.set(.loudSquash, press.squash)
             }
-            line("Audio normalization", .normalize)
+            LabPanel {
+                LabSlider("Boost", .loudBoost, 0...12, step: 0.5) { Lab.signed($0) + " dB" }
+                LabSlider("Compression", .loudSquash, 0...1, step: 0.01, label: Lab.percent)
+                LabNote("Compression lifts the quiet parts up toward the loud ones. Night mode keeps whispers and explosions close.")
+            }
+        } footer: {
+            LabToggle("Audio normalization", .normalize)
             if prefs.on(.normalize) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("EVEN OUT SONGS").font(.system(size: 11, design: .monospaced)).tracking(1).foregroundStyle(.white.opacity(0.4))
-                    LabSlider(title: "Preamp", value: number(.preamp), range: -6...6, step: 0.5) { "\($0.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))) dB" }
-                    note("Mochy listens to each song and brings it to one level over its first seconds.")
+                LabPanel {
+                    LabCaption("Every song as loud as the last")
+                    chips(["Track", "Album"], prefs.text(.normalizeMode)) { prefs.set(.normalizeMode, $0) }
+                    LabSlider("Preamp", .preamp, -6...6, step: 0.5) { Lab.signed($0) + " dB" }
+                    LabNote("Mochy listens to a song and evens it out as it plays. Track keeps every song level, Album keeps an album's quiet and loud songs as mastered.")
                 }
-                .padding(14).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 18))
+                .padding(.top, 10).transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: prefs.on(.loudness)).animation(.easeInOut(duration: 0.3), value: prefs.on(.normalize))
+        .animation(.easeInOut(duration: 0.3), value: prefs.on(.normalize))
     }
 
-    private var atmos: some View {
-        frame("Dolby Atmos & surround") {
-            HStack(spacing: 10) { Ic("dolby", 20); Text("Dolby Atmos & surround").type(16, .semibold, em: -0.03) }.foregroundStyle(.white).padding(.horizontal, 6)
-            ForEach([("Atmos decoder", "Yes"), ("iPhone spatializer", AudioRoute.now().spatial ? "On" : "Off")], id: \.0) { name, value in
-                HStack { Text(name).foregroundStyle(.white.opacity(0.6)); Spacer(); Text(value).foregroundStyle(.white) }.type(14, .medium, em: -0.03).padding(.horizontal, 6)
+    // MARK: Spatial audio
+
+    private static let feeds: [(name: String, cut: Double, feed: Double)] = [("Light", 700, 4.5), ("Natural", 700, 6), ("Strong", 650, 9.5)]
+
+    private var spatial: some View {
+        let speakers = prefs.text(.spatialMode) == "Speakers", cut = prefs.number(.spatialCutoff), feed = prefs.number(.spatialFeed)
+        return card(.spatial, "Spatial audio") {
+            HeadArt(on: prefs.on(.spatial), speakers: speakers, angle: prefs.number(.spatialAngle), feed: feed, amount: prefs.number(.spatialWidth))
+        } options: {
+            LabSegments(names: ["Crossfeed", "Speakers"], selected: speakers ? "Speakers" : "Crossfeed", height: 42) { prefs.set(.spatialMode, $0) }
+            if speakers {
+                LabPanel {
+                    LabSlider("Speaker angle", .spatialAngle, 10...90, step: 1) { "±\(Int($0))°" }
+                    LabSlider("Amount", .spatialWidth, 0...1, step: 0.01, label: Lab.percent)
+                    LabNote("Two virtual speakers in front of a modelled head: the far ear hears each one a little later and darker, as in a room. 30° is a studio pair.")
+                }
+            } else {
+                chips(Self.feeds.map(\.name), Self.feeds.first { $0.cut == cut && $0.feed == feed }?.name ?? "") { name in
+                    guard let level = Self.feeds.first(where: { $0.name == name }) else { return }
+                    prefs.set(.spatialCutoff, level.cut); prefs.set(.spatialFeed, level.feed)
+                }
+                LabPanel {
+                    LabSlider("Head shadow", .spatialCutoff, 300...1500, step: 10) { "\(Int($0)) Hz" }
+                    // To the right is stronger, which is fewer decibels down.
+                    LabSlider("Crossfeed", Binding(get: { 16 - feed }, set: { prefs.set(.spatialFeed, 16 - $0) }), 1...15, step: 0.5) { "−\(String(format: "%.1f", 16 - $0)) dB" }
+                    LabSlider("Amount", .spatialWidth, 0...1, step: 0.01, label: Lab.percent)
+                }
             }
-            note("The iPhone itself plays Atmos and turns stereo into Spatial Audio on AirPods. Switch that in Control Center: hold the volume bar.")
         }
+    }
+
+    // MARK: Atmos
+
+    private var atmos: some View {
+        LabCard {
+            AtmosArt(on: prefs.on(.surround)).padding(.bottom, 10)
+            LabToggle("Dolby Atmos & surround", .surround)
+            LabNote("The iPhone itself spreads songs around your head, on AirPods and other headphones that support it. Its own switch is in Control Center: hold the volume bar.").padding(.horizontal, 6).padding(.top, 2)
+            HStack(spacing: 8) {
+                pill("Atmos decoder", "Yes")
+                pill("iPhone spatializer", AudioRoute.now().spatial ? "Yes" : "Not on this output")
+            }
+            .padding(.top, 10)
+        }
+    }
+
+    private func pill(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.uppercased()).type(10, .semibold, em: 0.1).foregroundStyle(Lab.faint).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).type(13, .semibold, em: -0.01).foregroundStyle(Lab.soft)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10).background(Lab.row, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Speed
+
+    static func times(_ value: Double) -> String { String(format: "%.2f×", value) }
+
+    private static let speeds: [(name: String, speed: Double, keep: Bool)] = [("Normal", 1, true), ("Slowed", 0.85, false), ("Slowed + reverb", 0.85, false), ("Nightcore", 1.25, false), ("0.75×", 0.75, true), ("1.25×", 1.25, true), ("1.5×", 1.5, true), ("2×", 2, true)]
+
+    private var speedName: String {
+        let speed = prefs.number(.speed), keep = prefs.on(.keepPitch)
+        guard prefs.number(.pitch) == 0 || !keep else { return "" }
+        let fits = Self.speeds.filter { abs($0.speed - speed) < 0.001 && $0.keep == keep }.map(\.name)
+        return fits.count == 2 ? fits[prefs.on(.reverb) ? 1 : 0] : fits.first ?? ""
+    }
+
+    private func setSpeed(_ value: Double) { prefs.set(.speed, (min(max(value, 0.1), 8) * 100).rounded() / 100) }
+
+    private func pick(_ name: String) {
+        guard let new = Self.speeds.first(where: { $0.name == name }) else { return }
+        prefs.set(.keepPitch, new.keep); prefs.set(.pitch, 0.0); setSpeed(new.speed)
+        if name == "Slowed + reverb" { Self.enter("Hall"); prefs.set(.reverb, true) } else if name == "Slowed" { prefs.set(.reverb, false) }
     }
 
     private var speed: some View {
-        frame("Playback speed") {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Playback speed").type(16, .semibold, em: -0.03)
-                    Text(prefs.on(.keepPitch) ? "Pitch stays where it is" : "Pitch follows the speed, like a record").type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5))
+        let speed = prefs.number(.speed), keep = prefs.on(.keepPitch), pitch = prefs.number(.pitch)
+        let normal = speed == 1 && pitch == 0 && keep
+        return LabCard {
+            SpeedArt(speed: speed, shift: keep ? pitch : 12 * log2(max(speed, 0.1))).padding(.bottom, 10)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Playback speed").type(15, .semibold, em: -0.02).foregroundStyle(.white)
+                    Text(keep ? "Pitch stays where it is" : "Pitch follows the speed, like a record").type(12, .regular).foregroundStyle(Lab.soft)
                 }
-                Spacer()
-                step("remove", "Slower", -0.05)
-                Text(Self.times(prefs.number(.speed))).type(17, .bold, em: -0.03).monospacedDigit().frame(minWidth: 52)
-                step("add", "Faster", 0.05)
+                Spacer(minLength: 0)
+                step("−", "Slower") { setSpeed(Pref.speed.number - 0.05) }
+                Text(Self.times(speed)).type(17, .bold, em: -0.02).monospacedDigit().foregroundStyle(.white).frame(minWidth: 54).accessibilityIdentifier("speed-now")
+                step("+", "Faster") { setSpeed(Pref.speed.number + 0.05) }
             }
-            .foregroundStyle(.white).padding(.horizontal, 4)
-            Chips(names: ["Normal", "Slowed", "Slowed + reverb", "Nightcore"], selected: speedName) { pick($0) }.padding(.horizontal, -14)
-            VStack(spacing: 14) {
-                LabSlider(title: "Speed", value: number(.speed), range: 0.5...2, step: 0.05, label: Self.times)
-                Button { Haptic.tick(); prefs.set(.keepPitch, !Pref.keepPitch.on) } label: {
-                    HStack { Text("Preserve pitch").type(14, .semibold, em: -0.03).foregroundStyle(.white); Spacer(); MochySwitch(on: prefs.on(.keepPitch)) }
-                }
-                .buttonStyle(.plain).id("Preserve pitch").accessibilityValue(prefs.on(.keepPitch) ? "On" : "Off")
-                LabSlider(title: "Pitch", value: number(.pitch), range: -6...6, step: 1) { "\(Int($0)) semitones" }.id("Pitch")
+            .padding(.horizontal, 6).padding(.vertical, 8)
+            chips(Self.speeds.map(\.name), speedName) { pick($0) }.padding(.vertical, 10)
+            LabPanel {
+                LabSlider("Speed", Binding(get: { log10(max(speed, 0.1)) }, set: { setSpeed(pow(10, $0)) }), -1...log10(8)) { Self.times(pow(10, $0)) }
+                LabToggle("Preserve pitch", .keepPitch).padding(.horizontal, -6)
+                if keep { LabSlider("Pitch", .pitch, -12...12, step: 1) { "\(Lab.signed($0, 0)) semitones" } }
             }
-            .padding(14).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 18))
-            HStack {
-                Spacer()
-                Button { Haptic.tap(); pick("Normal") } label: { HStack(spacing: 6) { Ic("refresh", 16); Text("Reset").type(14, .semibold, em: -0.03) }.foregroundStyle(.white.opacity(speedName == "Normal" ? 0.35 : 1)) }
-            }
-            .padding(.horizontal, 6)
+            HStack { Spacer(); LabAction("Reset", "refresh", on: !normal) { pick("Normal") } }.padding(.top, 8)
         }
+        .animation(.easeInOut(duration: 0.3), value: keep)
+        .id("Playback speed")
     }
 
-    static func times(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(2))) + "×" }
-
-    private var speedName: String {
-        let s = prefs.number(.speed), keep = prefs.on(.keepPitch), pitch = prefs.number(.pitch)
-        if s == 1, pitch == 0 { return "Normal" }
-        if abs(s - 0.85) < 0.01, !keep { return prefs.on(.reverb) ? "Slowed + reverb" : "Slowed" }
-        return abs(s - 1.25) < 0.01 && !keep ? "Nightcore" : ""
+    private func step(_ sign: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptic.tick(); action() } label: { Text(sign).type(16, .bold).foregroundStyle(.white).frame(width: 32, height: 32).background(Lab.row, in: Circle()).contentShape(Circle()) }
+            .buttonStyle(PressBounce()).accessibilityLabel(label)
     }
 
-    private func pick(_ name: String) {
-        let speed = name.hasPrefix("Slowed") ? 0.85 : name == "Nightcore" ? 1.25 : 1
-        prefs.set(.keepPitch, name == "Normal")
-        prefs.set(.pitch, 0.0)
-        prefs.set(.speed, speed)
-        if name == "Slowed + reverb" { prefs.set(.reverbRoom, "Hall"); prefs.set(.reverbMix, 0.24); prefs.set(.reverb, true) } else if name == "Slowed" { prefs.set(.reverb, false) }
-    }
+    // MARK: Volume
 
-    private func step(_ icon: String, _ label: String, _ change: Double) -> some View {
-        Button { Haptic.tick(); prefs.set(.speed, min(max(((Pref.speed.number + change) * 20).rounded() / 20, 0.5), 2)) } label: { Ic(icon, 18).frame(width: 36, height: 36).background(.white.opacity(0.06), in: Circle()) }.accessibilityLabel(label)
-    }
-}
+    private static let shapes: [(name: String, power: Double)] = [("Gentle", 1.6), ("Exponential", 2.2), ("Steep", 3.2)]
 
-/// Settings of several effects at once.
-struct FXPreset: Identifiable {
-    var id: String { name }
-    let name: String
-    let values: [Pref: Any]
-    private static let off: [Pref: Any] = [.reverb: false, .eightD: false, .spatial: false, .mono: false, .loudness: false, .speed: 1.0, .pitch: 0.0, .keepPitch: true]
-    static let all: [FXPreset] = [
-        .init(name: "None", values: [:]),
-        .init(name: "Late night drive", values: [.reverb: true, .reverbRoom: "Plate", .reverbMix: 0.18, .loudness: true, .loudnessMode: "Night mode"]),
-        .init(name: "Concert", values: [.reverb: true, .reverbRoom: "Stadium", .reverbMix: 0.3, .spatial: true, .spatialMode: "Speakers", .spatialAngle: 45.0]),
-        .init(name: "Around you", values: [.eightD: true, .eightDSpeed: 9.0, .reverb: true, .reverbRoom: "Room", .reverbMix: 0.14]),
-        .init(name: "Slowed + reverb", values: [.speed: 0.85, .keepPitch: false, .reverb: true, .reverbRoom: "Hall", .reverbMix: 0.24]),
-    ]
-    @MainActor func apply() { for (pref, value) in Self.off.merging(values, uniquingKeysWith: { $1 }) { Prefs.shared.set(pref, value) } }
-    @MainActor static var current: String? {
-        all.first { preset in
-            off.merging(preset.values) { $1 }.allSatisfy { pref, value in
-                switch value {
-                case let b as Bool: Prefs.shared.on(pref) == b
-                case let d as Double: abs(Prefs.shared.number(pref) - d) < 0.001
-                case let s as String: Prefs.shared.text(pref) == s
-                default: false
-                }
+    private var volume: some View {
+        let on = prefs.on(.volumeCurve), power = prefs.number(.volumeExponent)
+        return card(.volumeCurve, "Exponential volume") { VolumeArt(exponent: on ? power : 1, limit: on ? prefs.number(.volumeLimit) : 1) } options: {
+            chips(Self.shapes.map(\.name), Self.shapes.first { abs($0.power - power) < 0.01 }?.name ?? "") { name in
+                if let shape = Self.shapes.first(where: { $0.name == name }) { prefs.set(.volumeExponent, shape.power) }
             }
-        }?.name
-    }
-}
-
-// MARK: Pictures
-
-private let ink = Color.white.opacity(0.9)
-private let dim = Color.white.opacity(0.3)
-
-private struct StageArt: View {
-    var body: some View {
-        Canvas { c, s in
-            for i in 0..<5 {
-                let y = s.height * (0.45 + CGFloat(i) * 0.12), inset = s.width * (0.32 - CGFloat(i) * 0.06)
-                c.stroke(Path { $0.move(to: CGPoint(x: inset, y: y)); $0.addLine(to: CGPoint(x: s.width - inset, y: y)) }, with: .color(dim), lineWidth: 1)
-            }
-            for (x, y) in [(0.35, 0.4), (0.5, 0.3), (0.66, 0.44)] { c.fill(Path(ellipseIn: CGRect(x: s.width * x - 6, y: s.height * y - 6, width: 12, height: 12)), with: .color(ink)) }
-        }
-    }
-}
-
-private struct MixerArt: View {
-    var body: some View {
-        HStack { ForEach(0..<2, id: \.self) { _ in Spacer(); RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.14)).frame(width: 24, height: 94).overlay(alignment: .bottom) { Rectangle().fill(ink).frame(height: 3) }; Spacer() } }
-    }
-}
-
-private struct ReverbArt: View {
-    let time: Double, on: Bool
-    var body: some View {
-        Canvas { c, s in
-            let y = s.height / 2, x0 = s.width * 0.14, wall = s.width * 0.75
-            c.stroke(Path { $0.addLines([CGPoint(x: x0 - 6, y: y - 4), CGPoint(x: x0, y: y - 4), CGPoint(x: x0 + 8, y: y - 10), CGPoint(x: x0 + 8, y: y + 10), CGPoint(x: x0, y: y + 4), CGPoint(x: x0 - 6, y: y + 4)]); $0.closeSubpath() }, with: .color(ink), lineWidth: 1.5)
-            c.stroke(Path { $0.move(to: CGPoint(x: wall, y: y - 38)); $0.addLine(to: CGPoint(x: wall, y: y + 38)) }, with: .color(dim), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            for i in 0..<(on ? 3 : 1) {
-                let t = (time * 0.6 + Double(i) / 3).truncatingRemainder(dividingBy: 1), back = t > 0.6
-                let r = (wall - x0 - 14) * (back ? CGFloat(1 - (t - 0.6) / 0.8) : CGFloat(t / 0.6)) + 12
-                c.stroke(Path { $0.addArc(center: CGPoint(x: x0 + 6, y: y), radius: r, startAngle: .degrees(-16), endAngle: .degrees(16), clockwise: false) },
-                         with: .color(.white.opacity(back ? 0.35 : 0.9 - t * 0.5)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            LabPanel {
+                LabSlider("Curve", .volumeExponent, 1...4, step: 0.1) { String(format: "x^%.1f", $0) }
+                LabSlider("Volume limit", .volumeLimit, 0.2...1, step: 0.01, label: Lab.percent)
+                LabNote("Shapes Mochy's own volume (its fades). The iPhone's volume buttons keep their own curve. The limit caps how loud the app ever plays.")
             }
         }
     }
 }
 
-private struct OrbitArt: View {
-    let time: Double, seconds: Double, on: Bool
-    var body: some View {
-        Canvas { c, s in
-            let middle = CGPoint(x: s.width / 2, y: s.height / 2)
-            c.stroke(Path(ellipseIn: CGRect(x: middle.x - 74, y: middle.y - 34, width: 148, height: 68)), with: .color(dim), style: StrokeStyle(lineWidth: 1.2, dash: [3, 5]))
-            c.stroke(Path(ellipseIn: CGRect(x: middle.x - 13, y: middle.y - 13, width: 26, height: 26)), with: .color(ink), lineWidth: 1.6)
-            let a = on ? time * 2 * .pi / max(seconds, 1) : -0.6
-            let size = 7 + 3 * cos(a + .pi)
-            c.fill(Path(ellipseIn: CGRect(x: middle.x + 74 * sin(a) - size, y: middle.y - 34 * cos(a) - size, width: size * 2, height: size * 2)), with: .color(ink))
-        }
+/// Sets of effects the user saved. The picked one takes in every change. Source: FxPreset in eq/AudioLabStore.kt.
+@MainActor enum FXPresets {
+    private static var all: [[String: Any]] {
+        get { UserDefaults.standard.array(forKey: Pref.fxPresets.rawValue) as? [[String: Any]] ?? [] }
+        set { Prefs.shared.set(.fxPresets, newValue) }
     }
-}
+    static var names: [String] { _ = Prefs.shared.list(.fxPresets); return all.compactMap { $0["name"] as? String } }
+    static var picked: String { Prefs.shared.text(.fxPreset) }
 
-private struct LoudArt: View {
-    let time: Double, on: Bool
-    var body: some View {
-        Canvas { c, s in
-            for i in 0..<34 {
-                let wave = abs(sin(Double(i) * 0.7 + time * 3) * sin(Double(i) * 0.21 + time))
-                let h = s.height * CGFloat(on ? 0.45 + wave * 0.3 : 0.12 + wave * 0.6)
-                c.fill(Path(roundedRect: CGRect(x: s.width / 2 - 34 * 4 + CGFloat(i) * 8, y: (s.height - h) / 2, width: 3.5, height: h), cornerRadius: 1.7), with: .color(.white.opacity(0.75)))
-            }
-        }
+    private static func place(_ name: String) -> Int? { all.firstIndex { $0["name"] as? String == name } }
+    private static var now: [String: Any] {
+        Dictionary(uniqueKeysWithValues: Pref.effects.map { ($0.rawValue, UserDefaults.standard.object(forKey: $0.rawValue) ?? false) })
     }
-}
+    /// Changes go into the picked preset when it is left, which spares a write for every step of a slider.
+    private static func keepChanges() { if let i = place(picked) { all[i]["values"] = now } }
 
-private struct HeadArt: View {
-    let time: Double, angle: Double, on: Bool
-    var body: some View {
-        Canvas { c, s in
-            let m = CGPoint(x: s.width / 2, y: s.height * 0.66)
-            c.stroke(Path(ellipseIn: CGRect(x: m.x - 17, y: m.y - 17, width: 34, height: 34)), with: .color(ink), lineWidth: 1.6)
-            c.stroke(Path { $0.addLines([CGPoint(x: m.x - 4, y: m.y - 17), CGPoint(x: m.x, y: m.y - 24), CGPoint(x: m.x + 4, y: m.y - 17)]) }, with: .color(ink), lineWidth: 1.6)
-            c.fill(Path(ellipseIn: CGRect(x: m.x - 11, y: m.y - 4, width: 8, height: 8)), with: .color(Color(hex: 0x6BA5FF)))
-            c.fill(Path(ellipseIn: CGRect(x: m.x + 3, y: m.y - 4, width: 8, height: 8)), with: .color(Color(hex: 0xFF7B7B)))
-            guard on else { return }
-            for side in [-1.0, 1] {
-                let a = side * angle * .pi / 180, x = m.x + 70 * sin(a), y = m.y - 70 * cos(a)
-                c.fill(Path(roundedRect: CGRect(x: x - 7, y: y - 6, width: 14, height: 12), cornerRadius: 3), with: .color(ink))
-                c.stroke(Path { $0.move(to: CGPoint(x: x, y: y)); $0.addLine(to: CGPoint(x: m.x - side * 17, y: m.y)) }, with: .color(dim), style: StrokeStyle(lineWidth: 1, dash: [3, 4], dashPhase: -time * 12))
-            }
-        }
+    static func pick(_ name: String) {
+        keepChanges()
+        guard name != picked, let i = place(name), let values = all[i]["values"] as? [String: Any] else { return Prefs.shared.set(.fxPreset, nil) }
+        for pref in Pref.effects { Prefs.shared.set(pref, values[pref.rawValue]) }
+        Prefs.shared.set(.fxPreset, name)
     }
-}
-
-private struct MonoArt: View {
-    let on: Bool
-    var body: some View {
-        ZStack {
-            Circle().fill(Color(hex: 0x6BA5FF, opacity: 0.7)).frame(width: 46).offset(x: on ? 0 : -44)
-            Circle().fill(Color(hex: 0xFF7B7B, opacity: 0.7)).frame(width: 46).offset(x: on ? 0 : 44)
-        }
-        .blendMode(.screen).animation(Motion.spring(0.7, 160), value: on)
+    static func save(_ name: String) {
+        keepChanges()
+        all.append(["name": name, "values": now])
+        Prefs.shared.set(.fxPreset, name)
     }
-}
-
-private struct VolumeArt: View {
-    let limit: Double, on: Bool
-    var body: some View {
-        Canvas { c, s in
-            func y(_ t: CGFloat) -> CGFloat { s.height - 12 - (s.height - 26) * (on ? pow(t, 2.4) * CGFloat(limit) : t) }
-            func x(_ t: CGFloat) -> CGFloat { 16 + (s.width - 32) * t }
-            for i in 1...10 { let t = CGFloat(i) / 10; c.stroke(Path { $0.move(to: CGPoint(x: x(t), y: s.height - 12)); $0.addLine(to: CGPoint(x: x(t), y: y(t))) }, with: .color(dim), lineWidth: 1) }
-            c.stroke(Path { p in p.move(to: CGPoint(x: x(0), y: y(0))); for i in 1...40 { let t = CGFloat(i) / 40; p.addLine(to: CGPoint(x: x(t), y: y(t))) } }, with: .color(ink), lineWidth: 2)
-            c.fill(Path(ellipseIn: CGRect(x: x(1) - 6, y: y(1) - 6, width: 12, height: 12)), with: .color(.white))
-        }
+    static func rename(_ name: String, to new: String) {
+        guard let i = place(name) else { return }
+        all[i]["name"] = new
+        if picked == name { Prefs.shared.set(.fxPreset, new) }
     }
-}
-
-// MARK: Transition
-
-struct TransitionView: View {
-    @Environment(Router.self) private var router
-    private let prefs = Prefs.shared
-
-    var body: some View {
-        SettingsPage(title: "Transition") { _ in
-            VStack(alignment: .leading, spacing: 18) {
-                Canvas { c, s in
-                    for i in 0..<44 {
-                        let t = CGFloat(i) / 43, out = 1 - smoothstep(0.35, 0.65, t), into = smoothstep(0.35, 0.65, t)
-                        let h = s.height * 0.62 * (0.45 + 0.55 * abs(sin(CGFloat(i) * 1.3))) * max(out, into, 0.25)
-                        c.fill(Path(roundedRect: CGRect(x: 14 + (s.width - 28) * t, y: (s.height - h) / 2, width: 3, height: h), cornerRadius: 1.5), with: .color(.white.opacity(0.28)))
-                    }
-                    c.stroke(FadeSketch().path(in: CGRect(x: 10, y: 20, width: s.width - 20, height: s.height - 40)), with: .color(.white.opacity(prefs.on(.fade) ? 0.95 : 0.35)), lineWidth: 2)
-                }
-                .frame(height: 170).background(Color(hex: 0x0C0C0D), in: RoundedRectangle(cornerRadius: 20)).accessibilityHidden(true)
-                line("Enable fade", "The next song starts under the end of this one.", .fade)
-                if prefs.on(.fade) {
-                    line("Blend skips", "Fades when you skip a song too.", .fadeSkips)
-                    LabSlider(title: "Length", value: Binding(get: { prefs.number(.fadeSeconds) }, set: { prefs.set(.fadeSeconds, $0) }), range: 0.5...10, step: 0.5) { "\($0.formatted()) s" }.id("Fade length")
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Curve").type(14, .semibold, em: -0.03).foregroundStyle(.white)
-                        Segments(names: ["Smooth", "Linear", "Quick"], selected: prefs.text(.fadeCurve)) { prefs.set(.fadeCurve, $0) }
-                    }
-                }
-            }
-            .padding(18).background(Theme.field, in: RoundedRectangle(cornerRadius: 28)).padding(.bottom, 18)
-            .animation(.easeInOut(duration: 0.3), value: prefs.on(.fade))
-            RowGroup(section: RowSection(title: "CrossMix", rows: [
-                .blocked("Let Mochy choose", "sparks", "CrossMix lines songs up on their beat with Mochy's own engine, which isn't built for iPhone. Fades do work."),
-                .blocked("Tempo match", "speed", "Part of CrossMix, which isn't built for iPhone."),
-                .blocked("Stunts", "gradient", "Part of CrossMix, which isn't built for iPhone."),
-            ]))
-            Text("Works between your own files and songs from Audius. YouTube's player can't fade.").type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45)).padding(.horizontal, 6)
-        }
-    }
-
-    private func line(_ title: String, _ detail: String, _ pref: Pref) -> some View {
-        Button { Haptic.tick(); prefs.set(pref, !pref.on) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).type(16, .semibold, em: -0.03).foregroundStyle(.white)
-                    Text(detail).type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.leading)
-                }
-                Spacer()
-                MochySwitch(on: prefs.on(pref))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).id(title).accessibilityValue(prefs.on(pref) ? "On" : "Off").accessibilityIdentifier("switch-" + pref.rawValue)
-    }
-}
-
-// MARK: Audio Pass
-
-/// What the sound comes out of right now.
-struct AudioRoute {
-    let name: String
-    let port: AVAudioSession.Port
-    let rate: Double
-    let channels: Int
-    let delay: TimeInterval
-    let spatial: Bool
-
-    @MainActor static func now() -> AudioRoute {
-        let session = AVAudioSession.sharedInstance()
-        let out = session.currentRoute.outputs.first
-        return AudioRoute(name: out?.portName ?? "iPhone", port: out?.portType ?? .builtInSpeaker, rate: session.sampleRate, channels: session.outputNumberOfChannels,
-                          delay: session.outputLatency, spatial: out?.isSpatialAudioEnabled ?? false)
-    }
-    var external: Bool { port != .builtInSpeaker && port != .builtInReceiver }
-    var kind: String {
-        switch port {
-        case .usbAudio: "USB DAC"
-        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: "Bluetooth"
-        case .headphones, .lineOut: "Headphones"
-        case .airPlay: "AirPlay"
-        case .HDMI: "TV or HDMI"
-        case .carAudio: "CarPlay"
-        default: "Phone speaker"
-        }
-    }
-}
-
-/// How untouched a song reaches the ears, worked out from what really happens to it.
-struct SignalPath {
-    struct Step: Identifiable { var id: String { name }; let name: String; let value: String; let clean: Bool; let cost: Int }
-    let steps: [Step]
-    var score: Int { max(100 - steps.reduce(0) { $0 + $1.cost }, 0) }
-
-    @MainActor static func now(_ player: PlayerModel) -> SignalPath {
-        let route = AudioRoute.now(), sound = Sound.stored()
-        let format = StreamInfo.format(player.current)
-        let lossless = ["FLAC", "ALAC", "WAV", "AIFF"].contains(format)
-        let song = player.stream.tap.sampleRate ?? 44100
-        let same = abs(song - route.rate) < 1
-        func k(_ r: Double) -> String { (r / 1000).formatted(.number.precision(.fractionLength(0...1))) + " kHz" }
-        let wireless = route.kind == "Bluetooth"
-        return SignalPath(steps: [
-            Step(name: "Path", value: "iPhone's shared mixer", clean: false, cost: 10),
-            Step(name: "Source", value: player.current == nil ? "Nothing playing" : (lossless ? "Lossless, " : "Lossy, ") + format, clean: lossless, cost: lossless ? 0 : 35),
-            Step(name: "Resampling", value: same ? "None, \(k(song))" : "\(k(song)) → \(k(route.rate))", clean: same, cost: same ? 0 : 10),
-            Step(name: "Effects", value: sound.isPlain && player.rate == 1 ? "None" : "Audio Lab changes it", clean: sound.isPlain && player.rate == 1, cost: sound.isPlain && player.rate == 1 ? 0 : 20),
-            Step(name: "Output", value: wireless ? "\(route.name), sent wirelessly" : route.name, clean: !wireless, cost: wireless ? 20 : 0),
-        ])
-    }
-}
-
-struct AudioPassView: View {
-    @Environment(PlayerModel.self) private var player
-    @Environment(Router.self) private var router
-    @State private var route = AudioRoute.now()
-
-    var body: some View {
-        LabPage(first: "Dac's", second: "stuff") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("STATUS").font(.system(size: 11, design: .monospaced)).tracking(1).foregroundStyle(.white.opacity(0.4))
-                HStack(spacing: 10) {
-                    Circle().fill(Color(hex: route.external ? 0x8BE07A : 0x5C5C63)).frame(width: 9, height: 9)
-                    Text(route.external ? "Connected" : "Not connected").type(22, .bold)
-                }
-                if !route.external { Text("Plug in some USB DAC / connect your headphones.").type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)) }
-                ForEach([("Output", route.name), ("Kind", route.kind), ("Quality", "\((route.rate / 1000).formatted(.number.precision(.fractionLength(0...1)))) kHz · \(route.channels) channels"), ("Delay", "\(Int(route.delay * 1000)) ms")], id: \.0) { name, value in
-                    HStack { Text(name).foregroundStyle(.white.opacity(0.5)); Spacer(); Text(value).multilineTextAlignment(.trailing) }.type(14, .medium, em: -0.03)
-                }
-            }
-            .foregroundStyle(.white).padding(20).frame(maxWidth: .infinity, alignment: .leading).background(Color(hex: 0x1A1A1C), in: RoundedRectangle(cornerRadius: 26))
-            heading("Optstions")
-            off("Use the DAC when connected", "iPhone always switches to a USB DAC by itself when you plug it in.", on: true)
-            off("Hi-res output (32-bit)", "iPhone picks the output format itself. A USB DAC above 48 kHz is used when it offers it.")
-            heading("Exclusibve stugf")
-            off("Mochy own Hi-fi resampler", "Every sound on iPhone goes through the system's own mixer. Apps can't replace it.")
-            off("Bit-perfect passthrough", "Every sound on iPhone goes through the system's own mixer. Apps can't go around it.")
-            signal
-        }
-        .onAppear { route = .now() }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in route = .now() }
-    }
-
-    private func heading(_ text: String) -> some View { Text(text).type(20, .bold).foregroundStyle(Color(hex: 0x9A9AA0)).padding(.top, 14).padding(.leading, 4) }
-
-    private func off(_ title: String, _ why: String, on: Bool = false) -> some View {
-        Button { Haptic.tap(); router.say(why) } label: {
-            HStack { Text(title).type(15, .semibold, em: -0.03); Spacer(); MochySwitch(on: on) }.foregroundStyle(.white)
-                .padding(.horizontal, 20).frame(height: 66).background(Color(hex: 0x1A1A1C), in: RoundedRectangle(cornerRadius: 22))
-        }
-        .buttonStyle(.plain).opacity(0.38).id(title).accessibilityHint(why)
-    }
-
-    private var signal: some View {
-        let path = SignalPath.now(player)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Signal path").type(16, .semibold, em: -0.03)
-            Text("Everything that happens to the song between its source and your ears.").type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5))
-            SignalScore(path: path).padding(16).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 20))
-        }
-        .foregroundStyle(.white).padding(18).background(Color(hex: 0x1A1A1C), in: RoundedRectangle(cornerRadius: 26)).id("Signal path")
-    }
-}
-
-struct SignalScore: View {
-    let path: SignalPath
-    private var tint: Color { Color(hex: path.score > 75 ? 0x8BE07A : path.score > 45 ? 0xF2C94C : 0xF27A7A) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("Signal integrity").type(20, .bold); Spacer(); Text("\(path.score)/100").type(22, .bold).foregroundStyle(tint) }
-            GeometryReader { geo in
-                Capsule().fill(.white.opacity(0.12)).overlay(alignment: .leading) { Capsule().fill(tint).frame(width: geo.size.width * CGFloat(path.score) / 100) }
-            }
-            .frame(height: 5)
-            ForEach(path.steps) { step in
-                HStack(alignment: .top) {
-                    Text(step.name).foregroundStyle(.white.opacity(0.5))
-                    Spacer(minLength: 20)
-                    Text(step.value).foregroundStyle(step.clean ? Color(hex: 0x8BE07A) : Color(hex: 0xF2C94C)).multilineTextAlignment(.trailing)
-                    Ic(step.clean ? "check" : "warning", 15).foregroundStyle(step.clean ? Color(hex: 0x8BE07A) : Color(hex: 0xF2C94C))
-                }
-                .type(13, .medium, em: -0.03)
-            }
-        }
-        .foregroundStyle(.white)
-    }
-}
-
-/// What the format badge on the player says.
-enum StreamInfo {
-    static func format(_ track: Track?) -> String {
-        guard let track else { return "" }
-        switch track.source {
-        case .audius: return "MP3"
-        case .youtube: return "YOUTUBE"
-        default:
-            let known = track.format.isEmpty ? (track.location as NSString).pathExtension : track.format
-            return known.isEmpty ? "DEMO" : known.uppercased()
-        }
-    }
-
-    @MainActor static func badge(_ player: PlayerModel) -> String {
-        if Prefs.shared.on(.larp) { let l = LarpLevel.current; return "FLAC · \(l.bits)-BIT · \(l.rate) KHZ" }
-        let format = format(player.current)
-        guard Prefs.shared.on(.sampleRate), player.current?.source != .youtube, let rate = player.stream.tap.sampleRate else { return format }
-        return "\(format) · \((rate / 1000).formatted(.number.precision(.fractionLength(1)))) KHZ"
-    }
-}
-
-/// Tapping the badge tells the song's whole road, true or larped.
-struct StreamInfoSheet: View {
-    @Environment(PlayerModel.self) private var player
-    var body: some View {
-        SheetFrame(title: "Stream info") {
-            if Prefs.shared.on(.larp) {
-                let level = LarpLevel.current
-                Text(level.dac).type(17, .bold).foregroundStyle(.white)
-                Text(level.lead).type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 14)
-                facts([("Bit depth", "\(level.bits)-bit"), ("Sample rate", "\(level.rate) kHz"), ("Bitrate", "\((level.bits * level.rate * 2).formatted()) kbps")] + level.facts)
-            } else {
-                facts([("Song", player.current?.title ?? ""), ("Format", StreamInfo.badge(player)), ("From", from)]).padding(.bottom, 16)
-                SignalScore(path: .now(player)).padding(16).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 20))
-            }
-        }
-    }
-
-    private var from: String {
-        switch player.current?.source {
-        case .audius: "Audius"
-        case .youtube: "YouTube's own player"
-        case .file: "Your files"
-        default: "Demo"
-        }
-    }
-
-    private func facts(_ rows: [(String, String)]) -> some View {
-        VStack(spacing: 11) {
-            ForEach(rows, id: \.0) { name, value in
-                HStack(alignment: .top) { Text(name).foregroundStyle(.white.opacity(0.5)); Spacer(minLength: 24); Text(value).foregroundStyle(.white).multilineTextAlignment(.trailing) }.type(14, .medium, em: -0.03)
-            }
-        }
-        .padding(16).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 20))
+    static func delete(_ name: String) {
+        all.removeAll { $0["name"] as? String == name }
+        if picked == name { Prefs.shared.set(.fxPreset, nil) }
     }
 }

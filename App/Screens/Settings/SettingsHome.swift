@@ -218,7 +218,7 @@ struct Suggestion: Identifiable {
     static let all: [Suggestion] = [
         .init(title: "Shape your sound with the equalizer", place: .equalizer, icon: "equalizer") { !Pref.equalizer.on },
         .init(title: "Try spatial audio on your headphones", place: .audioFX, icon: "spatial_tracking_apple") { !Pref.spatial.on },
-        .init(title: "Blend each song into the next", place: .transition, icon: "linear_scale") { !Pref.fade.on },
+        .init(title: "Blend each song into the next", place: .transition, icon: "linear_scale") { Pref.crossfade == 0 },
         .init(title: "Pick how good your streams sound", place: .audioQuality, icon: "graphic_eq"),
         .init(title: "Start playing when your headphones connect", place: .playback, icon: "bluetooth", row: "Resume on Bluetooth connection") { !Pref.resumeOnBluetooth.on },
         .init(title: "Pause when the volume goes all the way down", place: .playback, icon: "volume_off_pause", row: "Pause music when media is muted") { !Pref.pauseWhenMuted.on },
@@ -249,10 +249,10 @@ enum SettingsIndex {
 
     /// Pages that are not made of rows, with what is on them.
     private static let extra: [Place: [String]] = [
-        .equalizer: ["Bands", "Low shelf", "High shelf", "Peak", "Output", "Bass boost", "Equalizer presets"],
-        .audioFX: ["Reverb", "8D Audio", "Spatial audio", "Mono audio", "Loudness", "Playback speed", "Preserve pitch", "Pitch", "Exponential volume", "Sound Mixer", "Slowed + reverb"],
-        .transition: ["Enable fade", "Blend skips", "Fade length"],
-        .audioPass: ["Signal path", "Hi-fi resampler", "Bit-perfect passthrough"],
+        .equalizer: ["Graph editor", "Bands", "Low shelf", "High shelf", "Peak", "Preamp", "Auto preamp", "AutoEQ", "Headphone correction", "Equalizer presets"],
+        .audioFX: ["Presets", "3D Sims", "Sound Mixer", "Reverb", "8D Audio", "Loudness", "Audio normalization", "Spatial audio", "Crossfeed", "Mono audio", "Dolby Atmos & surround", "Playback speed", "Preserve pitch", "Pitch", "Exponential volume", "Volume limit"],
+        .transition: ["Gapless playback without crossfade", "Auto Crossfade", "Manual Crossfade", "CrossMix", "Keep gapless albums intact", "Enable fade", "Blend skips", "Fade length", "Layered effect"],
+        .audioPass: ["Use the DAC when connected", "Hi-res output (32-bit)", "Mochy own Hi-fi resampler", "Bit-perfect passthrough", "Signal path"],
         .audioQuality: ["Streaming order", "Download order", "Provider wait"],
         .customise: ["Icons", "Font", "Rounded corners", "Player styles", "Home styles", "Blur", "Blur strength", "Element blur", "Animation", "Swipe a page to close", "Lyrics animation", "Romanisation", "Gesture", "Hide Top Bar", "Hide Bottom Bar"],
         .storage: ["Set music cache limit", "Remove all music & cover cache", "Export user data", "Import user data"],

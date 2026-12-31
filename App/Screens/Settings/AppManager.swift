@@ -293,8 +293,8 @@ struct AppManagerView: View {
         }
     }
 
-    private func power(_ label: String, _ on: Bool, _ pref: Pref) -> some View {
-        Button { Haptic.tick(); prefs.set(pref, !pref.on) } label: { Image(systemName: "power").font(.system(size: 13, weight: .bold)).foregroundStyle(on ? Color(hex: 0x5BD37A) : .white.opacity(0.35)).frame(width: 36, height: 44).contentShape(Rectangle()) }
+    private func power(_ label: String, _ on: Bool, _ flip: @escaping () -> Void) -> some View {
+        Button { Haptic.tick(); flip() } label: { Image(systemName: "power").font(.system(size: 13, weight: .bold)).foregroundStyle(on ? Color(hex: 0x5BD37A) : .white.opacity(0.35)).frame(width: 36, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressBounce()).accessibilityLabel(label).accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle).accessibilityIdentifier("node-" + label)
     }
 
@@ -310,7 +310,7 @@ struct AppManagerView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if let pref = module.pref { power(module.rawValue, module.on, pref) }
+                if let pref = module.pref { power(module.rawValue, module.on) { prefs.set(pref, !pref.on) } }
             }
         }
         .opacity(module.on ? 1 : 0.55)
@@ -320,7 +320,10 @@ struct AppManagerView: View {
         let route = AudioRoute.now()
         switch id {
         case "Equalizer": effect(id, prefs.on(.equalizer) ? "On" : "Off", .equalizer)
-        case "Transition": effect(id, prefs.on(.fade) ? "\(Int(prefs.number(.fadeSeconds))) s" : "Gapless", .fade)
+        case "Transition":
+            // A switch here goes between Auto and Off. The lengths are on the Transition page.
+            let mode = prefs.text(.transition)
+            effect(id, mode == "Off" ? "Gapless" : mode == "Auto" ? "Auto Crossfade" : "Manual Crossfade", on: mode != "Off") { prefs.set(.transition, mode == "Off" ? "Auto" : "Off") }
         case "Normalisation": effect(id, prefs.on(.normalize) ? "On" : "Off", .normalize)
         case "Volume": effect(id, prefs.on(.volumeCurve) ? "Exponential" : "Off", .volumeCurve)
         case "Speed":
@@ -346,11 +349,14 @@ struct AppManagerView: View {
     }
 
     private func effect(_ title: String, _ detail: String, _ pref: Pref) -> some View {
+        effect(title, detail, on: prefs.on(pref)) { prefs.set(pref, !pref.on) }
+    }
+    private func effect(_ title: String, _ detail: String, on: Bool, flip: @escaping () -> Void) -> some View {
         box {
             HStack {
                 VStack(alignment: .leading, spacing: 3) { Text(title).type(15, .semibold, em: -0.03); Text(detail).type(11.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)) }
                 Spacer()
-                power(title, prefs.on(pref), pref)
+                power(title, on, flip)
             }
         }
     }

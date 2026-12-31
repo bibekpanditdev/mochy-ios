@@ -56,7 +56,7 @@ The design, the logo, the icons and the drawings of Mochy's characters come from
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori
 - [Tryptify](https://github.com/tryptz/Tryptify) by tryptz
 
-The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
+The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 
 ## Licence
 

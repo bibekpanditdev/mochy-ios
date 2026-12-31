@@ -13,6 +13,7 @@ final class StreamTap: @unchecked Sendable {
     private var changed = true
     private var spareSide: UnsafeMutablePointer<Float>?
     private var spareSize = 0
+    private var kept: Float?
     /// How long the song has been silent, in samples.
     private var hush = 0
 
@@ -23,6 +24,24 @@ final class StreamTap: @unchecked Sendable {
 
     /// The song's own rate. Nil before it is known.
     var sampleRate: Double? { lock.lock(); defer { lock.unlock() }; return readable ? Double(rate) : nil }
+
+    /// How much louder this song is played than it is.
+    var gain: Float? { lock.lock(); defer { lock.unlock() }; return shaper?.even }
+    /// Plays with the gain of the song before.
+    func keep(_ gain: Float?) { lock.lock(); kept = gain; shaper?.kept = gain; lock.unlock() }
+
+    /// Lays an effect over the fade that starts now. False when there is none, so the volume has to do it.
+    func fade(_ effect: FadeEffect, over seconds: TimeInterval, leaving: Bool) -> Bool {
+        lock.lock()
+        let rate = rate, usable = readable && shaper != nil && effect != .none && (leaving || effect.opens)
+        lock.unlock()
+        // Made outside of the lock: the audio thread must not wait for memory.
+        let run = usable ? FadeRun(effect, seconds: seconds, rate: rate, leaving: leaving) : nil
+        lock.lock()
+        shaper?.fade = run
+        lock.unlock()
+        return usable
+    }
 
     func set(_ sound: Sound) {
         lock.lock()
@@ -86,6 +105,7 @@ final class StreamTap: @unchecked Sendable {
         rate = Float(format.mSampleRate)
         readable = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
         shaper = SoundShaper(rate: max(rate, 8000))
+        shaper?.kept = kept
         changed = true
         spareSide?.deallocate()
         spareSide = .allocate(capacity: max(most, 1))

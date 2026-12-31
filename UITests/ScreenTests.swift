@@ -57,6 +57,9 @@ class ScreenCase: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap()
     }
 
+    /// Opens the player's menu. Its rows fly in, so a touch before they stand still lands beside them.
+    func openMenu() { tap("player-menu"); Thread.sleep(forTimeInterval: 1) }
+
     /// Seconds into the song, from the seek bar's "1:23 of 3:45".
     var position: Int {
         let clock = (element("seek-bar").value as? String ?? "").prefix { $0 != " " }
@@ -116,7 +119,9 @@ final class ScreenTests: ScreenCase {
         Thread.sleep(forTimeInterval: 3)
         element("tutorial-cover").swipeLeft(); Thread.sleep(forTimeInterval: 3)
         shot("tutorial-gestures"); element("tutorial-card").swipeUp(); Thread.sleep(forTimeInterval: 1); tap("welcome-Next")
-        Thread.sleep(forTimeInterval: 3); tap("tutorial-menu"); shot("tutorial-menu", after: 3)
+        Thread.sleep(forTimeInterval: 3)
+        let arrow = place(of: "tutorial-menu"); tap("tutorial-menu"); shot("tutorial-menu", after: 3)
+        XCTAssertTrue(element("tutorial-other").waitForExistence(timeout: 5), "The arrow was touched at \(String(describing: arrow))")
         tap("tutorial-other"); shot("tutorial-menu-done", after: 2); tap("welcome-Finish")
         shot("welcome-done", after: 1.5)
         XCTAssertTrue(element("tab-Home").waitForExistence(timeout: 12))
@@ -225,18 +230,6 @@ final class SettingsTests: ScreenCase {
         tap("found-Blur strength"); shot("settings-found", after: 2)
     }
 
-    /// Each page as it opens and one screen further down.
-    func testEverySettingsPage() {
-        for place in ["audioLab", "equalizer", "audioFX", "transition", "audioPass", "audioQuality", "playback", "customise", "nowPlaying", "appManager", "appBehaviour", "security", "integrations",
-                      "modules", "sources", "storage", "stats", "socials", "logs", "playground", "imports", "devices", "store", "contributors", "support"] {
-            launch("-demo", more: ["-place", place])
-            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-            shot("set-" + place, after: 2.5)
-            app.swipeUp(); shot("set-" + place + "-2")
-            if ["customise", "appBehaviour", "playback", "contributors", "stats"].contains(place) { app.swipeUp(); shot("set-" + place + "-3"); app.swipeUp(); shot("set-" + place + "-4") }
-        }
-    }
-
     func testASwitchKeepsItsState() {
         launch("-demo", more: ["-place", "playback"])
         let id = "switch-pauseWhenMuted"
@@ -249,6 +242,38 @@ final class SettingsTests: ScreenCase {
         reveal("tile-playback")
         XCTAssertTrue(element(id).waitForExistence(timeout: 5))
         XCTAssertEqual(element(id).value as? String, after, "The switch forgot what it was set to")
+    }
+}
+
+final class SettingsPageTests: ScreenCase {
+    /// Each page as it opens and one screen further down.
+    func testEverySettingsPage() {
+        for place in ["audioLab", "equalizer", "audioFX", "transition", "audioPass", "audioQuality", "playback", "customise", "nowPlaying", "appManager", "appBehaviour", "security", "integrations",
+                      "modules", "sources", "storage", "stats", "socials", "logs", "playground", "imports", "devices", "store", "contributors", "support"] {
+            launch("-demo", more: ["-place", place])
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            shot("set-" + place, after: 2.5)
+            app.swipeUp(); shot("set-" + place + "-2")
+            if ["customise", "appBehaviour", "playback", "contributors", "stats"].contains(place) { app.swipeUp(); shot("set-" + place + "-3"); app.swipeUp(); shot("set-" + place + "-4") }
+        }
+    }
+
+    /// The parts of the Audio Lab that only show once something is picked.
+    func testTheAudioLab() {
+        launch("-demo", more: ["-place", "equalizer", "-equalizer", "YES"])
+        tap("Bands"); shot("lab-bands", after: 2)
+        tap("AutoEQ"); shot("lab-autoeq", after: 6)
+        app.terminate()
+
+        launch("-demo", more: ["-place", "audioFX", "-reverb", "YES", "-eightD", "YES", "-loudness", "YES", "-spatial", "YES", "-volumeCurve", "YES"])
+        for i in 1...6 { shot("lab-fx-\(i)", after: 1.5); app.swipeUp() }
+        app.terminate()
+
+        launch("-demo", more: ["-place", "transition", "-fadeEffect", "Echo", "-fadeSkips", "YES"])
+        tap("mode-Manual Crossfade"); shot("lab-manual", after: 2)
+        XCTAssertTrue(element("mode-Manual Crossfade").isSelected)
+        tap("mode-Auto Crossfade"); shot("lab-auto", after: 2)
+        app.swipeUp(); shot("lab-fade", after: 1.5)
     }
 }
 
@@ -272,7 +297,7 @@ final class PlayerTests: ScreenCase {
         app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 0.6); app.swipeDown(velocity: .fast)
         Thread.sleep(forTimeInterval: 1)
 
-        tap("player-menu"); tap("menu-Lyrics"); shot("lyrics", after: 2)
+        openMenu(); tap("menu-Lyrics"); shot("lyrics", after: 2)
         shot("lyrics-controls-hidden", after: 5)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         tap("card-deck"); shot("queue", after: 2)
@@ -307,7 +332,7 @@ final class PlayerTests: ScreenCase {
     func testStylesPicker() {
         openPlayer("Flagship")
         tap("card-deck"); shot("lyrics-flagship", after: 6); tap("player-handle"); Thread.sleep(forTimeInterval: 1)
-        tap("player-menu"); tap("menu-Edit player"); shot("styles", after: 2)
+        openMenu(); tap("menu-Edit player"); shot("styles", after: 2)
         for i in 2...5 { app.swipeLeft(); shot("styles-\(i)", after: 1.5) }
         tap("style-set")
         XCTAssertTrue(element("player-handle").waitForExistence(timeout: 5)); shot("player-from-picker", after: 2)

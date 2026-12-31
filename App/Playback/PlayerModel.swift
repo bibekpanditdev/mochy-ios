@@ -81,7 +81,7 @@ final class PlayerModel {
         guard !tracks.isEmpty else { return }
         if queue.shuffled, !keepShuffle, !Pref.keepShuffle.on { queue.toggleShuffle() }
         queue.start(tracks, at: index, title: title)
-        start()
+        start(by: skip)
     }
 
     func shufflePlay(_ tracks: [Track], title: String) {
@@ -104,21 +104,38 @@ final class PlayerModel {
         source.play()
     }
 
-    func pause() { source?.pause() }
+    /// `now` is for calls and pulled-out headphones: there is no time for a fade.
+    func pause(now: Bool = false) {
+        if !now, let stream = source as? StreamSource { stream.pauseSoftly() } else { source?.pause() }
+    }
+
+    /// How a song that the user picks takes over.
+    private var skip: StreamSource.Change {
+        let seconds = Pref.fadeSeconds.number
+        return Pref.fadeSkips.on ? .cross(seconds) : Pref.fade.on ? .dip(seconds) : .cut
+    }
+
+    /// The songs after this one, as many as skips that blend need.
+    private var upcoming: [Track] {
+        var peek = queue, found: [Track] = []
+        let most = Pref.fadeSkips.on && !Connection.shared.saving ? Int(min(max(Pref.fadeAhead.number, 1), 4)) : 1
+        while found.count < most, peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius, !found.contains(where: { $0.id == next.id }) { found.append(next) }
+        return found
+    }
 
     func next() {
         guard queue.advance(ended: false) else { return }
-        start(fade: Pref.fade.on && Pref.fadeSkips.on ? min(Pref.fadeSeconds.number, 2) : 0)
+        start(by: skip)
     }
 
     /// Goes back to the start of the song first, then to the song before it.
     func previous() {
-        if time > 3 || !queue.back() { seek(to: 0) } else { start() }
+        if time > 3 || !queue.back() { seek(to: 0) } else { start(by: skip) }
     }
 
     func jump(to item: QueueItem) {
         queue.jump(to: item.id)
-        start()
+        start(by: skip)
     }
 
     func seek(to seconds: TimeInterval) {
@@ -189,7 +206,7 @@ final class PlayerModel {
 
     // MARK: Playing
 
-    private func start(fade: TimeInterval = 0) {
+    private func start(by change: StreamSource.Change = .cut) {
         noteListening()
         guard let track = current else { return }
         let next = sources[track.source]
@@ -212,7 +229,10 @@ final class PlayerModel {
             expanded = true
         }
         next.setRate(rate)
-        if fade > 0, let stream = next as? StreamSource { stream.load(track, fade: fade) } else { next.load(track) }
+        if let stream = next as? StreamSource {
+            stream.load(track, by: change)
+            if Pref.fadeSkips.on, Pref.preloadNext.on { stream.prepare(upcoming) }
+        } else { next.load(track) }
         library.recordPlay(track)
         Log.write("Playing \(track.source.rawValue) song, \(track.format.isEmpty ? "stream" : track.format)")
         nowPlaying.update(self)
@@ -259,9 +279,7 @@ final class PlayerModel {
         case .speed:
             let new = Float(pref.number)
             if new != rate { rate = new; source?.setRate(new); nowPlaying.update(self) }
-        case .equalizer, .eqBands, .eqOutput, .reverb, .reverbRoom, .reverbMix, .eightD, .eightDSpeed, .spatial, .spatialMode, .spatialWidth, .spatialAngle, .mono,
-             .loudness, .loudnessMode, .normalize, .preamp, .keepPitch, .pitch, .volumeCurve, .volumeLimit:
-            stream.soundChanged()
+        case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
         case .romanize, .romanizeMain: lyrics.load(current)
         case .lrclib, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
@@ -288,13 +306,14 @@ final class PlayerModel {
             isPlaying = false
             if queue.advance(ended: true) { start() } else { noteListening() }
         case .soon:
-            var peek = queue
-            if Pref.preloadNext.on, peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius { stream.prepare(next) }
+            if Pref.preloadNext.on { stream.prepare(upcoming) }
         case .nearEnd:
             var peek = queue
             guard peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius else { break }
+            // An album without gaps stays whole.
+            if Pref.gaplessAlbums.on, let now = current, !now.album.isEmpty, now.album == next.album, now.artist == next.artist { break }
             queue = peek
-            return start(fade: Pref.fadeSeconds.number)
+            return start(by: .cross(Pref.crossfade))
         case .moved:
             if !active, Pref.notificationLyrics.on, let source { lyrics.follow(source.time) }
             return
@@ -340,7 +359,7 @@ final class PlayerModel {
                 let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
                 MainActor.assumeIsolated {
                     guard let self, self.source?.playsInBackground == true else { return }
-                    if type == .began { self.interrupted = self.isPlaying; self.pause() }
+                    if type == .began { self.interrupted = self.isPlaying; self.pause(now: true) }
                     if type == .ended, self.interrupted, options.contains(.shouldResume) { self.resume() }
                 }
             },
@@ -348,7 +367,7 @@ final class PlayerModel {
                 let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
                 MainActor.assumeIsolated {
                     // Headphones pulled out: stop before the speaker takes over.
-                    if reason == .oldDeviceUnavailable { self?.pause() }
+                    if reason == .oldDeviceUnavailable { self?.pause(now: true) }
                     let wireless: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .carAudio]
                     if reason == .newDeviceAvailable, Pref.resumeOnBluetooth.on, let self, self.current != nil, !self.isPlaying, !self.isYouTube,
                        AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { wireless.contains($0.portType) }) { self.resume() }
@@ -359,7 +378,7 @@ final class PlayerModel {
             guard let level = change.newValue else { return }
             Task { @MainActor in
                 guard let self, Pref.pauseWhenMuted.on, !self.isYouTube else { return }
-                if level == 0, self.isPlaying { self.muted = true; self.pause() }
+                if level == 0, self.isPlaying { self.muted = true; self.pause(now: true) }
                 else if level > 0, self.muted { self.muted = false; self.resume() }
             }
         }

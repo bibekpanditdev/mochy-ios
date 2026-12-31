@@ -201,10 +201,6 @@ struct SocialsView: View {
                     } }
                 }
                 .foregroundStyle(.white).opacity(0.38)
-                Text("Meet other Mochy listeners").type(15, .bold, em: -0.03).foregroundStyle(.white).padding(.top, 34).padding(.bottom, 12)
-                if let link = URL(string: "https://discord.gg/NTmqVphbRY") {
-                    Link(destination: link) { Text("Open Mochy's Discord").type(15, .semibold, em: -0.03).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 50).background(.white, in: Capsule()) }
-                }
             }
             .padding(.horizontal, 20).padding(.top, screen.top + 12)
         }

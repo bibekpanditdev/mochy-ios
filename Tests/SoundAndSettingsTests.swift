@@ -39,14 +39,83 @@ final class SoundAndSettingsTests: XCTestCase {
     func testNothingInTheLabIsEverTooLoud() {
         var sound = Sound(bands: Band.standard.map { Band(frequency: $0.frequency, gain: 12) })
         sound.room = Sound.rooms.last
-        sound.press = Sound.presses.last
-        sound.turn = 8; sound.cross = 0.7; sound.semitones = 5
+        sound.press = Sound.Press(boost: 12, squash: 1)
+        sound.turn = 0.5; sound.depth = 1; sound.cross = 0.7; sound.semitones = 5
         let count = 44100
         var left = (0..<count).map { Float(sin(Double($0) * 0.06)) }, right = left
         let shaper = SoundShaper(rate: 44100)
         shaper.set(sound)
         left.withUnsafeMutableBufferPointer { l in right.withUnsafeMutableBufferPointer { r in shaper.run(l.baseAddress!, r.baseAddress!, count: count, step: 1) } }
         XCTAssertTrue((left + right).allSatisfy { $0.isFinite && abs($0) <= 1.0001 })
+    }
+
+    func testThePreampMakesRoomForLoudBands() {
+        XCTAssertEqual(Band.headroom([]), 0)
+        XCTAssertEqual(Band.headroom([Band(frequency: 200, gain: -6)]), 0, "Quieter bands need no room")
+        XCTAssertGreaterThan(Band.headroom([Band(frequency: 200, gain: 12)]), 6)
+    }
+
+    func testEveryLayeredEffectEndsInSilence() {
+        for effect in FadeEffect.allCases {
+            let rate: Float = 44100, run = FadeRun(effect, seconds: 1, rate: rate, leaving: true)
+            var first: Float = 0, last: Float = 0
+            for i in 0..<Int(rate * 4) {
+                var l = 0.5 * sin(Float(i) * 0.05), r = l
+                run.run(&l, &r)
+                XCTAssertTrue(l.isFinite && abs(l) <= 1.5, "\(effect) at \(i)")
+                if i < 2000 { first = max(first, abs(l)) }
+                if i > Int(rate * 3.9) { last = max(last, abs(l), abs(r)) }
+            }
+            XCTAssertGreaterThan(first, 0.2, "\(effect) starts with the song")
+            XCTAssertLessThan(last, 0.02, "\(effect) is still heard")
+        }
+    }
+
+    func testReadsHeadphoneCorrections() throws {
+        let models = AutoEq.parse(index: "# Index\n- [Zed One](./a/in-ear/Zed%20One) by a on B&K\n- [Senn HD 600](./oratory1990/over-ear/Senn%20HD%20600) by oratory1990 on GRAS\n- [Senn HD 600](./crin/over-ear/Senn%20HD%20600) by crin\nnonsense")
+        XCTAssertEqual(models.map(\.name), ["Senn HD 600", "Zed One"])
+        XCTAssertEqual(models[0].entries.count, 2)
+        XCTAssertEqual(models[0].entries[0].path, "oratory1990/over-ear/Senn%20HD%20600")
+        XCTAssertEqual(AutoEq.search(models, "hd600").map(\.name), ["Senn HD 600"])
+        XCTAssertEqual(AutoEq.search(models, "600 senn").count, 1)
+        let bands = AutoEq.parse(filters: "Preamp: -6.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\nFilter 2: ON PK Fc 2000 Hz Gain -2.7 dB Q 1.55\nFilter 3: OFF PK Fc 9 Hz")
+        XCTAssertEqual(bands.map(\.kind), [.low, .peak])
+        XCTAssertEqual(bands[1].gain, -2.7)
+    }
+
+    func testFiltersBringAHeadphoneCloserToItsTarget() {
+        // A headphone with too much at 200 Hz and too little at 3 kHz.
+        let bump = Biquad(Band(frequency: 200, gain: 7, q: 1), rate: 48000), dip = Biquad(Band(frequency: 3000, gain: -6, q: 2), rate: 48000)
+        let curve = (0..<110).map { i -> [Double] in
+            let f = 20 * pow(1000, Double(i) / 109)
+            return [f, bump.gain(at: f, rate: 48000) + dip.gain(at: f, rate: 48000), 0]
+        }
+        let bands = AutoEq.Fit(model: "x", source: "x", path: "x", published: [], curve: curve, filters: []).fitted()
+        XCTAssertLessThanOrEqual(bands.count, 10)
+        let filters = bands.map { Biquad($0, rate: 48000) }
+        let left = curve.filter { $0[0] < 12000 }.map { point in abs(point[1] + filters.reduce(0) { $0 + $1.gain(at: point[0], rate: 48000) }) }
+        XCTAssertLessThan(left.max() ?? 99, 1.5)
+    }
+
+    func testAnEffectsPresetKeepsItsChanges() {
+        let prefs = Prefs.shared
+        defer { prefs.reset(.fxPresets, .fxPreset, .reverb, .speed, .loudBoost) }
+        prefs.reset(.fxPresets, .fxPreset, .speed, .loudBoost)
+        prefs.set(.reverb, true)
+        FXPresets.save("Late")
+        prefs.set(.loudBoost, 9.0)
+        FXPresets.save("Loud")
+        prefs.set(.reverb, false)
+        FXPresets.pick("Late")
+        XCTAssertTrue(prefs.on(.reverb)); XCTAssertEqual(prefs.number(.loudBoost), 9, "What was changed while it was picked")
+        FXPresets.pick("Loud")
+        XCTAssertFalse(prefs.on(.reverb))
+        FXPresets.rename("Loud", to: "Louder")
+        XCTAssertEqual(FXPresets.names, ["Late", "Louder"]); XCTAssertEqual(FXPresets.picked, "Louder")
+        FXPresets.pick("Louder")
+        XCTAssertEqual(FXPresets.picked, "", "A second touch lets go"); XCTAssertFalse(prefs.on(.reverb), "and the sound stays")
+        FXPresets.delete("Late")
+        XCTAssertEqual(FXPresets.names, ["Louder"])
     }
 
     func testAFadeKeepsItsLoudness() {
@@ -204,11 +273,13 @@ final class SoundAndSettingsTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(30))
             let time = CACurrentMediaTime() - start
             let at = Double(list.layer.presentation()?.bounds.minY ?? list.contentOffset.y) / 1000
-            let wanted = time < Trailing.seconds ? Trailing.curve.value(at: time / Trailing.seconds) : 1
-            worst = max(worst, abs(at - wanted))
-            seen.append(String(format: "%.2f: %.2f, wanted %.2f", time, at, wanted))
+            func wanted(_ time: Double) -> Double { time < Trailing.seconds ? Trailing.curve.value(at: max(time, 0) / Trailing.seconds) : 1 }
+            // A busy test machine draws late, so the place it should have had a moment ago is right too.
+            let early = wanted(time - 0.05), late = wanted(time)
+            worst = max(worst, early - at, at - late)
+            seen.append(String(format: "%.2f: %.2f, wanted %.2f", time, at, late))
         }
-        XCTAssertLessThan(worst, 0.2, seen.joined(separator: "; "))
+        XCTAssertLessThan(worst, 0.12, seen.joined(separator: "; "))
     }
 
     func testRomanisedLines() {

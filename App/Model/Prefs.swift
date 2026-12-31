@@ -13,9 +13,13 @@ enum Pref: String, CaseIterable {
     // Security
     case hideFromScreenshots, passcodeLock
     // Sound
-    case equalizer, eqBands, eqOutput, reverb, reverbRoom, reverbMix, eightD, eightDSpeed, spatial, spatialMode, spatialWidth, spatialAngle, mono
-    case loudness, loudnessMode, normalize, preamp, speed, keepPitch, pitch, volumeCurve, volumeLimit
-    case fade, fadeSkips, fadeSeconds, fadeCurve
+    case equalizer, eqBands, eqOutput, eqAuto, eqPresets, autoEq, autoEqOn
+    case reverb, reverbRoom, reverbMix, reverbSize, reverbDamp, reverbWet, reverbDry, reverbWidth, reverbDelay, reverbLowCut
+    case eightD, eightDSpeed = "eightDHertz", eightDDepth, eightDRoom
+    case spatial, spatialMode, spatialCutoff, spatialFeed, spatialWidth, spatialAngle, surround, mono
+    case loudness, loudBoost, loudSquash, normalize, normalizeMode, preamp, speed, keepPitch, pitch, volumeCurve, volumeExponent, volumeLimit
+    case fxPresets, fxPreset
+    case transition, crossSeconds, gaplessAlbums, fade, fadeSkips, fadeAhead, fadeSeconds, fadeEffect, signalPath
     // Looks
     case settingsList, playerStyle, corners, animationSpeed, blur, progressiveBlur, elementBlur, swipeToClose, lyricsStyle, romanize, blurStrength, animation
     case fontHeading, fontSub, fontGlobal, fontHeadingBold, fontSubBold, fontGlobalBold, fontHeadingLight, fontSubLight, fontGlobalLight, fontHeadingItalic, fontSubItalic, fontGlobalItalic, curves, swipeRight, swipeRightFar, swipeLeft, swipeDown, followFinger, hideTopBar, hideBottomBar, stillHome, homeStyle, playlistStyle, turntableStyle
@@ -37,9 +41,11 @@ enum Pref: String, CaseIterable {
         .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lrclib: true, .larpLevel: 3,
         .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
-        .eqOutput: 0.0, .reverbRoom: "Hall", .reverbMix: 0.24, .eightDSpeed: 8.0, .spatialMode: "Crossfeed", .spatialWidth: 0.5, .spatialAngle: 30.0,
-        .loudnessMode: "Gentle", .preamp: 0.0, .speed: 1.0, .keepPitch: true, .pitch: 0.0, .volumeLimit: 1.0,
-        .fadeSkips: true, .fadeSeconds: 5.0, .fadeCurve: "Smooth",
+        .eqOutput: 0.0, .eqAuto: true, .autoEqOn: true,
+        .reverbRoom: "Room", .reverbMix: 0.5, .reverbSize: 0.55, .reverbDamp: 0.45, .reverbWet: 0.6, .reverbDry: 1.0, .reverbWidth: 1.0, .reverbDelay: 12.0, .reverbLowCut: 180.0,
+        .eightDSpeed: 0.15, .eightDDepth: 0.85, .eightDRoom: 0.4, .spatialMode: "Crossfeed", .spatialCutoff: 700.0, .spatialFeed: 4.5, .spatialWidth: 1.0, .spatialAngle: 30.0,
+        .loudBoost: 4.0, .loudSquash: 0.3, .normalize: true, .normalizeMode: "Track", .preamp: 3.0, .speed: 1.0, .keepPitch: true, .pitch: 0.0, .volumeExponent: 2.0, .volumeLimit: 1.0,
+        .transition: "Auto", .crossSeconds: 5.0, .gaplessAlbums: true, .fade: true, .fadeAhead: 1.0, .fadeSeconds: 2.0, .fadeEffect: "None", .signalPath: true,
         .corners: 25.0, .animationSpeed: 1.0, .animation: true, .blur: true, .progressiveBlur: true, .blurStrength: 25.0, .elementBlur: true, .swipeToClose: true, .lyricsStyle: "Style 1",
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
@@ -55,6 +61,24 @@ enum Pref: String, CaseIterable {
 
     /// How long an online source may take to answer.
     static var wait: TimeInterval { max(providerWait.number, 3) }
+
+    /// How many seconds a song plays over the end of the one before it. 0 is off.
+    static var crossfade: TimeInterval {
+        switch transition.text {
+        case "Off": 0
+        case "Manual": min(max(crossSeconds.number, 1), 20)
+        default: 5
+        }
+    }
+
+    /// The effects on the Audio FX page. A preset there keeps all of them.
+    static let effects: [Pref] = [
+        .reverb, .reverbRoom, .reverbMix, .reverbSize, .reverbDamp, .reverbWet, .reverbDry, .reverbWidth, .reverbDelay, .reverbLowCut, .eightD, .eightDSpeed, .eightDDepth, .eightDRoom,
+        .spatial, .spatialMode, .spatialCutoff, .spatialFeed, .spatialWidth, .spatialAngle, .surround, .mono, .loudness, .loudBoost, .loudSquash,
+        .speed, .keepPitch, .pitch, .volumeCurve, .volumeExponent, .volumeLimit,
+    ]
+    /// Everything that changes how a song sounds, besides its speed.
+    static let sound = Set(effects + [.normalize, .normalizeMode, .preamp, .equalizer, .eqBands, .eqOutput, .eqAuto, .autoEq, .autoEqOn]).subtracting([.speed])
 
     var on: Bool { UserDefaults.standard.bool(forKey: rawValue) }
     var number: Double { UserDefaults.standard.double(forKey: rawValue) }

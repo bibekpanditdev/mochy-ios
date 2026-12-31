@@ -272,6 +272,8 @@ final class Fold { var amount: CGFloat = 0 }
 /// Source: ui/component/SubSettingsScaffold.kt.
 struct SettingsPage<Content: View>: View {
     let title: String
+    /// The page that the back button leads to, where Mochy names it.
+    var back: String?
     var searchable = false
     @ViewBuilder let content: (String) -> Content
     @State private var fold = Fold()
@@ -290,7 +292,7 @@ struct SettingsPage<Content: View>: View {
             }
             .clearsBars()
             .scrollDismissesKeyboard(.immediately)
-            .overlay(alignment: .top) { SettingsHeader(title: title, searchable: searchable, fold: fold, query: $query) }
+            .overlay(alignment: .top) { SettingsHeader(title: title, back: back, searchable: searchable, fold: fold, query: $query) }
             .ignoresSafeArea(edges: .top)
             .background(.black)
             .task {
@@ -318,6 +320,7 @@ struct RoundIcon: View {
 
 private struct SettingsHeader: View {
     let title: String
+    let back: String?
     let searchable: Bool
     let fold: Fold
     @Binding var query: String
@@ -340,6 +343,10 @@ private struct SettingsHeader: View {
                 .accessibilityIdentifier("back")
                 .opacity(dropBar ? 0 : 1)
                 .offset(x: 20, y: screen.top + 12)
+            if let back {
+                Text(back).type(14, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.85)).frame(height: 40)
+                    .offset(x: 72, y: screen.top + 12).opacity(Double(1 - t * 2.5)).accessibilityHidden(true)
+            }
             Text(title).type(28, .bold).foregroundStyle(.white).lineLimit(1)
                 .frame(height: 40, alignment: .leading)
                 .scaleEffect(mix(1, 0.64, t), anchor: .leading)
@@ -462,13 +469,16 @@ struct ChoiceRow: View {
 
 /// The dotted ground behind cards and drawings.
 struct DotGrid: View {
+    var step: CGFloat = 16
+    var dot: CGFloat = 1.6
+    var light = 0.09
     var body: some View {
         Canvas { context, size in
             var dots = Path()
-            for x in stride(from: 8.0, to: size.width, by: 16) {
-                for y in stride(from: 8.0, to: size.height, by: 16) { dots.addEllipse(in: CGRect(x: x, y: y, width: 1.6, height: 1.6)) }
+            for x in stride(from: step / 2, to: size.width, by: step) {
+                for y in stride(from: step / 2, to: size.height, by: step) { dots.addEllipse(in: CGRect(x: x, y: y, width: dot, height: dot)) }
             }
-            context.fill(dots, with: .color(.white.opacity(0.09)))
+            context.fill(dots, with: .color(.white.opacity(light)))
         }
         .accessibilityHidden(true)
     }

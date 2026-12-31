@@ -258,7 +258,7 @@ struct SettingsSheetView: View {
 
     private var larp: some View {
         SheetFrame {
-            Image("mochy/module_store_welcome").resizable().scaledToFill().frame(height: 170).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 24))
+            Color.clear.frame(height: 170).overlay { Image("mochy/module_store_welcome").resizable().scaledToFill() }.clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(alignment: .bottomLeading) {
                     Text("There's no limit to the larp").type(13, .bold).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 7)
                         .background(.black.opacity(0.6), in: Capsule()).padding(12)
