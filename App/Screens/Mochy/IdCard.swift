@@ -42,6 +42,7 @@ final class Profile {
 /// Mochy's ID card. Every size is a share of its width, drawn for 332. Source: ProfileIdCard.kt.
 struct IdCard: View {
     static let aspect: CGFloat = 1.89
+    private static let english = Locale(identifier: "en_US")
     let name: String
     var silver = false
     /// Where the light on the metal card is, 0 to 1.
@@ -62,7 +63,7 @@ struct IdCard: View {
                         VStack(alignment: .leading, spacing: 2 * u) {
                             if silver { Text("ID CARD OF").font(.system(size: 9.5 * u, design: .monospaced)).foregroundStyle(muted) }
                             Text(name.isEmpty ? "{username}" : name).type(26 * u, .bold, em: -0.025).foregroundStyle(Color(hex: silver ? 0x111114 : 0xE0E0E0)).lineLimit(1)
-                            Text("joined at \(joined.formatted(.dateTime.month(.abbreviated).day().year()))").type(11 * u, .medium, em: 0).foregroundStyle(muted)
+                            Text(silver ? "joined at \(joined.formatted(.dateTime.month(.abbreviated).day().year().locale(Self.english)))" : joined.formatted(.dateTime.month(.twoDigits).day(.twoDigits).year(.twoDigits).locale(Self.english))).type(11 * u, .medium, em: 0).foregroundStyle(muted)
                         }
                     }
                     Spacer(minLength: 0)
