@@ -52,11 +52,15 @@ final class LyricsModel {
     /// What is being sung right now.
     var line: String { if case .synced(let lines) = state, let current { lines[current].text } else { "" } }
 
-    /// The line being sung, and the part of it that fits on the small island.
-    func sung(at time: TimeInterval) -> (line: String, piece: String) {
-        guard case .synced(let lines) = state, let current else { return ("", "") }
-        let line = lines[current]
-        return (line.text, line.piece(at: time, until: current + 1 < lines.count ? lines[current + 1].time : line.time + 5))
+    /// Everything from the line being sung to the end, in parts that fit on the small island.
+    func coming() -> [SungLine.Part] {
+        guard case .synced(let lines) = state else { return [] }
+        return lines[(current ?? 0)...].enumerated().flatMap { step, line -> [SungLine.Part] in
+            let next = (current ?? 0) + step + 1
+            let pieces = line.pieces(until: next < lines.count ? lines[next].time : line.time + 5, room: 14)
+            guard !pieces.isEmpty else { return [SungLine.Part(at: line.time, text: "", opens: true)] }
+            return pieces.enumerated().map { SungLine.Part(at: $1.time, text: $1.text, opens: $0 == 0) }
+        }
     }
 
     func retry() { load(track) }

@@ -258,7 +258,8 @@ final class ScreenTests: ScreenCase {
         tap("tab-Library"); reveal("category-Albums"); reveal("row-Paper Lanterns"); tap("play-all")
         shot("island-app", after: 6)
         XCUIDevice.shared.press(.home)
-        shot("island", after: 3); shot("island-later", after: 7)
+        // The app sends nothing from here on, as on a real iPhone, so the lines have to change by themselves.
+        shot("island", after: 3); shot("island-later", after: 7); shot("island-last", after: 7)
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
         shot("island-open", after: 1)

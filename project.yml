@@ -105,7 +105,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
-        UIAppFonts: [inter_medium.ttf, inter_semibold.ttf]
+        UIAppFonts: [inter_medium.ttf, inter_semibold.ttf, reveal.ttf]
   MochyIOSTests:
     type: bundle.unit-test
     platform: iOS

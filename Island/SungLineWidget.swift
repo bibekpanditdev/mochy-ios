@@ -13,7 +13,7 @@ struct SungLineWidget: Widget {
         ActivityConfiguration(for: SungLine.self) { context in
             Whole(state: context.state, stale: context.isStale)
                 .padding(16)
-                .activityBackgroundTint(.black.opacity(0.55))
+                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -21,8 +21,7 @@ struct SungLineWidget: Widget {
             } compactLeading: {
                 SmallCover(data: context.state.cover, side: 24)
             } compactTrailing: {
-                Text(context.isStale || context.state.piece.isEmpty ? context.state.title : context.state.piece)
-                    .font(.custom("Inter24pt-SemiBold", size: 13)).tracking(-0.4).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Small(state: context.state, stale: context.isStale)
             } minimal: {
                 SmallCover(data: context.state.cover, side: 24)
             }
@@ -30,16 +29,60 @@ struct SungLineWidget: Widget {
     }
 }
 
-private struct Whole: View {
+/// Keeps a line hidden until its moment, then covers everything below it.
+///
+/// iOS takes no updates from an app that only plays music behind others, but it keeps its own timers going. This one turns from 0:00 to 0:01 at that moment.
+/// In the font reveal.ttf a 1 is a solid block and everything else is empty, each 5 em wide, so the last character opens and closes the view.
+private struct Reveal: ViewModifier {
+    let moment: Date
+    let height: CGFloat
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: alignment)
+            .background(.black)
+            .mask(alignment: .topLeading) {
+                Text(timerInterval: moment.addingTimeInterval(-1)...moment, countsDown: false)
+                    .font(.custom("MochyReveal", fixedSize: height)).lineLimit(1)
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                    .frame(width: height * 20 + 8, height: height, alignment: .leading)
+                    .offset(x: -height * 15)
+            }
+    }
+}
+
+/// The part of the line being sung, beside the camera.
+private struct Small: View {
     let state: SungLine.ContentState
-    /// The app was closed, so nobody changes the line any more.
     let stale: Bool
 
     var body: some View {
-        let sings = !stale && !state.line.isEmpty
-        let turntable = state.style == "Turntable"
+        let parts = stale ? [] : SungLine.unpack(state.words)
+        ZStack(alignment: .trailing) {
+            Text(state.title)
+            ForEach(parts.indices, id: \.self) { i in
+                let text = parts[i].text.trimmingCharacters(in: .whitespaces)
+                Text(text.isEmpty ? state.title : text)
+                    .modifier(Reveal(moment: state.start.addingTimeInterval(parts[i].at), height: 22, alignment: .trailing))
+            }
+        }
+        .font(.custom("Inter24pt-SemiBold", size: 13)).tracking(-0.4).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+        .frame(width: 92, height: 22, alignment: .trailing)
+        .accessibilityElement(children: .ignore).accessibilityLabel(state.title)
+    }
+}
+
+private struct Whole: View {
+    let state: SungLine.ContentState
+    /// The song is over or the app was closed, so no line fits any more.
+    let stale: Bool
+
+    var body: some View {
+        let lines = stale ? [] : SungLine.lines(SungLine.unpack(state.words))
+        let song = state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)"
         HStack(spacing: 14) {
-            if turntable {
+            if state.style == "Turntable" {
                 ZStack {
                     Circle().fill(Color(white: 0.14)).frame(width: 52, height: 52)
                         .overlay { Circle().stroke(.white.opacity(0.16), lineWidth: 1.5) }
@@ -49,14 +92,29 @@ private struct Whole: View {
             } else {
                 SmallCover(data: state.cover, side: 50)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(sings ? state.line : state.title).font(.custom("Inter24pt-SemiBold", size: 17)).tracking(-0.5).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
-                Text(!sings ? state.artist : state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)")
-                    .font(.custom("Inter24pt-Medium", size: 13)).tracking(-0.3).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+            ZStack(alignment: .leading) {
+                Words(top: state.title, bottom: state.artist)
+                ForEach(lines.indices, id: \.self) { i in
+                    let line = lines[i], rests = line.text.isEmpty
+                    Words(top: rests ? state.title : line.text, bottom: rests ? state.artist : song)
+                        .modifier(Reveal(moment: state.start.addingTimeInterval(line.at), height: 66, alignment: .leading))
+                }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, minHeight: 66, maxHeight: 66, alignment: .leading)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore).accessibilityLabel(song)
+    }
+}
+
+private struct Words: View {
+    let top: String
+    let bottom: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(top).font(.custom("Inter24pt-SemiBold", size: 17)).tracking(-0.5).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
+            Text(bottom).font(.custom("Inter24pt-Medium", size: 13)).tracking(-0.3).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+        }
     }
 }
 

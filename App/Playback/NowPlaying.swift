@@ -30,7 +30,9 @@ final class NowPlaying {
             info.nowPlayingInfo = nil
             return
         }
-        let line = Pref.notificationLyrics.on ? player.lyrics.line : ""
+        let line = Pref.notificationLyrics.on || Pref.islandLyrics.on ? player.lyrics.line : ""
+        // While music plays iOS puts this on the island itself, and takes every change. So the line is the title, as Mochy does it on phones whose island shows the title.
+        let leads = Pref.islandLyrics.on && !line.isEmpty
         if artworkID != track.id {
             artworkID = track.id
             artwork = nil
@@ -41,8 +43,8 @@ final class NowPlaying {
             }
         }
         var values: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: line.isEmpty ? track.artist : line,
+            MPMediaItemPropertyTitle: leads ? line : track.title,
+            MPMediaItemPropertyArtist: leads ? [track.title, track.artist].filter { !$0.isEmpty }.joined(separator: " - ") : line.isEmpty ? track.artist : line,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.time,
