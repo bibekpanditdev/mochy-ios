@@ -55,8 +55,12 @@ final class Island {
             return end()
         }
 
-        let parts = sings ? player.lyrics.coming().map { SungLine.Part(at: $0.at / rate, text: $0.text, opens: $0.opens) } : []
-        let (words, whole) = SungLine.pack(parts, limit: 1500)
+        func pack(_ room: Int) -> (words: Data, whole: Bool) {
+            SungLine.pack(sings ? player.lyrics.coming(room: room).map { SungLine.Part(at: $0.at / rate, text: $0.text, opens: $0.opens) } : [], limit: 1500)
+        }
+        // One row of large letters, or two of small ones when the song has too many words for that.
+        var (words, whole) = pack(14)
+        if !whole { (words, whole) = pack(32) }
         let picture = cover?.image.flatMap { Self.tiny($0, room: min(1900, 2500 - words.count)) }
         let new = SungLine.ContentState(title: Self.cut(track.title, 160), artist: Self.cut(track.artist, 120), start: began, words: words, cover: picture, style: song.style)
         // If the app is closed, the lines end with the song.

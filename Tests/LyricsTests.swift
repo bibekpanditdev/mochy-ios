@@ -175,14 +175,14 @@ final class LyricsTests: XCTestCase {
         XCTAssertLessThan(try JSONEncoder().encode(state).count, 4000)
     }
 
-    /// iOS leaves the island empty when its drawing gets heavier than 2 MB.
+    /// iOS leaves the island empty when its drawing takes too long.
     func testALongSongDoesNotEmptyTheIsland() {
         let song = (0..<300).map { SungLine.Part(at: Double($0), text: "la la", opens: $0 % 3 == 0) }
         let (words, whole) = SungLine.pack(song, limit: 1500)
         let kept = SungLine.unpack(words)
         XCTAssertFalse(whole)
-        XCTAssertGreaterThan(kept.count, 80)
-        XCTAssertLessThan(kept.count * 10 + SungLine.lines(kept).count * 13, 1650)
+        XCTAssertGreaterThan(kept.count, 60)
+        XCTAssertLessThanOrEqual(kept.count + SungLine.lines(kept).count, 100)
     }
 
     func testPutsTheIslandsPartsBackTogether() {

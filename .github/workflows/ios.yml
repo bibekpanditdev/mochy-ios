@@ -99,6 +99,12 @@ jobs:
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:"MochyIOSUITests/$PART" \
             -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
+      - name: What iOS says about the island
+        # It leaves the island empty without a word to the app when the drawing is too slow or too heavy.
+        if: always() && matrix.part == 'ScreenTests/testIsland'
+        run: |
+          mkdir -p shots
+          xcrun simctl spawn "$PHONE" log show --last 10m --style compact --predicate 'subsystem == "com.apple.chrono" AND (process == "chronod" OR process == "MochyIsland")' | grep -E "Batch (begin|end)|archive size|archiveTooLarge|Watchdog|reload: |Reload failed" | cut -c1-900 > shots/log.txt || true
       - name: Shrink the pictures
         if: always()
         # A slash can't be in the name of an artifact.

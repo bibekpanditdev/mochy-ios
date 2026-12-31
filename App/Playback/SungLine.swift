@@ -28,13 +28,14 @@ struct SungLine: ActivityAttributes {
 
     /// As many parts as fit in `limit` bytes, and whether that is all of them. The last line that fits is cleared when it has been sung.
     ///
-    /// iOS also refuses a drawing of more than 2 MB. On iOS 18.5 a part weighs about 10 KB and a line 13 KB, and everything else 90 KB.
+    /// iOS leaves the island empty when its drawing takes longer than 10 seconds or weighs more than 2 MB. Every part and every line has a timer of its own,
+    /// and on GitHub's slow Macs one takes up to 75 ms and 13 KB. shortcut: at most 100 of them, raise it when real iPhones turn out to have room.
     static func pack(_ parts: [Part], limit: Int) -> (words: Data, whole: Bool) {
         for share in stride(from: 1.0, through: 0, by: -0.05) {
             let count = Int(Double(parts.count) * share)
             var some = Array(parts.prefix(count))
             if count < parts.count { some.append(Part(at: parts[count].at, text: "", opens: true)) }
-            guard some.count * 10 + some.filter(\.opens).count * 13 < 1650 else { continue }
+            guard some.count + some.filter(\.opens).count <= 100 else { continue }
             let rows = some.map { part in
                 "\(part.opens ? "=" : "+")\(Int((part.at * 10).rounded())) " + part.text.split(whereSeparator: \.isNewline).joined(separator: " ")
             }

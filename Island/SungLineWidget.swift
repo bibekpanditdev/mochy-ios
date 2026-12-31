@@ -67,11 +67,11 @@ private struct Small: View {
             ForEach(parts.indices, id: \.self) { i in
                 let text = parts[i].text.trimmingCharacters(in: .whitespaces)
                 Text(text.isEmpty ? state.title : text)
-                    .modifier(Reveal(moment: state.start.addingTimeInterval(parts[i].at), height: 22, alignment: .trailing))
+                    .modifier(Reveal(moment: state.start.addingTimeInterval(parts[i].at), height: 27, alignment: .trailing))
             }
         }
-        .font(.custom("Inter24pt-SemiBold", size: 13)).tracking(-0.4).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-        .frame(width: 92, height: 22, alignment: .trailing)
+        .font(.custom("Inter24pt-SemiBold", size: 13)).tracking(-0.4).foregroundStyle(.white).multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.7)
+        .frame(width: 92, height: 27, alignment: .trailing)
         .accessibilityElement(children: .ignore).accessibilityLabel(state.title)
     }
 }
