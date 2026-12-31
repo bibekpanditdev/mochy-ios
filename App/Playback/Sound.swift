@@ -163,7 +163,7 @@ struct Sound: Equatable {
 }
 
 /// A ring of samples.
-final class Ring {
+final class DelayLine {
     let size: Int
     private let samples: UnsafeMutablePointer<Float>
     private var place = 0
@@ -205,8 +205,8 @@ final class FadeRun {
     private var place: Float = 0
     /// How many samples the ear is behind the song.
     private var lag: Float = 0
-    private var memory: [Ring] = []
-    private var rooms: [[Ring]] = []
+    private var memory: [DelayLine] = []
+    private var rooms: [[DelayLine]] = []
     private var low: [Float] = [0, 0], band: [Float] = [0, 0]
 
     init(_ effect: FadeEffect, seconds: Double, rate: Float, leaving: Bool) {
@@ -215,9 +215,9 @@ final class FadeRun {
         self.rate = rate
         length = max(Float(seconds) * rate, 1)
         switch effect {
-        case .echo: memory = [Ring(Int(rate * 0.4)), Ring(Int(rate * 0.4))]
-        case .rewind, .tape: memory = [Ring(Int(length) + 4), Ring(Int(length) + 4)]
-        case .wash: rooms = [0, 23].map { spread in [1422, 1491, 1557, 1617].map { Ring(Int(Float($0 + spread) * rate / 44100)) } }
+        case .echo: memory = [DelayLine(Int(rate * 0.4)), DelayLine(Int(rate * 0.4))]
+        case .rewind, .tape: memory = [DelayLine(Int(length) + 4), DelayLine(Int(length) + 4)]
+        case .wash: rooms = [0, 23].map { spread in [1422, 1491, 1557, 1617].map { DelayLine(Int(Float($0 + spread) * rate / 44100)) } }
         default: break
         }
     }
@@ -273,16 +273,16 @@ final class SoundShaper {
     private var sound = Sound()
     private let rate: Float
     private var filters: [(k: Biquad, l1: Double, l2: Double, r1: Double, r2: Double)] = []
-    private var combs: [[Ring]] = [[], []]
-    private var passes: [[Ring]] = [[], []]
-    private let ears: [Ring]
-    private let pitchLines: [Ring]
+    private var combs: [[DelayLine]] = [[], []]
+    private var passes: [[DelayLine]] = [[], []]
+    private let ears: [DelayLine]
+    private let pitchLines: [DelayLine]
     private var pitchPlace: Float = 0
     private var shade: (Float, Float) = (0, 0)
     private var behind: (Float, Float) = (0, 0)
     private var angle: Float = 0
     /// What waits to go into the room, and the low cut in front of it.
-    private let waiting: Ring
+    private let waiting: DelayLine
     private var cut: (Float, Float) = (0, 0)
     var fade: FadeRun?
     private var level: Float = 0
@@ -296,9 +296,9 @@ final class SoundShaper {
     init(rate: Float) {
         self.rate = rate
         heardFor = rate * 1.5
-        waiting = Ring(Int(rate * 0.13))
-        ears = [Ring(Int(rate / 100)), Ring(Int(rate / 100))]
-        pitchLines = [Ring(Int(rate / 8)), Ring(Int(rate / 8))]
+        waiting = DelayLine(Int(rate * 0.13))
+        ears = [DelayLine(Int(rate / 100)), DelayLine(Int(rate / 100))]
+        pitchLines = [DelayLine(Int(rate / 8)), DelayLine(Int(rate / 8))]
     }
 
     func set(_ new: Sound) {
@@ -312,8 +312,8 @@ final class SoundShaper {
             // Freeverb's tunings, made for 44.1 kHz.
             for side in 0..<2 {
                 let spread = side * 23
-                combs[side] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617].map { Ring(Int(Float($0 + spread) * rate / 44100)) }
-                passes[side] = [556, 441, 341, 225].map { Ring(Int(Float($0 + spread) * rate / 44100)) }
+                combs[side] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617].map { DelayLine(Int(Float($0 + spread) * rate / 44100)) }
+                passes[side] = [556, 441, 341, 225].map { DelayLine(Int(Float($0 + spread) * rate / 44100)) }
             }
         } else if new.room == nil {
             combs = [[], []]; passes = [[], []]
