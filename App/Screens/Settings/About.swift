@@ -182,7 +182,8 @@ struct AirPlayButton: UIViewRepresentable {
 struct SocialsView: View {
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
-    private static let why = "Listening together and Discord need a sign-in and servers that only the Android app may use."
+    private let rpc = DiscordRPC.shared
+    private static let whyRooms = "Listen Together rooms use Mochy Android's private relay server, which only talks to the Android build."
 
     var body: some View {
         ScrollView {
@@ -191,15 +192,31 @@ struct SocialsView: View {
                 HStack {
                     Text("Socials").type(34, .bold).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button { Haptic.tap(); router.say("Nothing here leaves your iPhone: this app has no accounts and no servers of its own.") } label: {
+                    Button { Haptic.tap(); router.say("Discord tokens and API keys stay in this iPhone's Keychain only.") } label: {
                         Text("Privacy policies").type(13, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 14).frame(height: 34).background(Color(hex: 0x232325), in: Capsule())
                     }
                     .buttonStyle(PressBounce())
                 }
                 .padding(.bottom, 26)
+                Button { Haptic.tap(); router.sheet = .discord } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 22)).foregroundStyle(Color(hex: 0x5865F2))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(rpc.signedIn ? (rpc.profile?.displayName ?? "Discord connected") : "Login and connect with Discord").type(16, .semibold, em: -0.03)
+                            Text(rpc.signedIn ? "Rich Presence · \(rpc.connection.rawValue)" : "OAuth2 PKCE or Gateway token").type(12, .medium).foregroundStyle(.white.opacity(0.55))
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 78).background(Color(hex: 0x232325), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).foregroundStyle(.white)
+                Button { Haptic.tap(); router.sheet = .discord } label: {
+                    Text(rpc.signedIn ? "Rich Presence settings" : "Paste a token").type(13, .semibold, em: -0.03).foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 34).background(Color(hex: 0x232325), in: Capsule())
+                }
+                .buttonStyle(PressBounce()).padding(.vertical, 12)
+
                 Group {
-                    blocked { HStack(spacing: 14) { Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 22)); Text("Login and connect with discord").type(16, .semibold, em: -0.03) }.frame(maxWidth: .infinity, minHeight: 78).background(Color(hex: 0x232325), in: RoundedRectangle(cornerRadius: 16)) }
-                    blocked { Text("Paste a token").type(13, .semibold, em: -0.03).padding(.horizontal, 14).frame(height: 34).background(Color(hex: 0x232325), in: Capsule()) }.padding(.vertical, 12)
                     Text("or listen together").type(13, .medium, em: -0.02).padding(.bottom, 12)
                     HStack(spacing: 12) { ForEach(["by 3rd party server", "local"], id: \.self) { name in
                         blocked { HStack(spacing: 12) { Ic("connect_people", 22); Text(name).type(14, .semibold, em: -0.03).multilineTextAlignment(.leading) }.frame(maxWidth: .infinity, minHeight: 70).background(Color(hex: 0x232325), in: RoundedRectangle(cornerRadius: 16)) }
@@ -213,7 +230,7 @@ struct SocialsView: View {
     }
 
     private func blocked<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
-        Button { Haptic.tap(); router.say(Self.why) } label: { label() }.buttonStyle(PressBounce(scale: 0.98)).accessibilityHint(Self.why)
+        Button { Haptic.tap(); router.say(Self.whyRooms) } label: { label() }.buttonStyle(PressBounce(scale: 0.98)).accessibilityHint(Self.whyRooms)
     }
 }
 

@@ -28,7 +28,8 @@ final class Island {
         if cover?.song != track.id { find(track, for: player) }
 
         let (line, piece) = player.isPlaying ? player.lyrics.sung(at: player.now) : ("", "")
-        let new = SungLine.ContentState(title: Self.cut(track.title, 200), artist: Self.cut(track.artist, 150), line: Self.cut(line, 450), piece: Self.cut(piece, 100), cover: cover?.data)
+        let style = Pref.lockScreenStyle.text == "Turntable" ? "Turntable" : "Flagship"
+        let new = SungLine.ContentState(title: Self.cut(track.title, 200), artist: Self.cut(track.artist, 150), line: Self.cut(line, 450), piece: Self.cut(piece, 100), cover: cover?.data, style: style)
         guard new != shown else { return }
         // Parts of one line wait their turn, a new line goes out at once.
         if let shown, shown.line == new.line, shown.title == new.title, shown.cover == new.cover, sent.timeIntervalSinceNow > -0.6 { return }

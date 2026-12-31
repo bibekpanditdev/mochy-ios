@@ -80,7 +80,12 @@ final class Library {
         save()
     }
 
-    func toggleLike(_ track: Track) { change(track) { $0.liked.toggle() } }
+    func toggleLike(_ track: Track) {
+        change(track) { $0.liked.toggle() }
+        if let updated = self.track(track.id) {
+            ScrobbleManager.shared.syncLove(updated, loved: updated.liked)
+        }
+    }
 
     func recordPlay(_ track: Track) {
         change(track) { $0.plays += 1; $0.lastPlayed = Date() }

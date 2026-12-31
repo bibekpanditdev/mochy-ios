@@ -223,7 +223,7 @@ struct AppManagerView: View {
             for module in ModuleInfo.allCases {
                 guard let from = frames[module.rawValue], let to = frames[Self.chain[0]] else { continue }
                 socket(c, CGPoint(x: from.minX - 7, y: from.midY), .white.opacity(module.on ? 0.9 : 0.25))
-                if module == .files || module == .audius, cables, module.on { curve(c, CGPoint(x: from.maxX, y: from.midY), CGPoint(x: to.minX, y: to.midY), Color(hex: 0x5BD37A), 0.8) }
+                if module == .files || module == .audius || module == .youTube, cables, module.on { curve(c, CGPoint(x: from.maxX, y: from.midY), CGPoint(x: to.minX, y: to.midY), Color(hex: 0x5BD37A), 0.8) }
             }
             for (a, b) in zip(Self.chain, Self.chain.dropFirst()) {
                 if let from = frames[a], let to = frames[b] { link(c, CGPoint(x: from.midX, y: from.maxY + 5), CGPoint(x: to.midX, y: to.minY - 5), Color(hex: 0x5BD37A)) }
@@ -308,7 +308,7 @@ struct AppManagerView: View {
                 Button { Haptic.tap(); router.open(.setting(.modules)) } label: {
                     HStack(spacing: 10) {
                         Text("O").type(13, .bold).foregroundStyle(.black.opacity(0.7)).frame(width: 28, height: 28).background(Color(hex: 0x8E9BF5), in: RoundedRectangle(cornerRadius: 8))
-                        VStack(alignment: .leading, spacing: 3) { Text("Other modules").type(14, .semibold, em: -0.03); Text("0 modules").type(11, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)) }
+                        VStack(alignment: .leading, spacing: 3) { Text("Other modules").type(14, .semibold, em: -0.03); Text("\(CustomModules.shared.modules.count) modules").type(11, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)) }
                         Spacer()
                     }
                     .padding(10).frame(height: 58).background(Color(hex: 0x222225), in: RoundedRectangle(cornerRadius: 14))

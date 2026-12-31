@@ -15,34 +15,29 @@ struct AudioQualityView: View {
             ])
             if options.rows.contains(where: { $0.matches(query) }) { RowGroup(section: options, query: query) }
             if query.isEmpty || "Streaming order".localizedStandardContains(query) {
-                heading("Streaming Order", "drag to reorder, swipe to delete from order") { add }
-                OrderBoard { open = $0 }.padding(.bottom, 26).id("Streaming order")
+                heading("Streaming Order", "drag to reorder, swipe to delete from order") { add(pref: .sourceOrder, includeFiles: true) }
+                OrderBoard(pref: .sourceOrder) { open = $0 }.padding(.bottom, 26).id("Streaming order")
             }
             if query.isEmpty || "Download order".localizedStandardContains(query) {
-                heading("Download Order", "order if unavailable") {
-                    Button { Haptic.tap(); router.say(Self.noDownloads) } label: { plus }.buttonStyle(PressBounce()).accessibilityLabel("Add to the download order")
-                }
-                Text("Audius is the only source with downloads. You get the file the artist uploaded, often without any loss, when the artist offers it.")
-                    .type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
-                    .padding(24).frame(maxWidth: .infinity).background { Board() }.id("Download order")
+                heading("Download Order", "order if unavailable") { add(pref: .downloadOrder, includeFiles: false) }
+                OrderBoard(pref: .downloadOrder) { open = $0 }.padding(.bottom, 12).id("Download order")
             }
         }
         .sheet(item: $open) { QualitySheet(module: $0) }
     }
 
-    private static let noDownloads = "Audius is the only source with downloads."
     private var plus: some View { Ic("add", 18).foregroundStyle(.white).frame(width: 34, height: 34).background(Color(hex: 0x2C2C2E), in: Circle()) }
 
-    private var add: some View {
-        let missing = ModuleInfo.allCases.filter { $0.streams && !prefs.list(.sourceOrder).contains($0.rawValue) }
+    private func add(pref: Pref, includeFiles: Bool) -> some View {
+        let missing = ModuleInfo.allCases.filter { $0.streams && (includeFiles || $0 == .audius) && !prefs.list(pref).contains($0.rawValue) }
         return Group {
             if missing.isEmpty {
                 Button { Haptic.tap(); router.say("All available providers are already in this order") } label: { plus }
             } else {
-                Menu { ForEach(missing) { module in Button(module.rawValue) { withAnimation(Motion.fade) { prefs.set(.sourceOrder, Pref.sourceOrder.list + [module.rawValue]) } } } } label: { plus }
+                Menu { ForEach(missing) { module in Button(module.rawValue) { withAnimation(Motion.fade) { prefs.set(pref, pref.list + [module.rawValue]) } } } } label: { plus }
             }
         }
-        .buttonStyle(PressBounce()).accessibilityLabel("Add to the streaming order").accessibilityIdentifier("order-add")
+        .buttonStyle(PressBounce()).accessibilityLabel("Add to \(pref == .sourceOrder ? "streaming" : "download") order").accessibilityIdentifier(pref == .sourceOrder ? "order-add" : "download-order-add")
     }
 
     private func heading<End: View>(_ title: String, _ detail: String, @ViewBuilder _ end: () -> End) -> some View {
@@ -72,6 +67,7 @@ private struct Board: View {
 
 /// Numbered steps joined by a line. Hold and drag moves one, a swipe to the left takes it off.
 private struct OrderBoard: View {
+    let pref: Pref
     let open: (ModuleInfo) -> Void
     @State private var held: ModuleInfo?
     @State private var lift: CGFloat = 0
@@ -79,7 +75,7 @@ private struct OrderBoard: View {
     private let prefs = Prefs.shared
     private static let step: CGFloat = 26 + 10 + 84 + 14
 
-    private var order: [ModuleInfo] { prefs.list(.sourceOrder).compactMap(ModuleInfo.init(rawValue:)) }
+    private var order: [ModuleInfo] { prefs.list(pref).compactMap(ModuleInfo.init(rawValue:)) }
 
     var body: some View {
         let order = order
@@ -152,13 +148,13 @@ private struct OrderBoard: View {
 
     private func move(_ from: Int, _ to: Int) {
         guard from != to else { return }
-        var names = Pref.sourceOrder.list
+        var names = pref.list
         names.insert(names.remove(at: from), at: to)
         Haptic.tick()
-        prefs.set(.sourceOrder, names)
+        prefs.set(pref, names)
     }
 
-    private func remove(_ module: ModuleInfo) { Haptic.tap(); prefs.set(.sourceOrder, Pref.sourceOrder.list.filter { $0 != module.rawValue }) }
+    private func remove(_ module: ModuleInfo) { Haptic.tap(); prefs.set(pref, pref.list.filter { $0 != module.rawValue }) }
 }
 
 private struct QualitySheet: View {

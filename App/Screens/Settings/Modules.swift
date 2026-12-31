@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where songs, lyrics and song facts come from. Mochy calls them modules. These four are built in, iPhone lets nobody add code later.
+/// Where songs, lyrics and song facts come from. Mochy calls them modules.
 enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     /// The raw values are also the names in the streaming order.
     case files = "Your files", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (5 sources)"
@@ -17,9 +17,21 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     }
     @MainActor var on: Bool { pref.map { Prefs.shared.on($0) } ?? true }
     var streams: Bool { self != .lyricsPack }
-    var color: Color { Color(hex: self == .files ? 0x1C1C1E : self == .audius ? 0x7E1BCC : self == .youTube ? 0xE5241B : 0xE0B84C) }
+    var color: Color {
+        switch self {
+        case .files: Color(hex: 0x1C1C1E)
+        case .audius: Color(hex: 0x7E1BCC)
+        case .youTube: Color(hex: 0xE5241B)
+        case .lyricsPack: Color(hex: 0xE0B84C)
+        }
+    }
     private var tube: Bool { Pref.innerTube.on }
-    var needs: String { self == .youTube && !tube ? "Needs your own key" : "No account needed" }
+    var needs: String {
+        switch self {
+        case .youTube where !tube: "Needs your own key"
+        default: "No account needed"
+        }
+    }
     var badges: [String] {
         switch self {
         case .files: ["AUDIO", "AS IMPORTED"]
@@ -45,8 +57,22 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         case .lyricsPack: "Sends a song's title, artist, album and length to these services, one after another, until one has its lyrics. Pick which ones under Now playing › Lyrics sources."
         }
     }
-    var site: String { self == .files ? "This iPhone" : self == .audius ? "audius.co" : self == .youTube ? "youtube.com" : "\(LyricsSource.allCases.count) lyrics services" }
-    var author: String { self == .files ? "You" : self == .audius ? "Audius and its artists" : self == .youTube ? "Google" : "Their communities" }
+    var site: String {
+        switch self {
+        case .files: "This iPhone"
+        case .audius: "audius.co"
+        case .youTube: "youtube.com"
+        case .lyricsPack: "\(LyricsSource.allCases.count) lyrics services"
+        }
+    }
+    var author: String {
+        switch self {
+        case .files: "You"
+        case .audius: "Audius and its artists"
+        case .youTube: "Google"
+        case .lyricsPack: "Their communities"
+        }
+    }
 
     @MainActor @ViewBuilder func icon(_ size: CGFloat) -> some View {
         Group {
@@ -76,10 +102,16 @@ enum ModuleKind: String, Hashable, CaseIterable, Identifiable {
         }
     }
     var color: Color { self == .looks ? Color(hex: 0xE9E04A) : self == .special ? Color(hex: 0x8FB8F2) : .white }
-    var count: Int { self == .sources ? ModuleInfo.allCases.count : self == .packs ? 1 : 0 }
+    var count: Int {
+        switch self {
+        case .sources: ModuleInfo.allCases.count + CustomModules.shared.modules.count
+        case .packs: 1
+        default: 0
+        }
+    }
 }
 
-private let whyNoModules = "iPhone apps may not load code from outside, so new modules can't be added. The four built in keep working."
+private let whyNoNativeModules = "Android .mochypck/.apk native binaries cannot run on iPhone, but you can add Mochy HTTP Web Modules and sandboxed JavaScriptCore (.js) modules right here."
 
 // MARK: Module Manager
 
@@ -104,12 +136,12 @@ struct ModulesView: View {
                 tile(.special)
                 wide("App Nodes") { Ic("network_node", 32) } action: { router.open(.setting(.appManager)) }
                 VStack(spacing: 22) {
-                    Button { Haptic.tap(); router.open(.setting(.store)) } label: {
+                    Button { Haptic.tap(); router.open(.setting(.sources)) } label: {
                         HStack(spacing: 8) { Ic("add", 16); Text("Add modules").type(15, .semibold, em: -0.03) }
                             .foregroundStyle(.white).padding(.horizontal, 20).frame(height: 46).background(Color(hex: 0x2C2C2E), in: Capsule())
                     }
                     .buttonStyle(PressBounce())
-                    Button("Make your own module") { router.say(whyNoModules) }.type(13, .medium, em: -0.03).foregroundStyle(.white.opacity(0.5))
+                    Button("Make your own module") { router.say(whyNoNativeModules) }.type(13, .medium, em: -0.03).foregroundStyle(.white.opacity(0.5))
                 }
                 .frame(maxWidth: .infinity).padding(.top, 8)
             }
@@ -186,13 +218,22 @@ struct SourcesView: View {
     @Environment(Router.self) private var router
     @State private var kind = "All"
     @State private var sort = "Your order"
+    @State private var adding = false
+    @State private var selectedCustom: CustomModules.InstalledModule?
     private let prefs = Prefs.shared
+    private let custom = CustomModules.shared
 
     private var shown: [ModuleInfo] {
         let all = ModuleInfo.allCases.filter { kind == "All" || (kind == "Lyrics") == ($0 == .lyricsPack) }
         if sort == "Name" { return all.sorted { $0.rawValue < $1.rawValue } }
         let order = prefs.list(.sourceOrder)
         return all.sorted { (order.firstIndex(of: $0.rawValue) ?? 9) < (order.firstIndex(of: $1.rawValue) ?? 9) }
+    }
+
+    private var shownCustom: [CustomModules.InstalledModule] {
+        custom.modules.filter {
+            kind == "All" || (kind == "Lyrics" ? $0.hasLyrics : $0.playsSongs)
+        }
     }
 
     var body: some View {
@@ -204,14 +245,39 @@ struct SourcesView: View {
             .padding(.horizontal, -20).padding(.bottom, 16)
             VStack(spacing: 12) {
                 ForEach(shown, content: row)
-                Button { Haptic.tap(); router.say(whyNoModules) } label: {
-                    HStack(spacing: 16) { Ic("add", 16).frame(width: 40, height: 40).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12)); Text("Add a module").type(15, .semibold, em: -0.03); Spacer() }
+                ForEach(shownCustom, content: customRow)
+                Button { Haptic.tap(); adding = true } label: {
+                    HStack(spacing: 16) { Ic("add", 16).frame(width: 40, height: 40).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12)); Text("Add a module (Web URL or JS)").type(15, .semibold, em: -0.03); Spacer() }
                         .foregroundStyle(.white).padding(.horizontal, 16).frame(height: 64).background(Color(hex: 0x131315), in: RoundedRectangle(cornerRadius: 24))
                 }
-                .buttonStyle(PressBounce(scale: 0.98))
+                .buttonStyle(PressBounce(scale: 0.98)).accessibilityIdentifier("add-custom-module")
             }
             .animation(Motion.fade, value: shown)
         }
+        .sheet(isPresented: $adding) { AddCustomModuleSheet() }
+        .sheet(item: $selectedCustom) { CustomModuleDetailSheet(moduleID: $0.id) }
+    }
+
+    private func customRow(_ mod: CustomModules.InstalledModule) -> some View {
+        Button { Haptic.tap(); selectedCustom = mod } label: {
+            HStack(spacing: 16) {
+                Image(systemName: mod.kind == .web ? "globe" : "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color(hex: mod.kind == .web ? 0x2F6BE4 : 0xD9822B), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(mod.name).type(21, .bold, em: -0.03).foregroundStyle(.white).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: mod.enabled ? 0x34C759 : 0x6E6E72)).frame(width: 7, height: 7)
+                        Text("\(mod.enabled ? "On" : "Off") · v\(mod.version)").type(12, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.75))
+                    }
+                    Text(mod.kind.rawValue).type(9.5, .semibold, em: -0.01).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.1), in: Capsule())
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 18).frame(height: 104).background(Color(hex: 0x131315), in: RoundedRectangle(cornerRadius: 26))
+        }
+        .buttonStyle(PressBounce(scale: 0.98))
     }
 
     private func row(_ module: ModuleInfo) -> some View {

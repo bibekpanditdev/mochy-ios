@@ -55,6 +55,12 @@ enum LyricsSource: String, CaseIterable, Identifiable {
                 problem = error
             }
         }
+        // User-installed custom modules with lyrics capability run as a fallback.
+        if let mod = await CustomModules.shared.lyrics(for: track) {
+            answers += 1
+            if !LRC.parse(mod).isEmpty { return (mod, true) }
+            plain = plain ?? mod
+        }
         if answers == 0, let problem { throw problem }
         return (plain, problem == nil)
     }
@@ -80,8 +86,9 @@ enum LyricsSource: String, CaseIterable, Identifiable {
             text = TTML.lrc(Data(try JSONDecoder().decode(Sheet.self, from: data).ttml.utf8))
         case .unison:
             let first = track.artist.split(separator: ",").first.map(String.init) ?? track.artist
-            guard named || track.source == .youtube,
-                  let data = try await Self.fetch("https://unison.betterlyrics.org/lyrics", track.source == .youtube ? [("v", track.location)] : [("song", track.title), ("artist", first), ("duration", length)]) else { return nil }
+            let yt = track.source == .youtube || track.source == .tube
+            guard named || yt,
+                  let data = try await Self.fetch("https://unison.betterlyrics.org/lyrics", yt ? [("v", track.location)] : [("song", track.title), ("artist", first), ("duration", length)]) else { return nil }
             let song = try JSONDecoder().decode(Community.self, from: data).data
             text = song.format == "ttml" ? TTML.lrc(Data(song.lyrics.utf8)) : song.lyrics
             // Unison asks every app to name and link the person who wrote the lyrics down.
@@ -124,14 +131,15 @@ enum LyricsSource: String, CaseIterable, Identifiable {
     }
 
     /// Nil for the statuses that mean "not here".
-    static func fetch(_ address: String, _ query: [(String, String)] = [], missing: Set<Int> = [404]) async throws -> Data? {
+    static func fetch(_ address: String, _ query: [(String, String)] = [], missing: Set<Int> = [404], userAgent: String = "MochyIOS/0.1") async throws -> Data? {
         guard var parts = URLComponents(string: address) else { throw URLError(.badURL) }
         if !query.isEmpty { parts.queryItems = query.filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) } }
         // URLComponents leaves "+" alone, and servers read it as a space.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url, timeoutInterval: Pref.wait)
-        request.setValue("MochyIOS/0.1", forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if missing.contains(status) { return nil }

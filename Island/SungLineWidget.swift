@@ -37,8 +37,18 @@ private struct Whole: View {
 
     var body: some View {
         let sings = !stale && !state.line.isEmpty
+        let turntable = state.style == "Turntable"
         HStack(spacing: 14) {
-            SmallCover(data: state.cover, side: 50)
+            if turntable {
+                ZStack {
+                    Circle().fill(Color(white: 0.14)).frame(width: 52, height: 52)
+                        .overlay { Circle().stroke(.white.opacity(0.16), lineWidth: 1.5) }
+                    SmallCover(data: state.cover, side: 32, round: true)
+                    Circle().fill(.black).frame(width: 7, height: 7)
+                }
+            } else {
+                SmallCover(data: state.cover, side: 50)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(sings ? state.line : state.title).font(.custom("Inter24pt-SemiBold", size: 17)).tracking(-0.5).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
                 Text(!sings ? state.artist : state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)")
@@ -53,13 +63,14 @@ private struct Whole: View {
 private struct SmallCover: View {
     let data: Data?
     let side: CGFloat
+    var round = false
 
     var body: some View {
         Group {
             if let image = data.flatMap(UIImage.init(data:)) { Image(uiImage: image).resizable().scaledToFill() }
             else { Image(systemName: "music.note").font(.system(size: side * 0.5, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.16)) }
         }
-        .frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: side * 0.24))
+        .frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: round ? side / 2 : side * 0.24))
         .accessibilityHidden(true)
     }
 }

@@ -80,7 +80,6 @@ enum SettingsRows {
             ]
         case .nowPlaying:
             let video = "YouTube's videos play only in its own player here, which decides this itself."
-            let canvas = "Moving covers come from Apple Music, Spotify and Tidal, which this app doesn't take from."
             return [
                 RowSection(title: "On the player", rows: [
                     .toggle("Audio format badge", "graphic_eq", .formatBadge),
@@ -91,7 +90,7 @@ enum SettingsRows {
                     .toggle("High quality bloom", "sparks", .bloom),
                     .toggle("Tinted lyrics", "palette", .softLight),
                     .toggle("Lyrics in the notification", "lyrics", .notificationLyrics, "Shows the line being sung on the lock screen"),
-                    .blocked("Floating lyrics", "lyrics", "iPhone doesn't let an app draw over other apps."),
+                    .toggle("Floating lyrics (Picture-in-Picture)", "lyrics", .floatingLyrics, "Floats live synced lyrics over other apps inside an iOS Picture-in-Picture window"),
                     .toggle("Lyrics on the island", "lyrics", .islandLyrics),
                     .blocked("Translations from YouTube", "translate", video),
                     .blocked("Sync lyrics to music videos", "lyrics", video),
@@ -103,10 +102,14 @@ enum SettingsRows {
                     .blocked("Video quality", "slow_motion_video", video, detail: "Auto"),
                 ]),
                 RowSection(title: "Canvas", rows: [
-                    .blocked("Enable animated canvas", "sparks", canvas),
-                    .blocked("Canvas on Wi-Fi only", "wifi_proxy", canvas),
-                    .blocked("Sharpest animated covers", "sparks", canvas),
-                    .blocked("Keep animated covers", "cached", canvas),
+                    .toggle("Enable animated canvas", "sparks", .animatedCanvas, "Looping moving album artwork from Apple Music catalog"),
+                    .toggle("Canvas on Wi-Fi only", "wifi_proxy", .canvasWifiOnly, under: .animatedCanvas),
+                    .toggle("Sharpest animated covers", "sparks", .canvasSharpest, under: .animatedCanvas),
+                    .toggle("Keep animated covers", "cached", .canvasKeep, under: .animatedCanvas),
+                ]),
+                RowSection(title: "Lock screen", rows: [
+                    .options("Mochy lock screen style", "lock", .lockScreenStyle, ["Flagship", "Turntable"]),
+                    .toggle("Keep screen awake in lock screen mode", "lock_open", .lockScreenAlwaysOn),
                 ]),
                 RowSection(title: "Related", rows: [
                     .link("Lyrics animation", "lyrics") { router.show(.customise, row: "Lyrics animation") },
@@ -124,11 +127,11 @@ enum SettingsRows {
                     .blocked("Block audio recording", "mic", "iPhone decides what a screen recording hears. An app can't take its sound out."),
                 ]),
                 RowSection(title: "Network", rows: [
-                    .blocked("Allow HTTP", "web_link", "Mochy on iPhone only talks to servers over https."),
-                    .blocked("Local network & Tailscale", "network_node", "There are no modules from a home server here, so nothing needs your network."),
+                    .toggle("Allow HTTP", "web_link", .allowHttp, "Permits unencrypted http:// servers for custom modules"),
+                    .toggle("Local network & Tailscale", "network_node", .allowLocalNetwork, "Allows custom modules hosted on localhost, LAN IPs, or Tailscale"),
                 ]),
                 RowSection(title: "Modules", rows: [
-                    .blocked("Allow untrusted script modules", "puzzle", "iPhone apps may not run code from outside, so modules with scripts can't run at all."),
+                    .toggle("Allow untrusted script modules", "puzzle", .allowScripts, "Enables sandboxed JavaScriptCore (.js) modules after passing Mochy's security scanner"),
                 ]),
             ]
         default: return []
@@ -209,12 +212,13 @@ private struct LarpCard: View {
 // MARK: Sheets
 
 enum SettingsSheet: Identifiable {
-    case larp, haptics, lyricsSources, place(Place), artists(Pref), youTubeKey, listenBrainz, font, sleep, signal, swipe(Pref)
+    case larp, haptics, lyricsSources, place(Place), artists(Pref), youTubeKey, listenBrainz, discord, scrobble(ScrobbleService), font, sleep, signal, swipe(Pref)
     var id: String {
         switch self {
         case .artists(let pref): "artists" + pref.rawValue
         case .swipe(let pref): "swipe" + pref.rawValue
         case .place(let place): "place" + place.rawValue
+        case .scrobble(let service): "scrobble" + service.rawValue
         default: String(describing: self)
         }
     }
@@ -252,6 +256,8 @@ struct SettingsSheetView: View {
         case .place(let place): PlaceSheet(place: place)
         case .youTubeKey: YouTubeKeySheet()
         case .listenBrainz: ListenBrainzSheet()
+        case .discord: DiscordSettingsSheet()
+        case .scrobble(let service): ScrobbleSheet(service: service)
         case .font: FontSheet()
         case .sleep: SleepSheet()
         case .signal: StreamInfoSheet()

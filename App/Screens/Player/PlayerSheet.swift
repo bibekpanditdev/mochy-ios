@@ -156,7 +156,7 @@ struct PlayerSheet: View {
         let scale = mix(1, player.isPlaying && flagship ? 1.05 : 1, full)
         // Nothing may cover the YouTube video, so its thumbnail makes room. Some looks have no cover, or one of their own.
         let gone = tube ? smoothstep(0.2, 0.6, progress) : look.hidesCover ? smoothstep(0.2, 0.6, full) : 0
-        return CoverImage(track.cover, large: true)
+        return MovingCoverView(track: track, playing: player.isPlaying, active: awake && full > 0.25 && !tube)
             .frame(width: frame.width, height: frame.height)
             .overlay {
                 // Poster's disc darkens toward its rim.

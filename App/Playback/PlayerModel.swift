@@ -49,9 +49,17 @@ final class PlayerModel {
     /// How long the current song has been heard, for the listening stats.
     @ObservationIgnored private var heard: TimeInterval = 0
     @ObservationIgnored private var heardFrom: Date?
+    /// Active CrossMix plan prepared for the outgoing → incoming transition.
+    @ObservationIgnored private var crossmixPlan: CrossmixPlan?
+    @ObservationIgnored private var crossmixPairID: String?
+    @ObservationIgnored private var crossmixTriggered = false
+    @ObservationIgnored private var crossmixTask: Task<Void, Never>?
 
     var current: Track? { queue.current?.track }
-    var isYouTube: Bool { current?.source == .youtube }
+    var isYouTube: Bool {
+        guard let current else { return false }
+        return current.source == .youtube && Downloads.shared.files[current.id] == nil
+    }
     /// The exact position, for things drawn every frame. `time` moves ten times a second.
     var now: TimeInterval { isPlaying ? source?.time ?? time : time }
 
@@ -61,7 +69,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: stream, .youtube: youTube, .audius: stream, .tube: stream, .demo: DemoSource()]
+        sources = [.file: stream, .youtube: youTube, .audius: stream, .tube: stream, .webModule: stream, .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }
@@ -72,6 +80,7 @@ final class PlayerModel {
                            next: { [weak self] in self?.next() }, previous: { [weak self] in self?.previous() },
                            seek: { [weak self] in self?.seek(to: $0) })
         lyrics.changed = { [weak self] _ in if let self, Pref.notificationLyrics.on { self.nowPlaying.update(self) } }
+        FloatingLyrics.shared.bind(player: self)
         watchAudioSession()
         restore()
     }
@@ -210,7 +219,7 @@ final class PlayerModel {
     private func start(by change: StreamSource.Change = .cut) {
         noteListening()
         guard let track = current else { return }
-        let next = sources[track.source]
+        let next = (track.source == .youtube && Downloads.shared.files[track.id] != nil) ? stream : sources[track.source]
         if source !== next { source?.stop() }
         source = next
         time = 0
@@ -235,17 +244,86 @@ final class PlayerModel {
             if Pref.fadeSkips.on, Pref.preloadNext.on { stream.prepare(upcoming) }
         } else { next.load(track) }
         library.recordPlay(track)
+        ScrobbleManager.shared.updateNowPlaying(track)
         Log.write("Playing \(track.source.rawValue) song, \(track.format.isEmpty ? "stream" : track.format)")
+        prepareCrossmix()
         publish()
         saveQueue()
+    }
+
+    private func prepareCrossmix() {
+        crossmixTask?.cancel()
+        crossmixPlan = nil
+        crossmixPairID = nil
+        crossmixTriggered = false
+        guard Pref.transition.text == "CrossMix", let outTrack = current, source === stream else { return }
+        var peek = queue
+        guard peek.advance(ended: true), let inTrack = peek.current?.track, sources[inTrack.source] === stream else { return }
+        if Pref.gaplessAlbums.on, !outTrack.album.isEmpty, outTrack.album == inTrack.album, outTrack.artist == inTrack.artist { return }
+        let pairKey = "\(outTrack.id)->\(inTrack.id)"
+        crossmixPairID = pairKey
+        let outLyrics = library.lyrics(for: outTrack.id)
+        let inLyrics = library.lyrics(for: inTrack.id)
+        let settings = CrossmixSettings.stored()
+        let outDurMs = Int64(max(duration, outTrack.duration) * 1000)
+        let inDurMs = Int64(inTrack.duration * 1000)
+        crossmixTask = Task { [weak self] in
+            async let outA = CrossmixAnalyzer.shared.analyze(outTrack)
+            async let inA = CrossmixAnalyzer.shared.analyze(inTrack)
+            let (oa, ia) = await (outA, inA)
+            guard !Task.isCancelled else { return }
+            let plan = CrossmixPlanner.plan(
+                outgoing: CrossmixTrackInput(mediaId: outTrack.id, durationMs: outDurMs, analysis: oa, lyrics: outLyrics),
+                incoming: CrossmixTrackInput(mediaId: inTrack.id, durationMs: inDurMs, analysis: ia, lyrics: inLyrics),
+                settings: settings
+            )
+            await MainActor.run {
+                guard let self, self.crossmixPairID == pairKey else { return }
+                self.crossmixPlan = plan
+            }
+        }
+    }
+
+    private func checkCrossmixTrigger() {
+        guard Pref.transition.text == "CrossMix", isPlaying, !crossmixTriggered, source === stream,
+              let outTrack = current, duration > 20 else { return }
+        var peek = queue
+        guard peek.advance(ended: true), let inTrack = peek.current?.track, sources[inTrack.source] === stream else { return }
+        if Pref.gaplessAlbums.on, !outTrack.album.isEmpty, outTrack.album == inTrack.album, outTrack.artist == inTrack.artist { return }
+        let currentMs = Int64(now * 1000)
+        let durMs = Int64(duration * 1000)
+        let pairKey = "\(outTrack.id)->\(inTrack.id)"
+        let plan: CrossmixPlan
+        if let ready = crossmixPlan, crossmixPairID == pairKey {
+            plan = ready
+        } else if durMs - currentMs <= 10_000 {
+            // Analysis still running or skipped under Data Saver: fall back to lyrics/envelope blend.
+            plan = CrossmixPlanner.plan(
+                outgoing: CrossmixTrackInput(mediaId: outTrack.id, durationMs: durMs, analysis: nil, lyrics: library.lyrics(for: outTrack.id)),
+                incoming: CrossmixTrackInput(mediaId: inTrack.id, durationMs: Int64(inTrack.duration * 1000), analysis: nil, lyrics: library.lyrics(for: inTrack.id)),
+                settings: CrossmixSettings.stored()
+            )
+        } else {
+            return
+        }
+        let triggerMs = plan.outStartMs + Int64(Double(plan.inStartBeat) * plan.outBeatMs)
+        guard currentMs >= max(triggerMs, 0), durMs - currentMs <= CrossmixPlanner.maxLeadMs + 5_000 else { return }
+        crossmixTriggered = true
+        let remainingPreRoll = max(Float(Double(plan.outStartMs - currentMs) / max(plan.outBeatMs, 100.0)), 0)
+        let adjusted = plan.withMaxPreRollBeats(remainingPreRoll)
+        Log.write("CrossMix: \(adjusted.style.label)\(adjusted.beatMatched ? " (beat-matched)" : "")")
+        queue = peek
+        start(by: .crossmix(adjusted))
     }
 
     /// Writes down how long the last song was heard.
     private func noteListening() {
         if let from = heardFrom { heard -= from.timeIntervalSinceNow; heardFrom = isPlaying ? Date() : nil }
         if heard >= 5, let last = heardTrack { 
+            let started = Date(timeIntervalSinceNow: -heard)
             library.recordListening(last, seconds: min(heard, 4 * 3600))
-            ListenBrainz.submit(last, seconds: heard, at: Date(timeIntervalSinceNow: -heard))
+            ListenBrainz.submit(last, seconds: heard, at: started)
+            ScrobbleManager.shared.scrobble(last, heard: heard, startedAt: started)
         }
         heard = 0
         heardTrack = current
@@ -282,9 +360,13 @@ final class PlayerModel {
             if new != rate { rate = new; source?.setRate(new); publish() }
         case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
-        case .islandLyrics:
+        case .islandLyrics, .lockScreenStyle:
             island.update(self)
-            if pref.on, !Island.allowed { notice = "Turn on Live Activities for Mochy in the iPhone's Settings, so the lyrics can show on the island." }
+            if pref == .islandLyrics, pref.on, !Island.allowed { notice = "Turn on Live Activities for Mochy in the iPhone's Settings, so the lyrics can show on the island." }
+        case .floatingLyrics:
+            FloatingLyrics.shared.preferenceChanged()
+        case .transition, .crossmixStyle, .crossmixLength, .crossmixTempo, .crossmixAlwaysMix, .crossmixStunts:
+            prepareCrossmix()
         case .romanize, .romanizeMain: lyrics.load(current)
         case .lyricsPack, .lyricsOff, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
         default: break
@@ -319,10 +401,12 @@ final class PlayerModel {
             queue = peek
             return start(by: .cross(Pref.crossfade))
         case .moved:
-            if !active, Pref.notificationLyrics.on || Pref.islandLyrics.on, let source {
+            if !active, Pref.notificationLyrics.on || Pref.islandLyrics.on || Pref.floatingLyrics.on, let source {
                 lyrics.follow(source.time)
                 island.update(self)
+                FloatingLyrics.shared.update(self)
             }
+            checkCrossmixTrigger()
             return
         case .refused(let message):
             guard let track = current, track.source == .tube else { return handle(.failed(message)) }
@@ -345,10 +429,12 @@ final class PlayerModel {
         publish()
     }
 
-    /// Tells the lock screen and the island.
+    /// Tells the lock screen, the island, PiP floating lyrics, and Discord Rich Presence.
     private func publish() {
         nowPlaying.update(self)
         island.update(self)
+        FloatingLyrics.shared.update(self)
+        DiscordRPC.shared.update(track: current, isPlaying: isPlaying, position: time, rate: rate)
     }
 
     private func tick() {
@@ -356,6 +442,8 @@ final class PlayerModel {
         time = source.time
         lyrics.follow(time)
         island.update(self)
+        FloatingLyrics.shared.update(self)
+        checkCrossmixTrigger()
     }
 
     /// Moves the seek bar and the lyrics, only while someone can see them.

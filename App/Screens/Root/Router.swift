@@ -75,6 +75,8 @@ final class Router {
     var highlight: String?
     var sheet: SettingsSheet?
     var styles = false
+    /// Mochy's own full-screen lock screen mode.
+    var lockScreen = false
     /// The first start's pages lie over everything.
     var welcome = false
     private(set) var message: String?

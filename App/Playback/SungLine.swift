@@ -12,5 +12,7 @@ struct SungLine: ActivityAttributes {
         var piece: String
         /// A tiny picture. The system takes no more than 4 KB for everything here.
         var cover: Data?
+        /// Lock screen Live Activity look ("Flagship" or "Turntable").
+        var style: String = "Flagship"
     }
 }

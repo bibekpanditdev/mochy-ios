@@ -44,11 +44,12 @@ struct SignalPath {
         let same = abs(song - route.rate) < 1
         func k(_ r: Double) -> String { (r / 1000).formatted(.number.precision(.fractionLength(0...1))) + " kHz" }
         let wireless = route.kind == "Bluetooth"
+        let plain = sound.isPlain && player.rate == 1 && !Pref.stageEnabled.on && !Pref.mixerEnabled.on
         return SignalPath(steps: [
             Step(name: "Path", value: "iPhone's shared mixer", clean: false, cost: 10),
             Step(name: "Source", value: player.current == nil ? "Nothing playing" : (lossless ? "Lossless, " : "Lossy, ") + format, clean: lossless, cost: lossless ? 0 : 35),
             Step(name: "Resampling", value: same ? "None, \(k(song))" : "\(k(song)) → \(k(route.rate))", clean: same, cost: same ? 0 : 10),
-            Step(name: "Effects", value: sound.isPlain && player.rate == 1 ? "None" : "Audio Lab changes it", clean: sound.isPlain && player.rate == 1, cost: sound.isPlain && player.rate == 1 ? 0 : 20),
+            Step(name: "Effects", value: plain ? "None" : "Audio Lab changes it", clean: plain, cost: plain ? 0 : 20),
             Step(name: "Output", value: wireless ? "\(route.name), sent wirelessly" : route.name, clean: !wireless, cost: wireless ? 20 : 0),
         ])
     }
@@ -164,6 +165,7 @@ enum StreamInfo {
         case .audius: return "MP3"
         case .youtube: return "YOUTUBE"
         case .tube: return "AAC"
+        case .webModule: return track.format.isEmpty ? "STREAM" : track.format.uppercased()
         default:
             let known = track.format.isEmpty ? (track.location as NSString).pathExtension : track.format
             return known.isEmpty ? "DEMO" : known.uppercased()
@@ -196,12 +198,16 @@ struct StreamInfoSheet: View {
     }
 
     private var from: String {
+        let downloaded = Downloads.shared.files[player.current?.id ?? ""] != nil
         switch player.current?.source {
-        case .audius: Downloads.shared.files[player.current?.id ?? ""] == nil ? "Audius" : "Audius, downloaded"
-        case .youtube: "YouTube's own player"
-        case .tube: "YouTube Music"
-        case .file: "Your files"
-        default: "Demo"
+        case .audius: return downloaded ? "Audius, downloaded" : "Audius"
+        case .youtube: return "YouTube's own player"
+        case .tube: return "YouTube Music"
+        case .webModule:
+            let name = player.current.flatMap { CustomModules.shared.moduleName(for: $0) } ?? "Custom module"
+            return downloaded ? "\(name), downloaded" : name
+        case .file: return "Your files"
+        default: return "Demo"
         }
     }
 

@@ -37,6 +37,7 @@ struct SongMenu: View {
             case .audius: if let about = try? await Audius.about(song: track.location) { link = about.page; offered = about.download }
             case .youtube: link = URL(string: "https://www.youtube.com/watch?v=\(track.location)")
             case .tube: link = URL(string: "https://music.youtube.com/watch?v=\(track.location)")
+            case .webModule: link = nil
             case .file: link = ImportedMusic.folder.appending(path: track.location)
             case .demo: break
             }
@@ -132,7 +133,13 @@ struct SongMenu: View {
             MenuButton("sleep_timer", "Sleep timer", detail: player.sleepAt.map { left($0.timeIntervalSince(now.date)) }) { page = .sleep }
         }
         MenuButton("lock_open", "Keep screen on", on: prefs.on(.keepAwake)) { prefs.set(.keepAwake, !Pref.keepAwake.on) }
-        MenuButton("lyrics", "Floating lyrics", on: false, why: "iPhone apps can't draw over other apps.")
+        MenuButton("lyrics", "Floating lyrics (PiP)", on: FloatingLyrics.shared.isActive || prefs.on(.floatingLyrics), why: FloatingLyrics.shared.isSupported ? nil : "Picture-in-Picture is not supported on this device.") {
+            FloatingLyrics.shared.toggle()
+            dismiss()
+        }
+        MenuButton("lock", "Mochy lock screen") {
+            leave { router.lockScreen = true }
+        }
         MenuButton("speed", "Playback speed and tempo", detail: player.rate == 1 ? nil : "\(player.rate.formatted())×") { page = .speed }
         MenuButton("equalizer", "Equalizer") { leave { player.expanded = false; router.jump(to: .equalizer) } }
             .padding(.bottom, 8)
@@ -182,7 +189,7 @@ struct SongMenu: View {
     // MARK: Lines both have
 
     @ViewBuilder private var keep: some View {
-        if [.audius, .youtube, .tube].contains(track.source) {
+        if [.audius, .youtube, .tube, .webModule].contains(track.source) {
             MenuButton(track.saved ? "library_add_check" : "library_add", track.saved ? "Remove from library" : "Add to library") {
                 library.change(track) { $0.saved.toggle() }
             }
