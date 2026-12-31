@@ -118,14 +118,14 @@ enum ModuleSecurity {
     private static let blockedSecretRules: [(Regex<Substring>, String)] = [
         (/(?i)innerTubeCookie|SAPISID|PAPISID|__Secure-3PSID/, "References YouTube login cookies."),
         (/(?i)cloud_backup_account|\.vault_k|mochy_secrets|SecretVault|SecretPreferences|SecItemCopyMatching/, "Targets Mochy secret storage or Keychain."),
-        (/(?i)webdav[_-]?(pass|pwd|password|user|auth)|proxyPassword|discordAccessToken|discordRefreshToken/, "Targets saved account passwords or tokens."),
+        (/(?i)webdav[_-]?(?:pass|pwd|password|user|auth)|proxyPassword|discordAccessToken|discordRefreshToken/, "Targets saved account passwords or tokens."),
         (/(?i)settings\.preferences_pb|\/data\/data\/|\/data\/user\/|shared_prefs|no_backup/, "Probes private app files."),
-        (/(?i)(mochy-module-feed\.mochyy\.workers\.dev|feed\.mochy\.fun)/, "Targets Mochy's own module store API."),
+        (/(?i)(?:mochy-module-feed\.mochyy\.workers\.dev|feed\.mochy\.fun)/, "Targets Mochy's own module store API."),
     ]
 
     private static let blockedLocalRules: [(Regex<Substring>, String)] = [
         (/(?i)\bfile:\/\/|\bcontent:\/\//, "Uses local file:// or content:// URIs."),
-        (/(?i)https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|169\.254\.169\.254)\b/, "Probes localhost or cloud metadata endpoint."),
+        (/(?i)https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|169\.254\.169\.254)\b/, "Probes localhost or cloud metadata endpoint."),
     ]
 
     private static let blockedEscapeRules: [(Regex<Substring>, String)] = [
