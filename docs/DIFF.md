@@ -63,3 +63,4 @@ Each round puts simulator screenshots (iPhone 16 Pro, iOS 18.5) next to frames o
 | --- | --- | --- | --- |
 | Lyrics | After a break the current line stood 40 too high, and it moved with the length of the line before. | `LyricsInterludeDots.kt` | Yes |
 | Lyrics, queue | The card at the bottom showed its line in plain white and cut long lines off. In Mochy the words light up and the line slides along. | `MiniLyricsTicker.kt` | Yes |
+| Search | "Hip-Hop/Rap" still ran under the pictures after round 1. | | Yes, it breaks after the slash |

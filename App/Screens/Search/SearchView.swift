@@ -326,8 +326,8 @@ struct MoodTile: View {
                     .frame(width: 84)
                 }
                 .overlay(alignment: .leading) {
-                    // A name like Hip-Hop/Rap may break after its slash.
-                    Text(title.replacingOccurrences(of: "/", with: "/\u{200B}")).type(15, .semibold, em: -0.04).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
+                    // A name like Hip-Hop/Rap would run into the covers on one line.
+                    Text(title.replacingOccurrences(of: "/", with: "/\n")).type(15, .semibold, em: -0.04).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
                         .shadow(color: .black.opacity(0.35), radius: 6)
                         .padding(.leading, 14).padding(.trailing, 70)
                 }

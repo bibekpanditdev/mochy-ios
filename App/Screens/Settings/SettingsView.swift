@@ -173,7 +173,7 @@ struct SettingsRow<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).type(16, .semibold, em: -0.03).foregroundStyle(.white)
                 if let detail {
-                    Text(detail).type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).type(13, .medium, em: -0.02).foregroundStyle(Theme.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
