@@ -340,7 +340,7 @@ A 5:49 recording of a first start and every page of Settings, kept on the PC onl
 | Mochy tab | ID card on dots. Pulled down it turns over and can be scratched. The bar then reads "Hello again, name!". | `screens/settings/ProfileScreen.kt` |
 | Settings | Mark, title 34, search field 48. Folds into a search field beside the picture. Tiles or a list, chosen at the end. | `screens/settings/MochySettingsScreen.kt`, `SettingsGridView.kt` |
 | Every page below | Round back button 40 at 20, title 28 that shrinks to 18 beside it, search field 52 that folds into a round button. | `component/SubSettingsScaffold.kt` |
-| Audio Lab | Title 44 on dots over a sheet of corner 32. Equalizer with a draggable curve, Audio FX cards, Transition with its two curves, Audio Pass as a chain of boxes. | `screens/audiolab/`, `screens/equalizer/` |
+| Audio Lab | See below. Equalizer with a draggable curve, Audio FX cards, Transition with its two curves, Audio Pass as a chain of boxes. | `screens/audiolab/`, `screens/equalizer/` |
 | Customize | Cards with a live preview each: icons, font, corners, player, playlist and home styles, blur, animation, lyrics, gestures. | `screens/gesture/GestureScreen.kt` and its neighbours |
 | App Manager | A map of boxes and lines to drag and zoom. A box switches its part of the app off. | `screens/settings/appmanager/` |
 | Listening stats | Ruler of months, then cards that open. | `screens/recap/StatsScreen.kt`, `StatsRuler.kt`, `StatsCharts.kt` |
@@ -348,7 +348,7 @@ A 5:49 recording of a first start and every page of Settings, kept on the PC onl
 
 ### Audio Lab (`ui/screens/audiolab/`, `ui/screens/settings/CrossmixSettingsScreen.kt`)
 
-- **Page:** two-line title (Audio 40, FX 84, em -0.04), the first line grey. Content slides over it on a black sheet with 34 corners and 24 side margins. Card 1C1C1E, corner 26, padding 14. Picture window 141416, corner 18, height 132.
+- **Page:** two-line title on dots, 46 per line (Audio FX: 40 and 84, the first line grey). The content slides over it on a black sheet with corner 40 and 24 side margins, while the title sinks back and blurs. Card 1C1C1E, corner 26, padding 14. Picture window 0E0E10, height 132.
 - **Hub:** two cards 128 high (title 30 bold) and two rows 60 high (title 18 bold). Status in a fixed-width font, 10, with a 7 dot that is 8BE07A when on.
 - **Equalizer:** Graph, Bands or AutoEQ. Nodes in ten colours, dragged by finger, a second finger changes the width. A double tap adds one. Low shelf, peak and high shelf, gain ±12 dB, 20 Hz to 20 kHz. Automatic preamp leaves room for the loudest band.
 - **AutoEQ:** the index of the AutoEq project (8,850 measurements), a search, up to 32 filters, limit in Hz, bass and tilt.
