@@ -59,6 +59,9 @@ jobs:
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests/${{ matrix.part }} \
             -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
+      - name: Shrink the pictures
+        if: always()
+        run: find shots -name "*.png" -print0 | xargs -0 -P 4 -I{} sh -c 'sips -Z 1400 -s format jpeg -s formatOptions 85 "$1" --out "${1%.png}.jpg" >/dev/null && rm "$1"' _ {}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
