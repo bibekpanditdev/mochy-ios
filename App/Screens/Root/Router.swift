@@ -83,7 +83,20 @@ final class Router {
     private(set) var focusSearch = 0
     @ObservationIgnored private var messageTask: Task<Void, Never>?
 
+    /// The card under the finger, while its action runs, and the card each open page grew from.
+    @ObservationIgnored private var tapped: UUID?
+    @ObservationIgnored private(set) var cards: [Route: UUID] = [:]
+
+    /// Runs a card's action. A page it opens grows out of the card.
+    func tap(_ card: UUID, _ action: () -> Void) {
+        Haptic.tap()
+        tapped = card
+        action()
+        tapped = nil
+    }
+
     func open(_ route: Route) {
+        cards[route] = tapped
         if case .setting(let place) = route, place.isSheet { sheet = .place(place) } else { paths[tab, default: []].append(route) }
     }
     func close() { _ = paths[tab]?.popLast() }

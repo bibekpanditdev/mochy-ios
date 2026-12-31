@@ -87,13 +87,17 @@ struct CoverCard<Art: View>: View {
     var round = false
     let action: () -> Void
     @ViewBuilder let cover: Art
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
 
     var body: some View {
-        Button { Haptic.tap(); action() } label: {
+        let corner = round ? size / 2 : Theme.cardCorner
+        Button { router.tap(id, action) } label: {
             VStack(alignment: round ? .center : .leading, spacing: 0) {
                 cover
                     .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: round ? size / 2 : Theme.cardCorner))
+                    .clipShape(RoundedRectangle(cornerRadius: corner))
+                    .grows(id, corner: corner)
                     .padding(.bottom, 8)
                 Text(title).type(14, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
                 if !subtitle.isEmpty {

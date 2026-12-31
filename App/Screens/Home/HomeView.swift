@@ -275,10 +275,12 @@ private struct CompactTop<Content: View>: View {
 private struct HopInCard: View {
     let item: DialItem
     let action: () -> Void
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: min(Theme.cardCorner * 0.65, 18))
-        Button { Haptic.tap(); action() } label: {
+        let corner = min(Theme.cardCorner * 0.65, 18), shape = RoundedRectangle(cornerRadius: corner)
+        Button { router.tap(id, action) } label: {
             HStack(spacing: 0) {
                 CoverImage(item.cover).frame(width: 60, height: 60).clipShape(shape)
                 VStack(alignment: .leading, spacing: 2) {
@@ -288,7 +290,7 @@ private struct HopInCard: View {
                 .lineLimit(1).padding(.horizontal, 11)
                 Spacer(minLength: 0)
             }
-            .background(Color(hex: 0x1A1A1C), in: shape).contentShape(shape)
+            .background(Color(hex: 0x1A1A1C), in: shape).grows(id, corner: corner).contentShape(shape)
         }
         .buttonStyle(PressBounce(scale: 0.97))
     }

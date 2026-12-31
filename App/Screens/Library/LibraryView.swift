@@ -190,6 +190,8 @@ private struct LibraryCard: View {
     let wide: Bool
     let service: MusicService?
     let action: () -> Void
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
 
     init(_ title: String, _ count: Int?, _ covers: [Cover], wide: Bool = false, service: MusicService? = nil, action: @escaping () -> Void) {
         self.title = title; self.count = count; self.covers = covers; self.wide = wide; self.service = service; self.action = action
@@ -197,7 +199,7 @@ private struct LibraryCard: View {
 
     var body: some View {
         let height: CGFloat = wide ? 104 : 78
-        Button { Haptic.tap(); action() } label: {
+        Button { router.tap(id, action) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if count == nil { Spacer(minLength: 0) }
                 HStack(spacing: 6) {
@@ -211,6 +213,7 @@ private struct LibraryCard: View {
             .overlay(alignment: .bottomTrailing) { FannedCovers(covers: covers, size: wide ? 60 : 46).offset(x: 6, y: 12) }
             .background(Theme.tile)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+            .grows(id, corner: 16)
         }
         .buttonStyle(PressBounce(scale: 0.96))
         .accessibilityElement(children: .combine)

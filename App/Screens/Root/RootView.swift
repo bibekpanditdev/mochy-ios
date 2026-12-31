@@ -84,7 +84,7 @@ struct RootView: View {
                     root(tab)
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: Route.self) { route in
-                            destination(route).toolbar(.hidden, for: .navigationBar)
+                            destination(route).toolbar(.hidden, for: .navigationBar).grown(from: router.cards[route], in: zoom)
                         }
                 }
                 .opacity(tab == router.tab ? 1 : 0)

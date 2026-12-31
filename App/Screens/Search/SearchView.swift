@@ -327,9 +327,11 @@ struct MoodTile: View {
     let tint: Color
     let covers: [Cover]
     let action: () -> Void
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
 
     var body: some View {
-        Button { Haptic.tap(); action() } label: {
+        Button { router.tap(id, action) } label: {
             LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.16)], startPoint: .leading, endPoint: .trailing)
                 .background(Theme.tile)
                 .overlay(alignment: .trailing) {
@@ -347,6 +349,7 @@ struct MoodTile: View {
                 }
                 .frame(height: 76)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.corner(14)))
+                .grows(id, corner: Theme.corner(14))
         }
         .buttonStyle(PressBounce(scale: 0.96))
         .accessibilityIdentifier("genre-\(title)")

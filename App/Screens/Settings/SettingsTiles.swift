@@ -108,18 +108,22 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func grows(into place: Place) -> some View { modifier(GrowsInto(place: place)) }
-    @ViewBuilder func grown(from place: Place, in space: Namespace.ID) -> some View {
-        if #available(iOS 18.0, *) { navigationTransition(.zoom(sourceID: place, in: space)) } else { self }
+    func grows(into place: Place) -> some View { grows(place, corner: 20) }
+    /// This card becomes the page it opens. The page names the same id in `grown`.
+    func grows<ID: Hashable>(_ id: ID, corner: CGFloat) -> some View { modifier(Grows(id: id, corner: corner)) }
+    /// A page that no card opened, such as one from a menu, slides in.
+    @ViewBuilder func grown<ID: Hashable>(from id: ID?, in space: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *), let id { navigationTransition(.zoom(sourceID: id, in: space)) } else { self }
     }
 }
 
-private struct GrowsInto: ViewModifier {
-    let place: Place
+private struct Grows<ID: Hashable>: ViewModifier {
+    let id: ID
+    let corner: CGFloat
     @Environment(\.zoomSpace) private var space
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *), let space {
-            content.matchedTransitionSource(id: place, in: space) { $0.clipShape(RoundedRectangle(cornerRadius: 20)) }
+            content.matchedTransitionSource(id: id, in: space) { [corner] in $0.clipShape(RoundedRectangle(cornerRadius: corner)) }
         } else {
             content
         }
