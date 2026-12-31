@@ -367,7 +367,7 @@ private struct SettingsHeader: View {
         return HStack(spacing: 10) {
             Ic("searcb", 17).foregroundStyle(.white.opacity(0.9)).frame(width: 20)
             if open < 0.5 {
-                TextField("Search", text: $query, prompt: Text("Search").foregroundStyle(.white.opacity(0.5)))
+                TextField("Search settings", text: $query, prompt: Text("Search settings").foregroundStyle(.white.opacity(0.5)))
                     .type(16, .medium, em: -0.03).foregroundStyle(.white).focused($typing).autocorrectionDisabled().submitLabel(.search)
                     .opacity(Double(1 - open * 2.4))
                 if !query.isEmpty {

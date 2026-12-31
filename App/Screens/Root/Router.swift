@@ -101,6 +101,8 @@ final class Router {
         if case .setting(let place) = route, place.isSheet { sheet = .place(place) } else { paths[tab, default: []].append(route) }
     }
     func close() { _ = paths[tab]?.popLast() }
+    /// A page that needs the whole screen, without the bars at the bottom.
+    var bare: Bool { paths[tab]?.last == .setting(.appManager) }
 
     /// Opens a settings page at one of its settings.
     func show(_ place: Place, row: String?) {

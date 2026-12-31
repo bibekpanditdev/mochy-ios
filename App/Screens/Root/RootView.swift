@@ -20,14 +20,15 @@ struct RootView: View {
             ZStack(alignment: .top) {
                 Color.black
                 tabs(slide: reduceMotion ? 0 : screen.size.width / 8)
-                bottomShade(screen)
+                bottomShade(screen).opacity(bare ? 0 : 1)
                 TabBar()
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, PlayerMetrics(screen: screen).tabBarGap)
-                    .offset(y: progress * 140)
-                    .accessibilityHidden(progress > 0.5)
+                    .offset(y: bare ? 220 : progress * 140)
+                    .accessibilityHidden(progress > 0.5 || bare)
                 if player.current != nil {
                     PlayerSheet(progress: $progress)
+                        .offset(y: bare ? 220 : 0).accessibilityHidden(bare)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 if router.styles, player.current != nil { StylesPicker() }
@@ -46,6 +47,7 @@ struct RootView: View {
             .environment(\.zoomSpace, zoom)
             .ignoresSafeArea()
             .animation(reduceMotion ? Motion.fade : Motion.bars, value: player.current == nil)
+            .animation(reduceMotion ? Motion.fade : Motion.bars, value: bare)
         }
         .ignoresSafeArea(.keyboard)
         .onChange(of: router.tab) { _, tab in visited.insert(tab) }
@@ -69,6 +71,7 @@ struct RootView: View {
         }
     }
 
+    private var bare: Bool { router.bare && !player.expanded }
     private var behind: Bool { !reduceMotion && (router.menu != nil || router.listMenu != nil) }
 
     private func menuGone() {

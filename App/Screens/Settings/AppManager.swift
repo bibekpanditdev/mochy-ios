@@ -59,8 +59,9 @@ struct AppManagerView: View {
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
             .offset(shift)
-            header
-            tools(frames, scale, shift)
+            // The board is wider than the screen; what floats above it isn't.
+            header.frame(width: screen.size.width)
+            tools(frames, scale, shift).frame(width: screen.size.width)
         }
         .frame(width: screen.size.width, height: screen.size.height, alignment: .topLeading)
         .background(Color(hex: 0x0B0B0D)).clipped().contentShape(Rectangle())
@@ -80,7 +81,7 @@ struct AppManagerView: View {
 
     private func start() { zoom = 1; pan = CGSize(width: 24, height: screen.top + 92) }
     private func fit() {
-        zoom = min((screen.size.width - 24) / Self.size.width, (screen.size.height - 320) / Self.size.height)
+        zoom = min((screen.size.width - 24) / Self.size.width, (screen.size.height - 300) / Self.size.height)
         pan = CGSize(width: 12, height: screen.top + 92)
     }
 
@@ -110,51 +111,87 @@ struct AppManagerView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(alignment: .top) {
             RoundIcon(icon: "arrow_back_ios", label: "Back") { router.close() }.accessibilityIdentifier("back")
             Spacer()
             VStack(spacing: 2) {
-                Text("App Manager").type(21, .bold, em: -0.04).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
-                Text("Template · Mochy Essentials").type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5))
+                Text("App Manager").type(21, .semibold, em: -0.02).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+                Text("Template · Mochy default").type(12, .regular, em: 0).foregroundStyle(.white.opacity(0.5))
             }
+            .padding(.top, 2)
             Spacer()
             RoundIcon(icon: "add", label: "Add a node") { router.say("Every part this app has is already on the board. iPhone apps may not load new ones.") }
         }
-        .padding(.horizontal, 20).padding(.top, screen.top + 12).padding(.bottom, 24)
+        .padding(.horizontal, 18).padding(.top, screen.top + 14).padding(.bottom, 28)
         .background(LinearGradient(stops: [.init(color: Color(hex: 0x0B0B0D), location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
     }
 
     private func tools(_ frames: [String: CGRect], _ scale: CGFloat, _ shift: CGSize) -> some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
-                tool("point.3.connected.trianglepath.dotted", "Cables", on: cables) { withAnimation(Motion.fade) { cables.toggle() } }
-                HStack(spacing: 12) {
-                    tool("map.fill", "Map", on: map) { withAnimation(Motion.fade) { map.toggle() } }
-                    tool("viewfinder", "Show everything", on: false) { withAnimation(Motion.bars) { fit() } }.accessibilityIdentifier("nodes-fit")
-                    tool("square.grid.3x1.below.line.grid.1x2.fill", "Tidy up", on: false) { withAnimation(Motion.bars) { moved = [:]; start() } }
+            VStack(alignment: .leading, spacing: 10) {
+                tool("Cables", on: cables) { withAnimation(Motion.fade) { cables.toggle() } } icon: { c, w in
+                    var fork = Path()
+                    fork.move(to: CGPoint(x: w * 0.13, y: w / 2)); fork.addLine(to: CGPoint(x: w * 0.47, y: w / 2))
+                    fork.move(to: CGPoint(x: w * 0.87, y: w * 0.19)); fork.addLine(to: CGPoint(x: w * 0.47, y: w / 2)); fork.addLine(to: CGPoint(x: w * 0.87, y: w * 0.81))
+                    c.stroke(fork, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                }
+                HStack(spacing: 10) {
+                    tool("Map", on: map) { withAnimation(Motion.fade) { map.toggle() } } icon: { c, w in
+                        c.stroke(Path(roundedRect: CGRect(x: 2, y: 4, width: w - 4, height: w - 8), cornerRadius: 4), with: .color(.white), lineWidth: 2)
+                        c.fill(Path(roundedRect: CGRect(x: w * 0.42, y: w * 0.4, width: w * 0.34, height: w * 0.26), cornerRadius: 2), with: .color(.white))
+                    }
+                    tool("Show everything", on: false) { withAnimation(Motion.bars) { fit() } } icon: { c, w in
+                        var corners = Path()
+                        for (x, y) in [(0.0, 0.0), (1, 0), (0, 1), (1, 1)] {
+                            let at = CGPoint(x: 2 + x * (w - 4), y: 2 + y * (w - 4)), reach = w * 0.3
+                            corners.move(to: CGPoint(x: at.x + (x == 0 ? reach : -reach), y: at.y)); corners.addLine(to: at)
+                            corners.addLine(to: CGPoint(x: at.x, y: at.y + (y == 0 ? reach : -reach)))
+                        }
+                        c.stroke(corners, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }
+                    .accessibilityIdentifier("nodes-fit")
+                    tool("Tidy up", on: false) { withAnimation(Motion.bars) { moved = [:]; start() } } icon: { c, w in
+                        for tile in [CGRect(x: 0.08, y: 0.14, width: 0.36, height: 0.72), CGRect(x: 0.56, y: 0.14, width: 0.36, height: 0.3), CGRect(x: 0.56, y: 0.56, width: 0.36, height: 0.3)] {
+                            c.fill(Path(roundedRect: CGRect(x: tile.minX * w, y: tile.minY * w, width: tile.width * w, height: tile.height * w), cornerRadius: 2), with: .color(.white))
+                        }
+                    }
                 }
             }
             Spacer()
-            if map {
-                let k: CGFloat = 118 / Self.size.width
-                Canvas { c, _ in
-                    for (id, frame) in frames {
-                        let color = Self.slots.first { $0.name == id }?.color ?? (Self.chain.contains(id) ? Color(hex: 0x5BD37A) : .white.opacity(0.35))
-                        c.fill(Path(roundedRect: CGRect(x: 8 + frame.minX * k, y: 8 + frame.minY * k, width: frame.width * k, height: frame.height * k), cornerRadius: 1), with: .color(color))
-                    }
-                    let seen = CGRect(x: 8 - shift.width / scale * k, y: 8 - shift.height / scale * k, width: screen.size.width / scale * k, height: screen.size.height / scale * k)
-                    c.stroke(Path(roundedRect: seen, cornerRadius: 4), with: .color(.white.opacity(0.5)), lineWidth: 1)
-                }
-                .frame(width: 134, height: 98).background(Color(hex: 0x17171A)).clipShape(RoundedRectangle(cornerRadius: 14)).transition(.opacity).accessibilityHidden(true)
-            }
+            if map { miniature(frames, scale, shift).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomTrailing))) }
         }
-        .padding(.horizontal, 20).padding(.bottom, Theme.barsInset + screen.bottom + 8)
+        .padding(.horizontal, 18).padding(.bottom, screen.bottom + 14)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
-    private func tool(_ symbol: String, _ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Haptic.tap(); action() } label: { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(Color(hex: on ? 0x3A3A3E : 0x222225), in: Circle()) }
-            .buttonStyle(PressBounce()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
+    private static let mapSize = CGSize(width: 150, height: 100)
+
+    /// The whole board, small. A finger on it moves the view there.
+    private func miniature(_ frames: [String: CGRect], _ scale: CGFloat, _ shift: CGSize) -> some View {
+        let area = frames.values.reduce(CGRect(origin: .zero, size: Self.size)) { $0.union($1) }.insetBy(dx: -Self.size.width * 0.05, dy: -Self.size.width * 0.05)
+        let k = min(Self.mapSize.width / area.width, Self.mapSize.height / area.height)
+        let left = (Self.mapSize.width - area.width * k) / 2 - area.minX * k, top = (Self.mapSize.height - area.height * k) / 2 - area.minY * k
+        return Canvas { c, _ in
+            for (id, frame) in frames {
+                let color = Self.slots.first { $0.name == id }?.color ?? (Self.chain.contains(id) ? Color(hex: 0x5BD37A) : .white.opacity(0.35))
+                c.fill(Path(roundedRect: CGRect(x: left + frame.minX * k, y: top + frame.minY * k, width: frame.width * k, height: frame.height * k), cornerRadius: 2), with: .color(color.opacity(0.6)))
+            }
+            let seen = CGRect(x: left - shift.width / scale * k, y: top - shift.height / scale * k, width: screen.size.width / scale * k, height: screen.size.height / scale * k)
+            c.stroke(Path(roundedRect: seen, cornerRadius: 6), with: .color(.white.opacity(0.34)), lineWidth: 1)
+        }
+        .frame(width: Self.mapSize.width, height: Self.mapSize.height).background(Color(hex: 0x141416)).clipShape(RoundedRectangle(cornerRadius: 18)).contentShape(Rectangle())
+        .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { touch in
+            let there = CGPoint(x: (touch.location.x - left) / k, y: (touch.location.y - top) / k)
+            pan = CGSize(width: screen.size.width / 2 - there.x * zoom, height: screen.size.height / 2 - there.y * zoom)
+        })
+        .accessibilityHidden(true)
+    }
+
+    private func tool(_ label: String, on: Bool, _ action: @escaping () -> Void, icon: @escaping (GraphicsContext, CGFloat) -> Void) -> some View {
+        Button { Haptic.tap(); action() } label: {
+            Canvas { c, size in icon(c, size.width) }.frame(width: 19, height: 19).frame(width: 46, height: 46).background(Color(hex: on ? 0x303036 : 0x1A1A1E), in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(PressBounce()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Cables
