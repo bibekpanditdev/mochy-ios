@@ -30,7 +30,7 @@ struct StylesPicker: View {
             Group { if lock { lockCards } else { cards } }
                 .contentShape(Rectangle())
                 .gesture(swipe)
-            header.frame(width: w).position(x: w / 2, y: screen.top + 19).opacity(Double(open))
+            header.frame(width: w).position(x: w / 2, y: screen.top + 10).opacity(Double(open))
             Group {
                 dots.position(x: w / 2, y: bottom + 18)
                 buttons.frame(width: w - 60).position(x: w / 2, y: min(h * 0.896, h - screen.bottom - 52))
@@ -55,10 +55,13 @@ struct StylesPicker: View {
 
     // MARK: Cards
 
+    /// As high as in Mochy, but never under the title, which starts lower on an iPhone.
+    private var cardMiddle: CGFloat { max(0.465 * screen.size.height, screen.top + 34 + 0.36 * screen.size.height) }
+
     private var cards: some View {
         let w = screen.size.width, h = screen.size.height
         let scale: CGFloat = mix(1, 0.72, open), stepX: CGFloat = w * scale + gap, stepY: CGFloat = h * scale + gap
-        let middle: CGFloat = mix(h / 2, 0.465 * h, open)
+        let middle: CGFloat = mix(h / 2, cardMiddle, open)
         return ZStack {
             ForEach(columns.indices.filter { abs($0 - column) <= 1 }, id: \.self) { i in
                 ForEach(columns[i].indices.filter { abs($0 - rows[i]) <= 1 }, id: \.self) { j in
@@ -67,9 +70,12 @@ struct StylesPicker: View {
                     let pulled: CGFloat = i == column ? drag.height : 0
                     let x: CGFloat = w / 2 + across + drag.width
                     let y: CGFloat = middle + down + pulled
+                    // The one above or below comes in from under the title or the buttons, so it only shows once it moves.
+                    let near: CGFloat = 1 - abs(down + pulled) / stepY
                     PlayerSheet(progress: .constant(1), preview: columns[i][j], live: here && axis == nil)
                         .clipShape(RoundedRectangle(cornerRadius: 34 / 0.72 * open, style: .continuous))
                         .scaleEffect(scale)
+                        .opacity(Double(min(max(near * 2, 0), 1)))
                         .position(x: x, y: y)
                 }
             }
@@ -91,7 +97,7 @@ struct StylesPicker: View {
                     .frame(width: w, height: h)
                     .clipShape(RoundedRectangle(cornerRadius: 34 / 0.72, style: .continuous))
                     .scaleEffect(0.72)
-                    .position(x: w / 2 + across + drag.width, y: 0.465 * h)
+                    .position(x: w / 2 + across + drag.width, y: cardMiddle)
             }
         }
         .accessibilityElement(children: .ignore)
