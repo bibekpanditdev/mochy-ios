@@ -125,10 +125,7 @@ struct EditHomeSheet: View {
             .scrollContentBackground(.hidden)
         }
         .padding(.top, 30)
-        .presentationDetents([.fraction(0.85)])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(32)
-        .presentationBackground(Color(hex: 0x0A0A0A))
+        .mochySheet()
     }
 
     private func change(_ edit: (inout HomeOrder) -> Void) {

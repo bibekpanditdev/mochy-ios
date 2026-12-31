@@ -107,17 +107,21 @@ struct SongSwipe: ViewModifier {
 }
 
 /// A sideways drag that leaves up and down to the scrolling page, which SwiftUI's own drag gesture doesn't inside a scroll view.
-private struct SidePan: UIViewRepresentable {
-    let began: () -> Void
-    let moved: (CGFloat) -> Void
+struct SidePan: UIViewRepresentable {
+    var began: () -> Void = {}
+    /// How far the finger has moved.
+    var moved: (CGFloat) -> Void = { _ in }
+    /// Where the finger is in this view.
+    var at: (CGFloat) -> Void = { _ in }
     let ended: (CGFloat) -> Void
 
     func makeUIView(context: Context) -> PanView { PanView() }
-    func updateUIView(_ view: PanView, context: Context) { view.actions = self }
+    func updateUIView(_ view: PanView, context: Context) { view.actions = self; view.on = context.environment.isEnabled }
     static func dismantleUIView(_ view: PanView, coordinator: ()) { view.detach() }
 
     final class PanView: UIView, UIGestureRecognizerDelegate {
         var actions: SidePan?
+        var on = true
         private lazy var pan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
             pan.delegate = self
@@ -134,16 +138,16 @@ private struct SidePan: UIViewRepresentable {
 
         private var host: UIView? {
             var view = superview
-            while let next = view, !(next is UIScrollView) { view = next.superview }
-            return view ?? superview
+            while let now = view, !(now is UIScrollView), let next = now.superview, !(next is UIWindow) { view = next }
+            return view
         }
 
         func detach() { pan.view?.removeGestureRecognizer(pan) }
 
         @objc private func drag() {
             switch pan.state {
-            case .began: actions?.began()
-            case .changed: actions?.moved(pan.translation(in: self).x)
+            case .began: actions?.began(); actions?.at(pan.location(in: self).x)
+            case .changed: actions?.moved(pan.translation(in: self).x); actions?.at(pan.location(in: self).x)
             case .ended, .cancelled, .failed: actions?.ended(pan.state == .ended ? pan.velocity(in: self).x : 0)
             default: break
             }
@@ -152,11 +156,18 @@ private struct SidePan: UIViewRepresentable {
         override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             let place = gesture.location(in: self), speed = pan.velocity(in: self)
             // The left edge belongs to the swipe back.
-            return bounds.contains(place) && convert(place, to: nil).x > 24 && abs(speed.x) > abs(speed.y) * 1.4
+            return on && bounds.contains(place) && convert(place, to: nil).x > 24 && abs(speed.x) > abs(speed.y) * 1.4
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             other is UIPanGestureRecognizer && other.view is UIScrollView
         }
+    }
+}
+
+extension View {
+    /// Follows a finger that slides over a bar or a chart from side to side. A swipe up or down still scrolls the page.
+    func onSlide(_ at: @escaping (CGFloat) -> Void, ended: @escaping () -> Void = {}) -> some View {
+        background { SidePan(at: at, ended: { _ in ended() }) }
     }
 }

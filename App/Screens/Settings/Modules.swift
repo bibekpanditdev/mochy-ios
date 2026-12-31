@@ -456,6 +456,7 @@ struct StoreSheet: View {
     @State private var next = false
     private let prefs = Prefs.shared
 
+    private static let ground = Color(hex: 0x1E1E1E)
     private static let terms: [(String, String)] = [
         ("What the store would take", "Mochy's store asks Discord for your user ID, your name and your picture, whether you're in Mochy's Bar, and which roles you have there."),
         ("On your iPhone", "This app never signs you in to Discord and sends nothing to it. The store answers only the official Android app, so its modules can't be opened or added here."),
@@ -467,26 +468,26 @@ struct StoreSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // The picture is wider than the sheet. Laid over an empty box it can't push the text out.
-                Color.clear.frame(height: 250).overlay(alignment: .top) { Image("mochy/module_store_welcome").resizable().scaledToFill() }.clipped()
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                    .padding(.horizontal, -26).padding(.bottom, -70).accessibilityHidden(true)
-                Text("Welcome to Module Store!").type(29, .bold, em: -0.04).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+                Color.clear.frame(height: 242).overlay { Image("mochy/module_store_welcome").resizable().scaledToFill() }.clipped()
+                    .overlay(LinearGradient(colors: [Self.ground.opacity(0), Self.ground], startPoint: .center, endPoint: .bottom))
+                    .padding(.horizontal, -26).padding(.bottom, -64).accessibilityHidden(true)
+                Text("Welcome to Module Store!").type(34, .bold, em: -0.035).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text("Hello \(prefs.text(.profileName).isEmpty ? "there" : prefs.text(.profileName)), welcome! We want to make Mochy better and easier to use, so we made a place to find modules from the community. There's one catch: you'll need to be in our Discord to use it. Before you go on, have a read of the terms below, including what we take from your Discord account.")
-                    .type(15, .medium, em: -0.03).foregroundStyle(.white.opacity(0.62)).lineSpacing(3).padding(.vertical, 18)
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Before you use the Module Store on an iPhone, know the following.").type(15, .semibold, em: -0.03).foregroundStyle(.white)
+                    .type(15, .medium, em: 0).foregroundStyle(.white.opacity(0.55)).lineSpacing(2.8).fixedSize(horizontal: false, vertical: true).padding(.top, 14).padding(.bottom, 20)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Before you use the Module Store on an iPhone, know the following.").type(14, .semibold, em: 0).foregroundStyle(.white.opacity(0.8))
                     ForEach(Self.terms, id: \.0) { term in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(term.0).type(14, .bold, em: -0.03).foregroundStyle(.white)
-                            Text(term.1).type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).lineSpacing(2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(term.0).type(14, .bold, em: 0).foregroundStyle(.white)
+                            Text(term.1).type(13, .regular, em: 0).foregroundStyle(.white.opacity(0.55)).lineSpacing(2.3)
                         }
                     }
                 }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
+                .padding(.horizontal, 22).padding(.vertical, 20).frame(maxWidth: .infinity, alignment: .leading).background(Color(hex: 0x292929), in: RoundedRectangle(cornerRadius: 28))
                 Color.clear.frame(height: 1)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < ($0.bounds(of: .scrollView)?.height ?? 0) - 70 } action: { if $0 { read = true } }
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < ($0.bounds(of: .scrollView)?.height ?? 0) + 24 } action: { if $0 { read = true } }
             }
-            .padding(.horizontal, 26).padding(.bottom, 20)
+            .padding(.horizontal, 26).padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom) {
@@ -494,11 +495,11 @@ struct StoreSheet: View {
                 Text(read ? "Next" : "Read to the end to continue").type(15, .semibold, em: -0.03).foregroundStyle(read ? .black : .white.opacity(0.4)).frame(maxWidth: .infinity, minHeight: 50)
                     .background(read ? .white : Color(hex: 0x2C2C2E), in: Capsule())
             }
-            .buttonStyle(PressBounce(scale: 0.97)).disabled(!read).padding(.horizontal, 20).padding(.vertical, 8).background(Theme.sheet).animation(Motion.fade, value: read)
+            .buttonStyle(PressBounce(scale: 0.97)).disabled(!read).padding(.horizontal, 20).padding(.vertical, 8).background(Self.ground).animation(Motion.fade, value: read)
             .accessibilityHint("Opens Mochy's Discord in the browser").accessibilityIdentifier("store-next")
         }
         .onChange(of: next) { dismiss() }
-        .presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(34).presentationBackground(Theme.sheet).preferredColorScheme(.dark)
+        .mochySheet(ground: Self.ground, fades: false)
     }
 }
 

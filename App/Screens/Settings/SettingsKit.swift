@@ -212,10 +212,8 @@ struct MochySlider: View {
             .frame(height: held ? height + 6 : height)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
-                held = true
-                set(range.lowerBound + Double((drag.location.x / geo.size.width).clamped) * (range.upperBound - range.lowerBound))
-            }.onEnded { _ in held = false; ended() })
+            .onSlide { held = true; set(x: $0, of: geo.size.width) } ended: { held = false; ended() }
+            .gesture(SpatialTapGesture().onEnded { set(x: $0.location.x, of: geo.size.width); ended() })
             .animation(Motion.spring(0.8, 400), value: held)
         }
         .frame(height: 28)
@@ -225,6 +223,8 @@ struct MochySlider: View {
             ended()
         }
     }
+
+    private func set(x: CGFloat, of width: CGFloat) { set(range.lowerBound + Double((x / width).clamped) * (range.upperBound - range.lowerBound)) }
 
     private func set(_ new: Double) {
         let stepped = step > 0 ? (new / step).rounded() * step : new
@@ -426,16 +426,12 @@ struct SheetFrame<Content: View>: View {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 16)
+            .padding(.horizontal, 22).padding(.top, 38).padding(.bottom, 16)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
-        .presentationDetents([.height(height), .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(34)
-        .presentationBackground(Theme.sheet)
-        .preferredColorScheme(.dark)
+        .mochySheet([.height(height), .fraction(0.86)])
     }
 }
 

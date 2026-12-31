@@ -19,18 +19,26 @@ struct MenuSheet<Header: View, Content: View>: View {
             .padding(.horizontal, 20).padding(.top, 38).padding(.bottom, 28)
         }
         .scrollIndicators(.hidden)
-        .overlay(alignment: .top) {
-            Capsule().fill(.white.opacity(0.92)).frame(width: 120, height: 5).padding(.top, 12)
+        .overlay(alignment: .bottom) { if let text = router.message { Note(text: text).padding(.bottom, 12) } }
+        .mochySheet(low ? [.fraction(0.56)] : [.fraction(0.56), .fraction(0.94)])
+    }
+}
+
+extension View {
+    /// Mochy's sheet: nearly black, with a long white bar to pull it by. The page fades out below the bar unless a picture reaches up to it.
+    /// Source: ui/component/PopupSheet.kt and SheetHandle.kt.
+    func mochySheet(_ heights: Set<PresentationDetent> = [.fraction(0.86)], ground: Color = Theme.menu, fades: Bool = true) -> some View {
+        overlay(alignment: .top) {
+            Capsule().fill(.white.opacity(0.7)).frame(width: 120, height: 5).padding(.top, 13.5)
                 .frame(maxWidth: .infinity).frame(height: 38, alignment: .top)
-                .background(LinearGradient(colors: [Theme.menu, Theme.menu.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .background(LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom).opacity(fades ? 1 : 0))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        .overlay(alignment: .bottom) { if let text = router.message { Note(text: text).padding(.bottom, 12) } }
-        .presentationDetents(low ? [.fraction(0.56)] : [.fraction(0.56), .fraction(0.94)])
+        .presentationDetents(heights)
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(30)
-        .presentationBackground(Theme.menu)
+        .presentationBackground(ground)
         .preferredColorScheme(.dark)
     }
 }

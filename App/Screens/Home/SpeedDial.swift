@@ -103,10 +103,7 @@ struct SpeedDialSheet: View {
         }
         .padding(.top, 30)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(width + 230)])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(32)
-        .presentationBackground(Color(hex: 0x0A0A0A))
+        .mochySheet([.height(width + 230)])
         .interactiveDismissDisabled(picking)
     }
 

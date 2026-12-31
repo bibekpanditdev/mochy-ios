@@ -15,6 +15,8 @@ enum Lab {
 
 /// The two-line title of a lab page.
 struct LabHeading {
+    /// Inter's own. Mochy's code asks for less, but Android ignores that for single lines.
+    static let lineHeight: CGFloat = 1.21
     let first: String
     let second: String
     var sizes: (CGFloat, CGFloat) = (46, 46)
@@ -42,7 +44,7 @@ struct LabPage<Art: View, Content: View>: View {
     private var scale: CGFloat { min(max(screen.size.width / 400, 1), 1.6) }
     /// Where the sheet begins.
     private var top: CGFloat {
-        let lines = (heading.sizes.0 * 0.95 + heading.sizes.1 * 0.92) * scale
+        let lines = (heading.sizes.0 + heading.sizes.1) * LabHeading.lineHeight * scale
         return screen.top + 64 + lines + (heading.note == nil ? 0 : 20) + 66
     }
 
@@ -89,7 +91,7 @@ private struct LabBackdrop<Art: View>: View {
             ZStack(alignment: .topLeading) {
                 art.frame(width: screen.size.width / 2, height: top + 64 - screen.top - 24, alignment: .bottomLeading).clipped()
                     .padding(.top, screen.top + 24).frame(maxWidth: .infinity, alignment: .trailing)
-                title.padding(.leading, 24).padding(.top, screen.top + 64)
+                title.padding(.leading, 24).padding(.top, screen.top + 64).frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scaleEffect(1 - covered * 0.07, anchor: .top).softBlur(covered * 18).opacity(Double(1 - covered * 0.4))
         }
@@ -99,9 +101,9 @@ private struct LabBackdrop<Art: View>: View {
 
     private var title: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line(heading.first, heading.sizes.0, 0.95, em: -0.035, dim: heading.dim.0)
+            line(heading.first, heading.sizes.0, em: -0.035, dim: heading.dim.0)
             HStack(spacing: 12) {
-                line(heading.second, heading.sizes.1, 0.92, em: -0.04, dim: heading.dim.1).offset(y: -2)
+                line(heading.second, heading.sizes.1, em: -0.04, dim: heading.dim.1).offset(y: -2)
                 if let badge = heading.badge {
                     Text(badge).type(13, .medium, em: 0.08).foregroundStyle(Color(hex: 0xFFD866)).padding(.horizontal, 12).padding(.vertical, 3)
                         .background(Color(hex: 0x2C2C2E), in: Capsule()).overlay(Capsule().strokeBorder(Color(hex: 0xFFF59D), lineWidth: 1.5))
@@ -114,8 +116,8 @@ private struct LabBackdrop<Art: View>: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
-    private func line(_ text: String, _ size: CGFloat, _ height: CGFloat, em: CGFloat, dim: Bool) -> some View {
-        Text(text).type(size * scale, .bold, em: em).foregroundStyle(dim ? Lab.dim : .white).lineLimit(1).fixedSize().frame(height: size * scale * height)
+    private func line(_ text: String, _ size: CGFloat, em: CGFloat, dim: Bool) -> some View {
+        Text(text).type(size * scale, .bold, em: em).foregroundStyle(dim ? Lab.dim : .white).lineLimit(1).fixedSize().frame(height: size * scale * LabHeading.lineHeight)
     }
 }
 

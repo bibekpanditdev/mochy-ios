@@ -358,7 +358,7 @@ private struct LineChart: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 6).onChanged { touched = min(max(Int(($0.location.x / step).rounded()), 0), values.count - 1) }.onEnded { _ in touched = nil })
+            .onSlide { touched = min(max(Int(($0 / step).rounded()), 0), values.count - 1) } ended: { touched = nil }
         }
         .frame(height: 150)
         .onAppear { withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.9)) { grown = 1 } }
@@ -388,7 +388,7 @@ private struct BarChart: View {
                 if grown == 1 { Tip(text: ListeningStats.short(values[shown]), at: CGPoint(x: slot * (CGFloat(shown) + 0.5), y: bottom - CGFloat(values[shown] / most) * (bottom - top)), width: geo.size.width) }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 6).onChanged { touched = min(max(Int($0.location.x / slot), 0), values.count - 1) }.onEnded { _ in touched = nil })
+            .onSlide { touched = min(max(Int($0 / slot), 0), values.count - 1) } ended: { touched = nil }
         }
         .frame(height: 150)
         .onAppear { withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.9)) { grown = 1 } }
@@ -419,15 +419,16 @@ private struct StatsRuler: View {
         RulerDrawing(at: at, lift: place == nil ? 0 : 1, items: items, available: items.map(available))
             .frame(height: 88)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 8).onChanged { drag in
-                if place == nil { start = at }
-                let new = min(max(start - drag.translation.width / Self.width, -0.45), CGFloat(items.count) - 0.55)
-                if Int(new.rounded()) != Int((place ?? start).rounded()) { Haptic.tick() }
-                withAnimation(place == nil ? Motion.fade : nil) { place = new }
-            }.onEnded { drag in
-                let aim = (place ?? at) - drag.velocity.width / Self.width * 0.18
-                pick(items, min(max(Int(aim.rounded()), 0), items.count - 1))
-            })
+            .background {
+                SidePan(began: { start = at }, moved: { distance in
+                    let new = min(max(start - distance / Self.width, -0.45), CGFloat(items.count) - 0.55)
+                    if Int(new.rounded()) != Int((place ?? start).rounded()) { Haptic.tick() }
+                    withAnimation(place == nil ? Motion.fade : nil) { place = new }
+                }, ended: { speed in
+                    let aim = (place ?? at) - speed / Self.width * 0.18
+                    pick(items, min(max(Int(aim.rounded()), 0), items.count - 1))
+                })
+            }
             .simultaneousGesture(SpatialTapGesture().onEnded { tap in pick(items, Int((at + (tap.location.x - Self.rest) / Self.width).rounded())) })
             .accessibilityElement()
             .accessibilityLabel("Showing \(range.name)")

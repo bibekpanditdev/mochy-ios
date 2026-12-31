@@ -277,8 +277,8 @@ struct ThinSlider: View {
                 .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(3, geo.size.width * share), height: 3) }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 4).onChanged { set(range.lowerBound + Double(($0.location.x / geo.size.width).clamped) * (range.upperBound - range.lowerBound)) })
-                .simultaneousGesture(SpatialTapGesture().onEnded { set(range.lowerBound + Double(($0.location.x / geo.size.width).clamped) * (range.upperBound - range.lowerBound)) })
+                .onSlide { set(range.lowerBound + Double(($0 / geo.size.width).clamped) * (range.upperBound - range.lowerBound)) }
+                .gesture(SpatialTapGesture().onEnded { set(range.lowerBound + Double(($0.location.x / geo.size.width).clamped) * (range.upperBound - range.lowerBound)) })
         }
         .frame(height: 24)
         .accessibilityElement()
@@ -663,8 +663,7 @@ struct FontSheet: View {
             }
             .buttonStyle(PressBounce(scale: 0.97)).padding(.horizontal, 20).padding(.vertical, 8).accessibilityIdentifier("font-done")
         }
-        .presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(34).presentationBackground(Color(hex: 0x0E0E10))
-        .preferredColorScheme(.dark)
+        .mochySheet(ground: Color(hex: 0x0E0E10))
         .sheet(item: $choosing) { picker($0) }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.font]) { result in
             guard let role = importing else { return }

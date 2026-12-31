@@ -247,6 +247,26 @@ final class SettingsTests: ScreenCase {
 }
 
 final class SettingsPageTests: ScreenCase {
+    /// A slider follows a finger that goes sideways. One that goes up scrolls the page.
+    func testASliderLetsThePageScroll() {
+        launch("-demo", more: ["-place", "audioFX", "-reverb", "YES"])
+        let mix = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Mix' AND value CONTAINS '%'")).firstMatch
+        XCTAssertTrue(mix.waitForExistence(timeout: 8))
+        for _ in 0..<5 where mix.frame.midY > app.frame.height * 0.7 {
+            drag(CGVector(dx: 0.03, dy: 0.7), CGVector(dx: 0.03, dy: 0.4)); Thread.sleep(forTimeInterval: 1)
+        }
+        func pull(_ way: CGVector) {
+            let middle = mix.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(way)); Thread.sleep(forTimeInterval: 1)
+        }
+        let before = mix.value as? String, height = mix.frame.midY
+        pull(CGVector(dx: 0, dy: -180))
+        XCTAssertEqual(mix.value as? String, before, "The swipe moved the slider")
+        XCTAssertLessThan(mix.frame.midY, height - 60, "The page didn't scroll")
+        pull(CGVector(dx: 90, dy: 0))
+        XCTAssertNotEqual(mix.value as? String, before, "The slider didn't move")
+    }
+
     /// Each page as it opens and one screen further down.
     func testEverySettingsPage() {
         for place in ["audioLab", "equalizer", "audioFX", "transition", "audioPass", "audioQuality", "playback", "customise", "nowPlaying", "appManager", "appBehaviour", "security", "integrations",
