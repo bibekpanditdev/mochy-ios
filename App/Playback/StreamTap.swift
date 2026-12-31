@@ -11,13 +11,36 @@ final class StreamTap: @unchecked Sendable {
     private var shaper: SoundShaper?
     private var sound = Sound.stored()
     private var changed = true
+    private var stageHandle: UnsafeMutableRawPointer?
+    private var stageVersion: UInt64 = 0
+    private var mixerHandle: UnsafeMutableRawPointer?
+    private var crossmixDSP: CrossmixDSP?
     private var spareSide: UnsafeMutablePointer<Float>?
     private var spareSize = 0
     private var kept: Float?
     /// How long the song has been silent, in samples.
     private var hush = 0
 
-    deinit { spareSide?.deallocate() }
+    deinit {
+        spareSide?.deallocate()
+        if let stageHandle { mochy_stage_destroy(stageHandle) }
+        if let mixerHandle { mochy_fx_destroy(mixerHandle) }
+    }
+
+    func stageLevels() -> [Float]? {
+        lock.lock(); defer { lock.unlock() }
+        guard let stageHandle else { return nil }
+        var out = [Float](repeating: 0, count: Int(MOCHY_STAGE_KIND_COUNT))
+        mochy_stage_levels(stageHandle, &out)
+        return out
+    }
+
+    /// Sets live per-deck CrossMix EQ/filter/echo/gain parameters during a CrossMix transition.
+    func setCrossmix(_ params: CrossmixFxParams?) {
+        lock.lock()
+        crossmixDSP?.set(params)
+        lock.unlock()
+    }
 
     /// The song has made no sound for a second.
     var quiet: Bool { lock.lock(); defer { lock.unlock() }; return Float(hush) > rate }
@@ -106,6 +129,13 @@ final class StreamTap: @unchecked Sendable {
         readable = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
         shaper = SoundShaper(rate: max(rate, 8000))
         shaper?.kept = kept
+        if let old = stageHandle { mochy_stage_destroy(old) }
+        if let old = mixerHandle { mochy_fx_destroy(old) }
+        let sr = Int32(max(rate, 8000))
+        stageHandle = mochy_stage_create(sr, 2)
+        stageVersion = 0
+        mixerHandle = mochy_fx_create(sr, 2)
+        crossmixDSP = CrossmixDSP(rate: max(rate, 8000))
         changed = true
         spareSide?.deallocate()
         spareSide = .allocate(capacity: max(most, 1))
@@ -140,14 +170,35 @@ final class StreamTap: @unchecked Sendable {
         if changed { shaper.set(sound); changed = false }
         guard let first = buffers.first, let left = first.mData?.assumingMemoryBound(to: Float.self) else { return }
         if first.mNumberChannels >= 2 {
-            shaper.run(left, left + 1, count: count, step: Int(first.mNumberChannels))
+            let step = Int(first.mNumberChannels)
+            processStereo(left, left + 1, count: count, step: step, shaper: shaper)
         } else if buffers.count >= 2, let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
-            shaper.run(left, right, count: count, step: 1)
+            processStereo(left, right, count: count, step: 1, shaper: shaper)
         } else if let right = spareSide, count <= spareSize {
             // One channel: shape a copy as the other side and play the middle of both.
             right.update(from: left, count: count)
-            shaper.run(left, right, count: count, step: 1)
+            processStereo(left, right, count: count, step: 1, shaper: shaper)
             for i in 0..<count { left[i] = (left[i] + right[i]) * 0.5 }
         }
+    }
+
+    private func processStereo(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, count: Int, step: Int, shaper: SoundShaper) {
+        shaper.run(left, right, count: count, step: step)
+        if let mixerHandle {
+            _ = mochy_fx_process_float(mixerHandle, left, right, Int32(count), Int32(step))
+        }
+        if let stageHandle {
+            let snap = StageAudioSnapshot.shared.read()
+            if snap.version != stageVersion {
+                stageVersion = snap.version
+                snap.params.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress { mochy_stage_set_params(stageHandle, base, Int32(buf.count)) }
+                }
+            }
+            if snap.enabled {
+                _ = mochy_stage_process_float(stageHandle, left, right, Int32(count), Int32(step))
+            }
+        }
+        crossmixDSP?.run(left, right, count: count, step: step)
     }
 }

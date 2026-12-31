@@ -11,8 +11,8 @@ struct AudioFXView: View {
         LabPage(LabHeading(first: "Audio", second: "FX", sizes: (40, 84), dim: (true, false))) { CardStack(names: Self.active) } content: {
             presets.padding(.bottom, 24)
             VStack(spacing: 14) {
-                closed("3D Sims", detail: nil, action: "Open the room", "3D Sims needs Mochy's measured ears and its room engine, which aren't built for iPhone. Spatial audio below does work.") { StageArt() }
-                closed("Sound Mixer", detail: "0 effects", action: "Open", "The mixer's channels and scripts aren't built for iPhone. The equalizer, loudness and reverb do work.") { MixerArt() }
+                stageCard
+                mixerCard
                 reverb
                 eightD
                 loudness
@@ -29,7 +29,7 @@ struct AudioFXView: View {
     /// The effects that are on, by the names the cards and the hub use.
     static var active: [String] {
         let prefs = Prefs.shared
-        let switches: [(Pref, String)] = [(.reverb, "Reverb"), (.loudness, "Loudness"), (.normalize, "Normalization"), (.eightD, "8D Audio"), (.spatial, "Spatial"), (.surround, "Surround"), (.mono, "Mono")]
+        let switches: [(Pref, String)] = [(.stageEnabled, "3D Sims"), (.mixerEnabled, "Sound Mixer"), (.reverb, "Reverb"), (.loudness, "Loudness"), (.normalize, "Normalization"), (.eightD, "8D Audio"), (.spatial, "Spatial"), (.surround, "Surround"), (.mono, "Mono")]
         var names = switches.filter { prefs.on($0.0) }.map(\.1)
         if prefs.number(.speed) != 1 || prefs.number(.pitch) != 0 { names.append("Playback") }
         if prefs.on(.volumeCurve) { names.append("Volume") }
@@ -49,17 +49,52 @@ struct AudioFXView: View {
         .animation(.easeInOut(duration: 0.3), value: on)
     }
 
-    /// A card whose page needs one of Mochy's own engines.
-    private func closed<Art: View>(_ title: String, detail: String?, action: String, _ why: String, @ViewBuilder art: () -> Art) -> some View {
-        LabCard {
-            art().padding(.bottom, 10)
-            LabToggle(title, on: false, why: why)
+    private var stageCard: some View {
+        let store = StageStore.shared
+        let on = store.settings.enabled
+        return LabCard {
+            StageArt().padding(.bottom, 10)
+            Button { Haptic.tick(); store.setEnabled(!on) } label: {
+                HStack {
+                    Text("3D Sims").type(17, .semibold, em: -0.02).foregroundStyle(.white)
+                    Spacer()
+                    MochySwitch(on: on)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 6).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("switch-stageEnabled")
             HStack {
-                if let detail { Text(detail).type(13, .regular).foregroundStyle(Lab.soft).padding(.leading, 6) }
+                let preset = StagePresets.all.first { $0.id == store.settings.presetID }?.name ?? "Custom room"
+                Text(preset).type(13, .regular).foregroundStyle(Lab.soft).padding(.leading, 6)
                 Spacer()
-                LabAction(action, "arrow_forward") { router.say(why) }.opacity(0.4)
+                LabAction("Open the room", "arrow_forward") { router.open(.setting(.stageRoom)) }
             }
         }
+        .id("3D Sims")
+    }
+
+    private var mixerCard: some View {
+        let store = MixerStore.shared
+        let on = store.state.enabled
+        let fxCount = store.state.effectCount
+        return LabCard {
+            MixerArt().padding(.bottom, 10)
+            Button { Haptic.tick(); store.setEnabled(!on) } label: {
+                HStack {
+                    Text("Sound Mixer").type(17, .semibold, em: -0.02).foregroundStyle(.white)
+                    Spacer()
+                    MochySwitch(on: on)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 6).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("switch-mixerEnabled")
+            HStack {
+                Text(fxCount == 1 ? "1 effect" : "\(fxCount) effects").type(13, .regular).foregroundStyle(Lab.soft).padding(.leading, 6)
+                Spacer()
+                LabAction("Open", "arrow_forward") { router.open(.setting(.soundMixer)) }
+            }
+        }
+        .id("Sound Mixer")
     }
 
     private func chips(_ names: [String], _ selected: String, _ pick: @escaping (String) -> Void) -> some View {

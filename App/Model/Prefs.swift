@@ -10,27 +10,35 @@ enum Pref: String, CaseIterable {
     case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout
     // Now playing
     case formatBadge, sampleRate, softLight, bloom, romanizeMain, notificationLyrics, islandLyrics, noAutoplay, keepAwake
+    case animatedCanvas, canvasWifiOnly, canvasSharpest, canvasKeep
+    case floatingLyrics, lockScreenStyle, lockScreenAlwaysOn
     // Security
     case hideFromScreenshots, passcodeLock
+    case allowHttp, allowLocalNetwork, allowScripts
     // Sound
     case equalizer, eqBands, eqOutput, eqAuto, eqPresets, autoEq, autoEqOn
     case reverb, reverbRoom, reverbMix, reverbSize, reverbDamp, reverbWet, reverbDry, reverbWidth, reverbDelay, reverbLowCut
     case eightD, eightDSpeed = "eightDHertz", eightDDepth, eightDRoom
     case spatial, spatialMode, spatialCutoff, spatialFeed, spatialWidth, spatialAngle, surround, mono
     case loudness, loudBoost, loudSquash, normalize, normalizeMode, preamp, speed, keepPitch, pitch, volumeCurve, volumeExponent, volumeLimit
+    case stageEnabled, stageSettings, mixerEnabled, mixerState
     case fxPresets, fxPreset
     case transition, crossSeconds, gaplessAlbums, fade, fadeSkips, fadeAhead, fadeSeconds, fadeEffect, signalPath
+    case crossmixStyle, crossmixLength, crossmixTempo, crossmixAlwaysMix, crossmixStunts
     // Looks
     case settingsList, playerStyle, corners, animationSpeed, blur, progressiveBlur, elementBlur, swipeToClose, lyricsStyle, romanize, blurStrength, animation
     case fontHeading, fontSub, fontGlobal, fontHeadingBold, fontSubBold, fontGlobalBold, fontHeadingLight, fontSubLight, fontGlobalLight, fontHeadingItalic, fontSubItalic, fontGlobalItalic, curves, swipeRight, swipeRightFar, swipeLeft, swipeDown, followFinger, hideTopBar, hideBottomBar, stillHome, homeStyle, playlistStyle, turntableStyle
     // Storage
     case cacheLimit
     // Audio Quality
-    case sourceOrder, providerWait
+    case sourceOrder, downloadOrder, providerWait, monochromeQuality, monochromeAutoSwap
     // Logs
     case logPlayback, logApp
-    // The nodes on App Manager
-    case nodeAudius, nodeYouTube
+    // The nodes on App Manager & Modules
+    case nodeAudius, nodeYouTube, nodeMonochrome, monochromeServers, customModules
+    // Integrations: Discord & Scrobbling
+    case discordEnabled, discordClearOnPause, discordTimestamps, discordButtons, discordKind, discordDetails, discordState, discordRefresh
+    case lastFmEnabled, libreFmEnabled, lastFmLoveSync
     /// YouTube songs through InnerTubeX's way instead of the official search and player.
     case innerTube
     // First start
@@ -43,15 +51,28 @@ enum Pref: String, CaseIterable {
         .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lyricsPack: true, .larpLevel: 3,
         .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
+        .animatedCanvas: false, .canvasWifiOnly: true, .canvasSharpest: false, .canvasKeep: false,
+        .floatingLyrics: false, .lockScreenStyle: "Flagship", .lockScreenAlwaysOn: false,
+        .allowHttp: false, .allowLocalNetwork: false, .allowScripts: false,
         .eqOutput: 0.0, .eqAuto: true, .autoEqOn: true,
         .reverbRoom: "Room", .reverbMix: 0.5, .reverbSize: 0.55, .reverbDamp: 0.45, .reverbWet: 0.6, .reverbDry: 1.0, .reverbWidth: 1.0, .reverbDelay: 12.0, .reverbLowCut: 180.0,
         .eightDSpeed: 0.15, .eightDDepth: 0.85, .eightDRoom: 0.4, .spatialMode: "Crossfeed", .spatialCutoff: 700.0, .spatialFeed: 4.5, .spatialWidth: 1.0, .spatialAngle: 30.0,
         .loudBoost: 4.0, .loudSquash: 0.3, .normalize: true, .normalizeMode: "Track", .preamp: 3.0, .speed: 1.0, .keepPitch: true, .pitch: 0.0, .volumeExponent: 2.0, .volumeLimit: 1.0,
+        .stageEnabled: false, .mixerEnabled: false,
         .transition: "Auto", .crossSeconds: 5.0, .gaplessAlbums: true, .fade: true, .fadeAhead: 1.0, .fadeSeconds: 2.0, .fadeEffect: "None", .signalPath: true,
+        .crossmixStyle: "Auto", .crossmixLength: "Medium", .crossmixTempo: "Full", .crossmixAlwaysMix: true, .crossmixStunts: true,
         .corners: 25.0, .animationSpeed: 1.0, .animation: true, .blur: true, .progressiveBlur: true, .blurStrength: 25.0, .elementBlur: true, .swipeToClose: true, .lyricsStyle: "Style 1",
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
-        .cacheLimit: 512.0, .sourceOrder: ["Your files", "YouTube", "Audius"], .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true, .nodeAudius: true, .nodeYouTube: true,
+        .cacheLimit: 512.0,
+        .sourceOrder: ["Your files", "Monochrome", "YouTube", "Audius"],
+        .downloadOrder: ["Monochrome", "YouTube", "Audius"],
+        .monochromeQuality: "Lossless", .monochromeAutoSwap: false,
+        .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true,
+        .nodeAudius: true, .nodeYouTube: true, .nodeMonochrome: true,
+        .discordEnabled: false, .discordClearOnPause: true, .discordTimestamps: true, .discordButtons: true,
+        .discordKind: "Listening", .discordDetails: "{title}", .discordState: "by {artist}", .discordRefresh: 15.0,
+        .lastFmEnabled: false, .libreFmEnabled: false, .lastFmLoveSync: false,
     ]
 
     static func registerDefaults() {
@@ -67,7 +88,7 @@ enum Pref: String, CaseIterable {
     /// How many seconds a song plays over the end of the one before it. 0 is off.
     static var crossfade: TimeInterval {
         switch transition.text {
-        case "Off": 0
+        case "Off", "CrossMix": 0
         case "Manual": min(max(crossSeconds.number, 1), 20)
         default: 5
         }
@@ -80,7 +101,7 @@ enum Pref: String, CaseIterable {
         .speed, .keepPitch, .pitch, .volumeCurve, .volumeExponent, .volumeLimit,
     ]
     /// Everything that changes how a song sounds, besides its speed.
-    static let sound = Set(effects + [.normalize, .normalizeMode, .preamp, .equalizer, .eqBands, .eqOutput, .eqAuto, .autoEq, .autoEqOn]).subtracting([.speed])
+    static let sound = Set(effects + [.normalize, .normalizeMode, .preamp, .equalizer, .eqBands, .eqOutput, .eqAuto, .autoEq, .autoEqOn, .stageEnabled, .stageSettings, .mixerEnabled, .mixerState]).subtracting([.speed])
 
     var on: Bool { UserDefaults.standard.bool(forKey: rawValue) }
     var number: Double { UserDefaults.standard.double(forKey: rawValue) }

@@ -3,7 +3,7 @@ import SwiftUI
 /// The pages behind Settings.
 enum Place: String, Hashable, CaseIterable, Identifiable {
     case audioLab, playback, audioQuality, customise, nowPlaying, appManager, appBehaviour, security, integrations, modules, devices, store, storage
-    case equalizer, audioFX, transition, audioPass, sources, stats, socials, logs, contributors, support, playground, imports
+    case equalizer, audioFX, stageRoom, soundMixer, transition, audioPass, sources, stats, socials, logs, contributors, support, playground, imports
     var id: String { rawValue }
 
     var title: String {
@@ -23,6 +23,8 @@ enum Place: String, Hashable, CaseIterable, Identifiable {
         case .storage: "Storage manager"
         case .equalizer: "Equalizer"
         case .audioFX: "Audio FX"
+        case .stageRoom: "3D Sims"
+        case .soundMixer: "Sound Mixer"
         case .transition: "Transition"
         case .audioPass: "Audio Pass"
         case .sources: "Sources"
@@ -52,6 +54,8 @@ enum Place: String, Hashable, CaseIterable, Identifiable {
         case .store, .sources: "puzzle"
         case .storage: "storage"
         case .audioFX: "sparks"
+        case .stageRoom: "spatial_tracking_apple"
+        case .soundMixer: "sliders"
         case .transition: "linear_scale"
         case .audioPass: "headset_applemusic"
         case .stats: "stats"

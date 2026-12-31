@@ -55,8 +55,14 @@ The owner's second recording shows every page of Mochy 10.6.7. Section 19 of UI_
 - Lyrics come from five services: LRCLIB, lrc.red, Better Lyrics, LyricsPlus and Unison (`LyricsSource.swift`). SimpMusic's answers only its own app.
 - Of the music projects Mochy credits, AutoEq and song.link are used. Kurl's server is closed to other apps. Monochrome takes streams out of Tidal, which this app doesn't do.
 - Lyrics on the island: `Island.swift` starts and feeds the Live Activity, the `MochyIsland` extension in `Island/` draws it, `SungLine.swift` is shared by both. Everything sent has to stay under 4 KB, so the cover is a tiny JPEG.
-- Downloads are in `Downloads.swift`, on the owner's request of 2026-12-31: only Audius songs whose artist offers the file. The song keeps its id and `StreamSource` plays the file instead of the stream.
-- InnerTubeX's way to YouTube Music is in `YouTubeMusic.swift`, on the owner's request of 2026-12-31. It takes plain addresses only: no robot tokens, no unscrambling, no sign-in. A refused song goes to `YouTubeSource`. `Pref.innerTube` switches back to the official search and player.
+- Downloads are in `Downloads.swift`: supports YouTube Music (via InnerTubeX), Monochrome FLAC (with optional lossless upgrade), custom web/script modules, and artist-offered Audius files. `StreamSource` plays local downloaded files offline and in the background.
+- InnerTubeX's way to YouTube Music is in `YouTubeMusic.swift`. `Pref.innerTube` switches back to official search and player.
+- Monochrome lossless FLAC streaming and custom server discovery are in `Monochrome.swift` and `MonochromeViews.swift`; direct TIDAL playlist/favorites import is in `TidalImport.swift` and `TidalImportSheet.swift`.
+- SimpMusic rich/synced/plain lyrics are integrated in `LyricsSource.swift` alongside LRCLIB, lrc.red, Better Lyrics, LyricsPlus, Unison, and custom-module lyrics.
+- Discord Gateway v9 Rich Presence (`DiscordRPC.swift`, `DiscordSettingsView.swift`) and Last.fm / Libre.fm Audioscrobbler 2.0 (`Audioscrobbler.swift`) are wired into playback and Likes.
+- Moving Covers (`MovingCovers.swift`, `MovingCoverView.swift`), PiP Floating Lyrics (`FloatingLyrics.swift`), and Flagship/Turntable Lock Screen mode (`LockScreenPlayer.swift`, `SungLineWidget.swift`) are wired into the player and settings.
+- Custom HTTP Web Modules and sandboxed `JavaScriptCore` (`.js`) modules with static security scanning are in `ModuleSecurity.swift`, `CustomModules.swift`, and `CustomModuleSheets.swift`.
+- Native C++17 3D Sims (`App/AudioNative/stage/` + `StageModel.swift` + `StageRoomView.swift`), native C++17 Sound Mixer + JamesDSP EEL2 LiveProg (`App/AudioNative/fx/` + `jamesdsp_eel2/` + `MixerModel.swift` + `MixerView.swift`), and pure Swift CrossMix (`App/Playback/Crossmix/` + `Transition.swift`) are wired into `StreamTap.swift`, `StreamSource.swift`, `PlayerModel.swift`, `project.yml`, and `.github/workflows/ios.yml`.
 - Text sizes in the code are Mochy's own. `MochyType` in `Theme.swift` enlarges small text the way the recorded phone does.
 - The app opens at a page with `-place <name>`, for pictures: `-demo -place equalizer`.
 

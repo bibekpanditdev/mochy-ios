@@ -8,6 +8,8 @@ struct PlacePage: View {
         case .audioLab: AudioLabView()
         case .equalizer: EqualizerView()
         case .audioFX: AudioFXView()
+        case .stageRoom: StageRoomView()
+        case .soundMixer: MixerView()
         case .transition: TransitionView()
         case .audioPass: AudioPassView()
         case .audioQuality: AudioQualityView()

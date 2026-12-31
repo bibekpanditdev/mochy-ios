@@ -32,7 +32,9 @@ struct RootView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 if router.styles, player.current != nil { StylesPicker() }
+                if router.lockScreen { LockScreenPlayer().transition(.move(edge: .bottom).combined(with: .opacity)) }
                 if router.welcome { Welcome() }
+                FloatingLyricsHostView().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
                 message(screen)
                 if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }

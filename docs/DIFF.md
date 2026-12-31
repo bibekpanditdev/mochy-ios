@@ -2,19 +2,22 @@
 
 Reference: four screenshots and a screen recording of Mochy on an Android phone. They show a personal library, so they are not in this repository.
 
-## Left out on purpose
+## Ported vs. iOS-platform limits
 
-These show dimmed, with the reason, where Mochy has them.
-
-| In Mochy | Here |
+| In Mochy (Android) | In Mochy iOS |
 | --- | --- |
-| Downloads | Only Audius songs whose artist offers the file. YouTube songs are streamed, not saved. |
-| Signing in to Spotify, Apple Music, Tidal, Discord, Last.fm | Not built. A playlist comes in as a .csv file, and listens can go to ListenBrainz. |
-| 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Drawn, dimmed. They need Mochy's own sound engine or Android's USB access. The first choice under Transition is Auto Crossfade, not CrossMix. |
-| Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |
-| Floating lyrics, own lock screen, transparent icons, app language | An iPhone app can't draw over other apps or replace the lock screen. The app is in English. |
-| Lyrics on the island | Built as a Live Activity: the Dynamic Island and the lock screen. It stays through a pause behind other apps, because an iPhone app can only start one while it is on the screen. |
-| Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, five lyrics services and ListenBrainz are built in as modules. |
+| Monochrome (lossless FLAC) | Ported: Conductor v2 + Relay streaming, FLAC header parsing, custom server discovery, optional lossless swap, visible user-driven verification sheet. |
+| Saving YouTube & FLAC songs | Ported: offline downloads for YouTube Music (via InnerTubeX), Monochrome FLAC, custom modules, and Audius; Download Order priority board. |
+| Full Tidal songs & playlists | Ported: Monochrome lossless catalog + direct TIDAL account sign-in (`listen.tidal.com`) or Bearer token import of favorites and playlists. |
+| SimpMusic lyrics | Ported: `api-lyrics.simpmusic.org/v1/{videoId}` and `/v1/search` with rich word-synced, synced, and plain lyrics + contributor credit. |
+| Floating lyrics over other apps | Ported via iOS Picture-in-Picture (`AVPictureInPictureController` + `AVSampleBufferDisplayLayer`) rendering live lyric cards over any app; free-floating non-PiP system overlay windows do not exist on iOS. |
+| Mochy's own lock screen | Ported as Flagship & Turntable in-app Lock Screen player (with Always-On option) plus Flagship & Turntable styled Lock Screen Live Activities; iOS does not allow third-party apps to replace the system lock screen itself. |
+| Modules that run their own code | Ported: HTTP Web Manifest modules, sandboxed `JavaScriptCore` (`.js`) modules with static security scanning, and sandboxed JamesDSP EEL2 LiveProg DSP scripts. Android `.mochypck`/`.apk` DEX bytecode and `.so` native shared libraries cannot execute on iOS. |
+| Discord and Last.fm | Ported: Discord Gateway v9 Rich Presence (OAuth2 PKCE + token, templates, external assets, pause clear) + Last.fm & Libre.fm Audioscrobbler 2.0 (MD5 signing, Now Playing, offline retry queue, love sync). |
+| Moving covers | Ported: animated editorial artwork (`editorialVideo`) lookup, trusted-host verification, 30-day lookup & optional `.mp4` cache, looping `AVPlayerLooper` overlay, Wi-Fi-only guard. |
+| 3D Sims, Sound Mixer & CrossMix | Ported: native C++17 `stage/` HRTF spatializer + `stage_hrtf.bin`, native C++17 `fx/` 16-bus mixer + 13 built-in plugins + JamesDSP EEL2 LiveProg, and pure Swift CrossMix (`BeatNet` + `beats.weights`, `KeyFinder`, 27 styles, real-time stereo DSP). |
+| Audio Pass USB bit-perfect / Hi-Fi resampler | Dimmed: iOS routes all app audio through CoreAudio's system mixer; direct USB `usbdevfs`/`libusb` passthrough is unavailable on iOS. |
+| Spotify / Apple Music direct sign-in, Listen Together rooms, Mix It visual timeline editor | Remaining: Spotify & Apple Music playlists import via CSV; Listen Together Android relay and Mix It manual drag editor are not ported yet. |
 | Translated lyrics | The iPhone's own translation opens from the song menu. |
 
 ## Differences inside the screens that exist

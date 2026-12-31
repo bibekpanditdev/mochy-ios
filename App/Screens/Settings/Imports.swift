@@ -6,11 +6,15 @@ struct ImportsView: View {
     @Environment(Router.self) private var router
     @Environment(Library.self) private var library
     @State private var file: MusicFile?
+    @State private var tidalSheet = false
     private let job = PlaylistImport.shared
 
     var body: some View {
         SettingsPage(title: "Import music") { _ in
             if job.total > 0 { progress.padding(.bottom, 26) }
+            RowGroup(section: RowSection(title: "Direct accounts", rows: [
+                .link("TIDAL", "sync", "Sign in to TIDAL to import Favorites & playlists (matched to Monochrome FLAC first)") { tidalSheet = true },
+            ]))
             RowGroup(section: RowSection(title: "From a file", rows: [
                 .link("Import songs", "folder", "Audio files from the Files app. They play offline") { router.importing = true },
                 .link("Import from .csv", "sync", "Playlists from TuneMyMusic, Exportify or Soundiiz") { file = .csv(from: MusicService.other.name) },
@@ -19,10 +23,11 @@ struct ImportsView: View {
             RowGroup(section: RowSection(title: "Other services", rows: MusicService.all.map { service in
                 .link(service.name, service.icon, service.detail) { file = .service(service.name) }
             }))
-            Text("Songs from a .csv are looked up on YouTube Music first, then on Audius. Those that neither has are listed as not found.")
+            Text("Imported songs are looked up on Monochrome FLAC first (when on), then YouTube Music, then Audius. Songs none of them has are listed as not found.")
                 .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
         .readsMusicFile($file)
+        .sheet(isPresented: $tidalSheet) { TidalImportSheet() }
     }
 
     private var progress: some View {

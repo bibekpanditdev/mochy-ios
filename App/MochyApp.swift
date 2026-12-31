@@ -44,6 +44,9 @@ final class AppModel {
         // A test's settings must not depend on the test before it.
         if library.inMemory { Pref.forget() }
         player = PlayerModel(library: library)
+        // Warm native 3D Sims (HRTF) and Sound Mixer graphs on MainActor so saved DSP applies from the first play.
+        _ = StageStore.shared
+        _ = MixerStore.shared
         search = SearchModel(online: !offline)
         discover = Discover(enabled: !offline)
         // Someone who already has music here knows the app. Tests ask for the pages by name.

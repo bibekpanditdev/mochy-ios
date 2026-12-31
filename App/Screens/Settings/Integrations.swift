@@ -4,21 +4,47 @@ import SwiftUI
 struct IntegrationsView: View {
     @Environment(Router.self) private var router
     @State private var connected = APIKey.listenBrainz.read() != nil
+    private let rpc = DiscordRPC.shared
+    private let scrobbler = ScrobbleManager.shared
 
     var body: some View {
         SettingsPage(title: "Integrations") { _ in
             VStack(spacing: 9) {
                 row("YouTube Music", "Sync likes, library, playlists and history", "play.fill", 0xE5241B, "This needs a Google sign-in that YouTube gives only to its own apps, so it's left out.")
-                row("Discord", "Rich Presence", "bubble.left.and.bubble.right.fill", 0x5865F2, "Discord shows only what its own iPhone app reports, so another app can't set your status.")
-                row("Last.fm", "Last.fm scrobbling", "antenna.radiowaves.left.and.right", 0xBA0000, "Last.fm needs a key made for this app and your password, so it's left out. ListenBrainz does the same with one token.")
-                row("Libre.fm", "Libre.fm scrobbling", "dot.radiowaves.left.and.right", 0x8E1B1B, "Libre.fm needs your password, so it's left out. ListenBrainz does the same with one token.")
+                Button { Haptic.tap(); router.sheet = .discord } label: {
+                    face("Discord", discordDetail, "bubble.left.and.bubble.right.fill", 0x5865F2)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Discord").accessibilityIdentifier("open-discord")
+                Button { Haptic.tap(); router.sheet = .scrobble(.lastFm) } label: {
+                    face("Last.fm", scrobbleDetail(.lastFm), "antenna.radiowaves.left.and.right", 0xBA0000)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Last.fm").accessibilityIdentifier("open-lastfm")
+                Button { Haptic.tap(); router.sheet = .scrobble(.libreFm) } label: {
+                    face("Libre.fm", scrobbleDetail(.libreFm), "dot.radiowaves.left.and.right", 0x8E1B1B)
+                }
+                .buttonStyle(PressBounce(scale: 0.98)).id("Libre.fm").accessibilityIdentifier("open-librefm")
                 Button { Haptic.tap(); router.sheet = .listenBrainz } label: { face("ListenBrainz", connected ? "Connected" : "ListenBrainz scrobbling", "waveform.path.ecg", 0xEB743B) }
                     .buttonStyle(PressBounce(scale: 0.98)).id("ListenBrainz").accessibilityIdentifier("open-listenbrainz")
                 Button { Haptic.tap(); router.open(.setting(.storage)) } label: { face("Backup", "Keep your library and stats safe in your own cloud", "icloud.and.arrow.up.fill", 0x2F6BE4) }
                     .buttonStyle(PressBounce(scale: 0.98)).id("Backup").accessibilityHint("Opens Storage, where a backup goes to Files or iCloud Drive")
             }
         }
-        .onChange(of: router.sheet == nil) { connected = APIKey.listenBrainz.read() != nil }
+        .onChange(of: router.sheet == nil) {
+            connected = APIKey.listenBrainz.read() != nil
+            scrobbler.refreshState()
+        }
+    }
+
+    private var discordDetail: String {
+        if rpc.signedIn { return "\(rpc.profile?.displayName ?? "Connected") · \(rpc.connection.rawValue)" }
+        return "Rich Presence over Gateway v9"
+    }
+
+    private func scrobbleDetail(_ service: ScrobbleService) -> String {
+        if let user = scrobbler.username(for: service), scrobbler.isConnected(service) {
+            return "Connected as \(user)"
+        }
+        return "\(service.rawValue) scrobbling & Now Playing"
     }
 
     private func row(_ name: String, _ detail: String, _ symbol: String, _ color: UInt32, _ why: String) -> some View {
@@ -71,6 +97,106 @@ struct ListenBrainzSheet: View {
                 guard APIKey.listenBrainz.save(text) else { throw ListenBrainz.Failure(errorDescription: "The Keychain did not accept the token.") }
                 connected = true; note = "Connected as \(name)"
             } catch { note = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+struct ScrobbleSheet: View {
+    let service: ScrobbleService
+    @State private var username = ""
+    @State private var password = ""
+    @State private var apiKey = APIKey.lastFmKey.read() ?? ""
+    @State private var apiSecret = APIKey.lastFmSecret.read() ?? ""
+    @State private var busy = false
+    @State private var note: String?
+    private let manager = ScrobbleManager.shared
+    private let prefs = Prefs.shared
+
+    var body: some View {
+        let connected = manager.isConnected(service)
+        SheetFrame(title: service.rawValue) {
+            Text(connected
+                 ? "Signed in as \(manager.username(for: service) ?? "account"). Songs heard for half their length or 4 minutes are scrobbled, with offline retry queueing."
+                 : "Scrobble plays, update Now Playing, and sync loved songs with \(service.rawValue). Your password is never stored — only the session key stays in this iPhone's Keychain.")
+                .type(13.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.7)).padding(.bottom, 14)
+
+            if let note {
+                Text(note).type(13, .semibold).foregroundStyle(connected ? .white : Color(hex: 0xFF6961)).padding(.bottom, 10)
+            }
+
+            if connected {
+                VStack(spacing: 10) {
+                    toggle("Enable \(service.rawValue) scrobbling", service.enabledPref)
+                    toggle("Sync liked songs (track.love)", .lastFmLoveSync)
+                    if manager.pendingCount > 0 {
+                        WideButton(title: "Flush \(manager.pendingCount) queued scrobbles", dark: true) {
+                            Task { await manager.flushPending(for: service) }
+                        }
+                    }
+                    WideButton(title: "Sign out", dark: true, red: true) {
+                        manager.signOut(service)
+                        note = nil
+                    }
+                }
+            } else {
+                VStack(spacing: 10) {
+                    field("Username", text: $username, secure: false)
+                    field("Password", text: $password, secure: true)
+                    if service == .lastFm {
+                        field("Last.fm API Key", text: $apiKey, secure: false)
+                        field("Last.fm Shared Secret", text: $apiSecret, secure: true)
+                    }
+                    WideButton(title: busy ? "Signing in…" : "Sign in", action: signIn)
+                        .disabled(busy || username.isEmpty || password.isEmpty)
+                    Link(destination: service.registerURL) {
+                        Text(service == .lastFm ? "Get a free Last.fm API key" : "Create a Libre.fm account")
+                            .type(15, .semibold, em: -0.03).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(.white.opacity(0.06), in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private func field(_ prompt: String, text: Binding<String>, secure: Bool) -> some View {
+        Group {
+            if secure {
+                SecureField(prompt, text: text)
+            } else {
+                TextField(prompt, text: text)
+            }
+        }
+        .type(15, .medium, em: -0.02).foregroundStyle(.white)
+        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        .padding(.horizontal, 18).frame(height: 50)
+        .background(.white.opacity(0.08), in: Capsule())
+    }
+
+    private func toggle(_ title: String, _ pref: Pref) -> some View {
+        Button { Haptic.tick(); prefs.set(pref, !prefs.on(pref)) } label: {
+            HStack {
+                Text(title).type(14, .semibold).foregroundStyle(.white)
+                Spacer()
+                MochySwitch(on: prefs.on(pref))
+            }
+            .padding(14).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func signIn() {
+        busy = true
+        note = nil
+        Task {
+            do {
+                let name = try await manager.signIn(service: service, username: username, password: password, apiKey: apiKey, secret: apiSecret)
+                password = ""
+                note = "Connected as \(name)"
+            } catch {
+                note = error.localizedDescription
+            }
             busy = false
         }
     }

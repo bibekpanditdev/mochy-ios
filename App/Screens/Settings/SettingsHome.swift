@@ -251,6 +251,8 @@ enum SettingsIndex {
     private static let extra: [Place: [String]] = [
         .equalizer: ["Graph editor", "Bands", "Low shelf", "High shelf", "Peak", "Preamp", "Auto preamp", "AutoEQ", "Headphone correction", "Equalizer presets"],
         .audioFX: ["Presets", "3D Sims", "Sound Mixer", "Reverb", "8D Audio", "Loudness", "Audio normalization", "Spatial audio", "Crossfeed", "Mono audio", "Dolby Atmos & surround", "Playback speed", "Preserve pitch", "Pitch", "Exponential volume", "Volume limit"],
+        .stageRoom: ["HRTF", "Virtual room", "Speakers", "Room size", "Walls", "Vocal", "Ambience"],
+        .soundMixer: ["Buses", "LiveProg", "EEL2", "Loudness", "LUFS", "Compressor", "Limiter", "Saturation", "Delay", "Chorus"],
         .transition: ["Gapless playback without crossfade", "Auto Crossfade", "Manual Crossfade", "CrossMix", "Keep gapless albums intact", "Enable fade", "Blend skips", "Fade length", "Layered effect"],
         .audioPass: ["Use the DAC when connected", "Hi-res output (32-bit)", "Mochy own Hi-fi resampler", "Bit-perfect passthrough", "Signal path"],
         .audioQuality: ["Streaming order", "Download order", "Provider wait"],

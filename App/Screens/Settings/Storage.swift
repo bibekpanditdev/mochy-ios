@@ -76,7 +76,11 @@ struct StorageView: View {
                 button("Remove all music & cover cache", red: true) { clearCache() }
                 button("Clear local song covers", detail: use.map { "\(bytes($0.covers)) of pictures saved from your music files" }, red: true, off: !own.contains { !$0.artwork.isEmpty }) { asking = .covers }
                 button("Clear Canvas GIFs", detail: "No GIFs saved", red: true, off: true) {}
-                button("Clear animated covers", detail: "Nothing kept", red: true, off: true) {}
+                button("Clear animated covers", detail: MovingCovers.shared.keptBytes > 0 ? bytes(MovingCovers.shared.keptBytes) + " cached" : "Nothing kept", red: true, off: MovingCovers.shared.keptBytes == 0) {
+                    MovingCovers.shared.clearCache()
+                    router.say("Animated covers cleared")
+                    Task { await measure() }
+                }
                 button("Manage downloads", off: own.isEmpty && downloads.files.isEmpty) { router.open(.songs) }
             }
             .padding(.top, 10)

@@ -91,6 +91,7 @@ final class PlaylistImport {
                 let own = SongList.match(want, in: library.search(want.title))
                 var hit = own
                 let words = "\(want.title) \(want.artist.split(separator: ",").first ?? "")"
+                if hit == nil, Monochrome.allowed { hit = SongList.match(want, in: (try? await Monochrome.songs(words, limit: 8)) ?? []) }
                 if hit == nil, YouTubeMusic.allowed { hit = SongList.match(want, in: (try? await YouTubeMusic.songs(words)) ?? []) }
                 if hit == nil { hit = SongList.match(want, in: (try? await Audius.songs(words)) ?? []) }
                 if Task.isCancelled { break }

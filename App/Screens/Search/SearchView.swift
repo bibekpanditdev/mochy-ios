@@ -7,10 +7,14 @@ final class SearchModel {
 
     /// What the online catalogues have for the text.
     struct Found {
+        /// From Monochrome (lossless FLAC).
+        var monochrome: [Track] = []
         /// From YouTube Music.
         var tube: [Track] = []
         /// From Audius.
         var songs: [Track] = []
+        /// From installed custom HTTP / JS modules.
+        var modules: [Track] = []
         var artists: [Audius.Artist] = []
         var playlists: [Audius.Playlist] = []
     }
@@ -48,19 +52,21 @@ final class SearchModel {
         lookup = Task {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
+            async let monochrome = try? Monochrome.songs(query)
             async let tube = try? YouTubeMusic.songs(query)
+            async let custom = CustomModules.shared.search(query)
             async let songs = Audius.songs(query)
             async let artists = try? Audius.artists(query)
             async let playlists = try? Audius.playlists(query)
             do {
-                let answer = Found(tube: await tube ?? [], songs: try await songs, artists: await artists ?? [], playlists: await playlists ?? [])
+                let answer = Found(monochrome: await monochrome ?? [], tube: await tube ?? [], songs: try await songs, modules: await custom, artists: await artists ?? [], playlists: await playlists ?? [])
                 guard !Task.isCancelled else { return }
                 found = answer
             } catch {
-                let answer = Found(tube: await tube ?? [])
+                let answer = Found(monochrome: await monochrome ?? [], tube: await tube ?? [], modules: await custom)
                 guard !Task.isCancelled else { return }
                 found = answer
-                if answer.tube.isEmpty { problem = error.localizedDescription }
+                if answer.tube.isEmpty && answer.monochrome.isEmpty && answer.modules.isEmpty { problem = error.localizedDescription }
             }
             looking = false
         }
@@ -178,9 +184,17 @@ struct SearchView: View {
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
         let places = order.contains("Your files") ? order : ["Your files"] + order
-        let songs = places.flatMap { name in
-            name == "Your files" ? mine : (name == "Audius" ? model.found.songs : official ? [] : model.found.tube).filter { !known.contains($0.id) }
+        let orderedSongs = places.flatMap { name -> [Track] in
+            switch name {
+            case "Your files": return mine
+            case "Monochrome": return model.found.monochrome.filter { !known.contains($0.id) }
+            case "Audius": return model.found.songs.filter { !known.contains($0.id) }
+            case "YouTube": return (official ? [] : model.found.tube).filter { !known.contains($0.id) }
+            default: return []
+            }
         }
+        let seenOrdered = Set(orderedSongs.map(\.id))
+        let songs = orderedSongs + model.found.modules.filter { !known.contains($0.id) && !seenOrdered.contains($0.id) }
         let artists = library.artists.filter { $0.name.localizedStandardContains(model.text) }
         let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }

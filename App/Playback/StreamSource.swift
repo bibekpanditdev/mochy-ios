@@ -13,6 +13,8 @@ final class StreamSource: MusicSource {
         case cross(TimeInterval)
         /// The old one fades out, then the new one fades in.
         case dip(TimeInterval)
+        /// Beat- and phrase-aligned DJ transition evaluated through CrossmixDSP on both decks.
+        case crossmix(CrossmixPlan)
     }
 
     private var deck: Deck?
@@ -95,6 +97,70 @@ final class StreamSource: MusicSource {
                 next.start()
                 next.covered = next.tap.fade(.chosen, over: into, leaving: false)
                 _ = await Self.over(into) { next.level = Self.ease($0) }
+            }
+        case .crossmix(let plan):
+            let baseRate = rate
+            let outRate = baseRate * plan.outSpeed
+            let inRate = baseRate * plan.inSpeed
+            old.level = 1
+            next.level = 1
+            if plan.inStartMs > 0 { next.seek(to: Double(plan.inStartMs) / 1000.0) }
+            old.setRate(outRate)
+            next.setRate(inRate)
+            // Prime incoming deck DSP before start so silence pre-roll stays muted until entry.
+            let initialBeat = plan.inStartBeat
+            var initIn = plan.style.evaluate(role: .incoming, beat: initialBeat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, variation: plan.variation)
+            initIn.beat = initialBeat
+            initIn.beatMs = Float(plan.inMediaPerBeat)
+            next.tap.setCrossmix(initIn)
+            next.start()
+            fades = Task { [weak self] in
+                let startWall = Date()
+                let beatSec = max(plan.outBeatMs / 1000.0, 0.15) / Double(max(outRate, 0.5))
+                let releaseBeat = plan.effectiveLengthBeats + Float(plan.effectiveTailBeats) + 1
+                let settleBeat = max(plan.inSettledBeat, releaseBeat)
+                var dropped = false
+                while !Task.isCancelled {
+                    let elapsedBeats = Float(-startWall.timeIntervalSinceNow / beatSec)
+                    let beat = plan.inStartBeat + elapsedBeats
+                    if !dropped {
+                        var outFx = plan.style.evaluate(role: .outgoing, beat: beat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, variation: plan.variation)
+                        var inFx = plan.style.evaluate(role: .incoming, beat: beat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, variation: plan.variation)
+                        if plan.yieldAmount > 0 {
+                            plan.style.yieldVocals(role: .outgoing, beat: beat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, amount: plan.yieldAmount, into: &outFx)
+                            plan.style.yieldVocals(role: .incoming, beat: beat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, amount: plan.yieldAmount, into: &inFx)
+                        }
+                        let hr = CrossmixStyle.headroom(outFx.gain, inFx.gain)
+                        outFx.gain *= hr
+                        inFx.gain *= hr
+                        outFx.beat = beat
+                        outFx.beatMs = Float(plan.outBeatMs)
+                        inFx.beat = beat
+                        inFx.beatMs = Float(plan.inMediaPerBeat)
+                        old.tap.setCrossmix(outFx)
+                        next.tap.setCrossmix(inFx)
+                        if beat >= releaseBeat {
+                            dropped = true
+                            self?.dropLeaving()
+                        }
+                    } else {
+                        var inFx = plan.style.evaluate(role: .incoming, beat: beat, length: plan.effectiveLengthBeats, swap: plan.effectiveSwapBeat, variation: plan.variation)
+                        inFx.beat = beat
+                        inFx.beatMs = Float(plan.inMediaPerBeat)
+                        next.tap.setCrossmix(inFx)
+                    }
+                    // Smoothly ease incoming deck tempo back to listener's chosen speed after handover.
+                    if beat >= plan.effectiveLengthBeats && abs(inRate - baseRate) > 0.001 {
+                        let t = min(max((beat - plan.effectiveLengthBeats) / 4.0, 0), 1)
+                        next.setRate(inRate + (baseRate - inRate) * t)
+                    }
+                    if beat >= settleBeat { break }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+                guard !Task.isCancelled else { return }
+                self?.dropLeaving()
+                next.tap.setCrossmix(nil)
+                next.setRate(baseRate)
             }
         }
     }
@@ -180,11 +246,16 @@ final class StreamSource: MusicSource {
         dropLeaving()
         guard let deck else { return }
         _ = deck.tap.fade(.none, over: 0, leaving: true)
+        deck.tap.setCrossmix(nil)
         deck.covered = false
         deck.level = level
     }
 
-    private func dropLeaving() { leaving?.end(); leaving = nil }
+    private func dropLeaving() {
+        leaving?.tap.setCrossmix(nil)
+        leaving?.end()
+        leaving = nil
+    }
 
     func seek(to seconds: TimeInterval) { deck?.seek(to: seconds) }
 
@@ -238,33 +309,70 @@ private final class Deck {
     }
 
     init?(_ track: Track) {
+        let downloaded = Downloads.shared.files[track.id]
         let url: URL? = switch track.source {
         case .file: ImportedMusic.folder.appending(path: track.location)
-        case .tube: nil
-        default: Downloads.shared.files[track.id] ?? Audius.stream(track.location)
+        case .tube, .monochrome, .webModule: downloaded
+        default: downloaded ?? Audius.stream(track.location)
         }
-        guard url != nil || track.source == .tube else { return nil }
+        let resolvesAsync = track.source == .tube || track.source == .monochrome || track.source == .webModule
+        guard url != nil || resolvesAsync else { return nil }
         self.track = track
         player = AVPlayer()
         // Runs in the background too, unlike the screen's own clock.
         watch = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
-        if let url { use(AVPlayerItem(url: url)) } else { finding = Task { [weak self] in await self?.find() } }
-    }
-
-    /// shortcut: YouTube's address lasts six hours, ask again when songs paused longer than that fail too often.
-    private func find() async {
-        do {
-            let sound = try await YouTubeMusic.sound(track.location)
-            guard !Task.isCancelled else { return }
-            let item = AVPlayerItem(url: sound.url)
-            length = sound.length
-            if length > 0 {
-                item.forwardPlaybackEndTime = CMTime(seconds: length, preferredTimescale: 600)
-                onEvent?(.duration(length))
+        if let url {
+            let item = AVPlayerItem(url: url)
+            if track.source == .tube, track.duration > 0 {
+                length = track.duration
+                item.forwardPlaybackEndTime = CMTime(seconds: track.duration, preferredTimescale: 600)
             }
             use(item)
+        } else {
+            finding = Task { [weak self] in await self?.find() }
+        }
+    }
+
+    /// Resolves a streaming URL asynchronously for YouTube Music, Monochrome FLAC, and custom web/script modules.
+    private func find() async {
+        do {
+            switch track.source {
+            case .tube:
+                // Optional automatic swap to Monochrome FLAC when Monochrome is ahead in streaming order.
+                if Pref.monochromeAutoSwap.on,
+                   Pref.sourceOrder.list.first == "Monochrome",
+                   Monochrome.allowed,
+                   let match = try? await Monochrome.bestMatch(for: track),
+                   let flac = try? await Monochrome.stream(for: match) {
+                    guard !Task.isCancelled else { return }
+                    use(AVPlayerItem(url: flac.url))
+                    return
+                }
+                let sound = try await YouTubeMusic.sound(track.location)
+                guard !Task.isCancelled else { return }
+                let item = AVPlayerItem(url: sound.url)
+                length = sound.length
+                if length > 0 {
+                    item.forwardPlaybackEndTime = CMTime(seconds: length, preferredTimescale: 600)
+                    onEvent?(.duration(length))
+                }
+                use(item)
+            case .monochrome:
+                let stream = try await Monochrome.stream(for: track)
+                guard !Task.isCancelled else { return }
+                use(AVPlayerItem(url: stream.url))
+            case .webModule:
+                let stream = try await CustomModules.shared.stream(for: track)
+                guard !Task.isCancelled else { return }
+                let asset = stream.headers.isEmpty
+                    ? AVURLAsset(url: stream.url)
+                    : AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
+                use(AVPlayerItem(asset: asset))
+            default:
+                break
+            }
         } catch let refusal as YouTubeMusic.Refused {
             tell(.refused(refusal.localizedDescription))
         } catch {

@@ -188,7 +188,15 @@ struct SongDetails: View {
     @State private var stream = false
 
     private var facts: [(String, String)] {
-        let source = switch track.source { case .file: "Your files"; case .audius: "Audius"; case .youtube: "YouTube"; case .tube: "YouTube Music"; case .demo: "Example" }
+        let source = switch track.source {
+        case .file: "Your files"
+        case .audius: "Audius"
+        case .youtube: "YouTube"
+        case .tube: "YouTube Music"
+        case .monochrome: "Monochrome"
+        case .webModule: CustomModules.shared.moduleName(for: track) ?? "Custom module"
+        case .demo: "Example"
+        }
         var facts = [("Source", source)]
         if track.duration > 0 { facts.append(("Duration", track.duration.clock)) }
         if !track.format.isEmpty { facts.append(("Format", track.format)) }

@@ -7,33 +7,34 @@ An iPhone app that recreates the interface of [Mochy Music](https://github.com/r
 | Source | How it plays | In the background |
 |---|---|---|
 | Your own audio files, imported from the Files app | AVFoundation | Yes, with lock screen controls |
+| Lossless FLAC songs via Monochrome (official & custom servers) | Streamed & cached with AVFoundation | Yes, with lock screen controls |
 | Full songs from [Audius](https://audius.co), an open catalogue. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
-| Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
+| Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it. No key or account needed | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
+| Custom HTTP Web Modules & sandboxed JavaScriptCore (`.js`) modules | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
 | YouTube videos, when InnerTubeX is switched off or YouTube refuses a song | YouTube's official embedded player, always visible | No |
 
-Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers. Some artists offer their song as a download, often as the lossless WAV they uploaded. **Download** in the song menu saves it, and it then plays without internet.
+Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers. **Download** in the song menu saves songs from YouTube Music (when InnerTubeX is on), Monochrome (lossless FLAC), custom web/script modules, and artist-offered Audius tracks so they play offline.
 
-Like Mochy, the app plays the sound of YouTube Music's songs without the video, and so without ads. YouTube has no official way to do that and its terms don't allow it, so it can stop working any day. The app doesn't download these songs, sign in, unscramble addresses or answer robot checks. When YouTube asks for one of those, the song opens in YouTube's own player. The switch is under **Sources > YouTube**. Playlists, likes and lyrics are stored on the iPhone.
+Monochrome searches and streams lossless FLAC via Conductor v2 / Relay servers (plus custom self-hosted servers). When the default Monochrome server asks for a browser verification check, Mochy presents a visible web sheet for you to finish and save the session in Keychain. TIDAL playlists and favorites can be imported directly from **Settings > Imports** via TIDAL sign-in or Bearer token.
 
 ## Lyrics
 
-The app asks these services one after another, until one has the song with times. None needs a key, and each can be switched off. The first four time many songs word by word.
+The app asks these services one after another, until one has the song with times. None needs a key, and each can be switched off. Custom modules can also supply lyrics as a fallback.
 
 | Service | By |
 | --- | --- |
+| [SimpMusic Lyrics](https://github.com/maxrave-dev/SimpMusic) | maxrave-dev (rich word-synced, line-synced & plain) |
 | [lrc.red](https://lrc.red) | w4v |
 | [Better Lyrics API](https://github.com/better-lyrics/api) | Boidushya |
 | [LyricsPlus](https://github.com/ibratabian17/LyricsPlus) | Ibra Al Tabian |
 | [Unison Lyrics](https://github.com/better-lyrics/unison) | Boidushya and its community |
 | [LRCLIB](https://lrclib.net) | tranxuanthang and its community |
 
-SimpMusic's lyrics service only answers SimpMusic's own app, so it isn't used.
-
 ## What is in it
 
-Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles, lyrics, the queue, both song menus, listening stats, and the whole of Settings: Audio Lab with equalizer, effects and transitions, Audio Quality, Customize, Now playing, App Manager, modules, storage and security.
+Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles with **Moving Covers** (animated editorial artwork), **Floating Lyrics** (native iOS Picture-in-Picture), **Mochy Lock Screen** mode (Flagship & Turntable in-app + styled Lock Screen Live Activity), **Discord Rich Presence**, **Last.fm & Libre.fm** scrobbling + love sync, **Custom Web & JavaScriptCore Modules** with static security scanning, **3D Sims** (native C++17 HRTF 6-band spatializer), **Sound Mixer** (native C++17 16-bus routing, 13 built-in effects, and sandboxed JamesDSP EEL2 LiveProg scripts), and **CrossMix** (BeatNet CNN beat/bar detection, Camelot KeyFinder, 27 DJ styles, and real-time stereo DSP).
 
-Settings an iPhone can't do are shown dimmed as in Mochy. A tap on one says why.
+Hardware/OS features iOS forbids (USB bit-perfect DAC passthrough, Android `.apk`/`.so` dynamic code loading, replacing the OS lock screen) remain clearly documented and dimmed where applicable.
 
 ## Build
 
@@ -73,7 +74,7 @@ The design, the logo, the icons and the drawings of Mochy's characters come from
 
 The way to YouTube Music's songs comes from [InnerTubeX](https://github.com/MetrolistGroup/innertubex) by MetrolistGroup (GPL-3.0), rewritten in Swift in `App/Model/YouTubeMusic.swift`.
 
-Mochy also thanks Monochrome, [Kurl](https://github.com/johnshields/kurl) and [Redomi](https://github.com/acszo/Redomi). This app has no code from them: Monochrome takes songs out of Tidal, and links to other music apps come from [song.link](https://song.link), as in Redomi.
+Mochy also credits [Monochrome](https://monochrome.tf), [JamesDSP](https://github.com/james34602/JamesDSPManager), [JDSP4Linux](https://github.com/Audio4Linux/JDSP4Linux), [Kurl](https://github.com/johnshields/kurl) and [Redomi](https://github.com/acszo/Redomi). Monochrome FLAC support, native C++ 3D Sims / Sound Mixer / JamesDSP EEL2 LiveProg, CrossMix BeatNet + DSP, and [song.link](https://song.link) links are built in.
 
 The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 

@@ -100,9 +100,22 @@ struct YouTubeSearch {
     }
 }
 
-/// The keys the user pasted, kept in this iPhone's Keychain only.
+/// The keys and tokens the user saved, kept in this iPhone's Keychain only.
 enum APIKey: String {
-    case youTube = "youtube-data-api", listenBrainz = "listenbrainz"
+    case youTube = "youtube-data-api"
+    case listenBrainz = "listenbrainz"
+    case discordToken = "discord-token"
+    case discordRefresh = "discord-refresh"
+    case discordClientId = "discord-client-id"
+    case lastFmKey = "lastfm-api-key"
+    case lastFmSecret = "lastfm-api-secret"
+    case lastFmSession = "lastfm-session"
+    case lastFmUser = "lastfm-user"
+    case libreFmSession = "librefm-session"
+    case libreFmUser = "librefm-user"
+    case tidalToken = "tidal-token"
+    case monochromeSession = "monochrome-session"
+    case monochromeSessionExpires = "monochrome-session-expires"
 
     private var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: rawValue, kSecAttrAccount: "key"] }
 

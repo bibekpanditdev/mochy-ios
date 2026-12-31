@@ -2,7 +2,7 @@ import Foundation
 
 /// The lyrics services, in the order they are asked. Mochy uses them too. None needs a key.
 enum LyricsSource: String, CaseIterable, Identifiable {
-    case lrcRed = "lrc.red", better = "Better Lyrics", plus = "LyricsPlus", unison = "Unison", lrclib = "LRCLIB"
+    case lrcRed = "lrc.red", better = "Better Lyrics", plus = "LyricsPlus", simpMusic = "SimpMusic", unison = "Unison", lrclib = "LRCLIB"
     var id: String { rawValue }
 
     /// Empty with the lyrics pack off or the app offline.
@@ -17,6 +17,7 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .lrcRed: "https://lrc.red"
         case .better: "https://betterlyrics.org"
         case .plus: "https://github.com/ibratabian17/LyricsPlus"
+        case .simpMusic: "https://simpmusic.org"
         case .unison: "https://unison.betterlyrics.org"
         case .lrclib: "https://lrclib.net"
         }
@@ -27,6 +28,7 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .lrcRed: nil
         case .better: "https://github.com/better-lyrics/api"
         case .plus: "https://github.com/ibratabian17/LyricsPlus"
+        case .simpMusic: "https://github.com/maxrave-dev/SimpMusic"
         case .unison: "https://github.com/better-lyrics/unison"
         case .lrclib: "https://github.com/tranxuanthang/lrclib"
         }
@@ -36,6 +38,7 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .lrcRed: "A free catalogue of millions of songs, many timed word by word"
         case .better: "Timed syllable by syllable. Has the songs its listeners played before"
         case .plus: "An open source server that searches several places at once"
+        case .simpMusic: "Word-synced and line-synced lyrics from SimpMusic's community database"
         case .unison: "Written and voted on by its community"
         case .lrclib: "Free, open lyrics written by its community, most of them timed line by line"
         }
@@ -54,6 +57,12 @@ enum LyricsSource: String, CaseIterable, Identifiable {
                 if Task.isCancelled || (error as? URLError)?.code == .notConnectedToInternet { throw error }
                 problem = error
             }
+        }
+        // User-installed custom modules with lyrics capability run as a fallback.
+        if let mod = await CustomModules.shared.lyrics(for: track) {
+            answers += 1
+            if !LRC.parse(mod).isEmpty { return (mod, true) }
+            plain = plain ?? mod
         }
         if answers == 0, let problem { throw problem }
         return (plain, problem == nil)
@@ -78,10 +87,16 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .plus:
             guard named, let data = try await Self.fetch("https://lyricsplus.binimum.org/v1/ttml/get", [("title", track.title), ("artist", track.artist), ("album", track.album), ("duration", length)]) else { return nil }
             text = TTML.lrc(Data(try JSONDecoder().decode(Sheet.self, from: data).ttml.utf8))
+        case .simpMusic:
+            guard let found = try await Self.askSimpMusic(track) else { return nil }
+            text = found.text
+            if let vid = found.videoId, !vid.isEmpty { credit.link = "https://api-lyrics.simpmusic.org/v1/\(vid)" }
+            if let by = found.contributor, !by.isEmpty { credit.by = by }
         case .unison:
             let first = track.artist.split(separator: ",").first.map(String.init) ?? track.artist
-            guard named || track.source == .youtube,
-                  let data = try await Self.fetch("https://unison.betterlyrics.org/lyrics", track.source == .youtube ? [("v", track.location)] : [("song", track.title), ("artist", first), ("duration", length)]) else { return nil }
+            let yt = track.source == .youtube || track.source == .tube
+            guard named || yt,
+                  let data = try await Self.fetch("https://unison.betterlyrics.org/lyrics", yt ? [("v", track.location)] : [("song", track.title), ("artist", first), ("duration", length)]) else { return nil }
             let song = try JSONDecoder().decode(Community.self, from: data).data
             text = song.format == "ttml" ? TTML.lrc(Data(song.lyrics.utf8)) : song.lyrics
             // Unison asks every app to name and link the person who wrote the lyrics down.
@@ -93,6 +108,124 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         }
         guard let text, !text.isEmpty else { return nil }
         return credit.line + "\n" + text
+    }
+
+    // MARK: SimpMusic
+
+    struct SimpEntry: Decodable {
+        let videoId: String?
+        let songTitle: String?
+        let artistName: String?
+        let durationSeconds: Double?
+        let richSyncLyrics: String?
+        let syncedLyrics: String?
+        let plainLyric: String?
+        let contributor: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case videoId, songTitle, artistName, durationSeconds, richSyncLyrics, syncedLyrics, plainLyric, contributor
+        }
+
+        init(videoId: String? = nil, songTitle: String? = nil, artistName: String? = nil, durationSeconds: Double? = nil,
+             richSyncLyrics: String? = nil, syncedLyrics: String? = nil, plainLyric: String? = nil, contributor: String? = nil) {
+            self.videoId = videoId; self.songTitle = songTitle; self.artistName = artistName; self.durationSeconds = durationSeconds
+            self.richSyncLyrics = richSyncLyrics; self.syncedLyrics = syncedLyrics; self.plainLyric = plainLyric; self.contributor = contributor
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            videoId = try c.decodeIfPresent(String.self, forKey: .videoId)
+            songTitle = try c.decodeIfPresent(String.self, forKey: .songTitle)
+            artistName = try c.decodeIfPresent(String.self, forKey: .artistName)
+            richSyncLyrics = try c.decodeIfPresent(String.self, forKey: .richSyncLyrics)
+            syncedLyrics = try c.decodeIfPresent(String.self, forKey: .syncedLyrics)
+            plainLyric = try c.decodeIfPresent(String.self, forKey: .plainLyric)
+            contributor = try c.decodeIfPresent(String.self, forKey: .contributor)
+            if let d = try? c.decodeIfPresent(Double.self, forKey: .durationSeconds) {
+                durationSeconds = d
+            } else if let s = try? c.decodeIfPresent(String.self, forKey: .durationSeconds) {
+                durationSeconds = Double(s)
+            } else {
+                durationSeconds = nil
+            }
+        }
+    }
+
+    private struct SimpResponse: Decodable {
+        let type: String?
+        let data: [SimpEntry]?
+    }
+
+    /// Picks the best SimpMusic entry and cleans up credits / formatting.
+    static func parseSimpMusic(_ data: Data, duration: TimeInterval) throws -> (text: String, videoId: String?, contributor: String?)? {
+        let reply = try JSONDecoder().decode(SimpResponse.self, from: data)
+        guard reply.type == "success", let items = reply.data, !items.isEmpty else { return nil }
+        let pool: [SimpEntry]
+        if duration > 0 {
+            let near = items.filter { ($0.durationSeconds.map { abs($0 - duration) <= 10 }) ?? false }
+            pool = near.isEmpty ? items : near
+        } else {
+            pool = items
+        }
+        let best: SimpEntry? = duration > 0
+            ? pool.min { abs(($0.durationSeconds ?? 0) - duration) < abs(($1.durationSeconds ?? 0) - duration) }
+            : pool.first
+        guard let entry = best else { return nil }
+        let raw = [entry.richSyncLyrics, entry.syncedLyrics, entry.plainLyric]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        guard let raw else { return nil }
+        let cleaned = stripSimpMusicCredit(raw)
+        guard !cleaned.isEmpty else { return nil }
+        return (cleaned, entry.videoId, entry.contributor)
+    }
+
+    /// Picks the best matching videoId from SimpMusic `/v1/search` results.
+    static func bestSimpSearch(_ data: Data, for track: Track) throws -> String? {
+        let reply = try JSONDecoder().decode(SimpResponse.self, from: data)
+        guard reply.type == "success", let items = reply.data else { return nil }
+        let title = bare(track.title), artist = bare(track.artist)
+        guard !title.isEmpty else { return nil }
+        return items.first { item in
+            guard let vid = item.videoId, !vid.isEmpty else { return false }
+            let itemTitle = bare(item.songTitle ?? "")
+            let itemArtist = bare(item.artistName ?? "")
+            let titleMatch = itemTitle == title || (!itemTitle.isEmpty && (itemTitle.contains(title) || title.contains(itemTitle)))
+            let artistMatch = artist.isEmpty || (!itemArtist.isEmpty && (itemArtist.contains(artist) || artist.contains(itemArtist)))
+            let durationMatch = track.duration <= 0 || item.durationSeconds.map { abs($0 - track.duration) <= 10 } ?? true
+            return titleMatch && artistMatch && durationMatch
+        }?.videoId
+    }
+
+    /// Removes the "Synced by Noob.exe" tag lines injected into some SimpMusic entries.
+    static func stripSimpMusicCredit(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline)
+            .filter { line in
+                let stripped = String(line).trimmingCharacters(in: .whitespaces)
+                    .replacing(/^(?:\[\d{1,2}:\d{2}\.\d{2,3}\])+/, with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                return stripped.caseInsensitiveCompare("Synced by Noob.exe") != .orderedSame
+            }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func askSimpMusic(_ track: Track) async throws -> (text: String, videoId: String?, contributor: String?)? {
+        let videoId: String
+        if (track.source == .tube || track.source == .youtube),
+           track.location.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil {
+            videoId = track.location
+        } else {
+            let named = track.artist != "Unknown artist" && !track.artist.isEmpty
+            guard named else { return nil }
+            let q = "\(track.title) \(track.artist)"
+            guard let searchData = try await fetch("https://api-lyrics.simpmusic.org/v1/search", [("q", q)], missing: [400, 404], userAgent: "SimpMusicLyrics/1.0"),
+                  let matched = try bestSimpSearch(searchData, for: track) else { return nil }
+            videoId = matched
+        }
+        guard let encoded = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let data = try await fetch("https://api-lyrics.simpmusic.org/v1/\(encoded)", missing: [404], userAgent: "SimpMusicLyrics/1.0") else { return nil }
+        return try parseSimpMusic(data, duration: track.duration)
     }
 
     // MARK: Answers
@@ -124,14 +257,15 @@ enum LyricsSource: String, CaseIterable, Identifiable {
     }
 
     /// Nil for the statuses that mean "not here".
-    static func fetch(_ address: String, _ query: [(String, String)] = [], missing: Set<Int> = [404]) async throws -> Data? {
+    static func fetch(_ address: String, _ query: [(String, String)] = [], missing: Set<Int> = [404], userAgent: String = "MochyIOS/0.1") async throws -> Data? {
         guard var parts = URLComponents(string: address) else { throw URLError(.badURL) }
         if !query.isEmpty { parts.queryItems = query.filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) } }
         // URLComponents leaves "+" alone, and servers read it as a space.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url, timeoutInterval: Pref.wait)
-        request.setValue("MochyIOS/0.1", forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if missing.contains(status) { return nil }

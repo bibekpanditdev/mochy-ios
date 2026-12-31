@@ -136,7 +136,10 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(try offered(#""is_downloadable":false,"access":{"stream":true,"download":true}"#))
         XCTAssertFalse(try offered(#""is_downloadable":true,"access":{"stream":true,"download":false}"#))
         XCTAssertFalse(try offered(#""is_downloadable":true,"is_download_gated":true,"access":{"stream":true,"download":true}"#))
-        XCTAssertNotNil(Downloads.never(Track(id: "ytm-1", title: "Song", artist: "Ada", source: .tube, location: "1")), "YouTube's songs are never saved")
+        XCTAssertNotNil(Downloads.never(Track(id: "demo-1", title: "Song", artist: "Ada", source: .demo, location: "1")))
+        XCTAssertNotNil(Downloads.never(Track(id: "file-1", title: "Song", artist: "Ada", source: .file, location: "1")))
+        XCTAssertNil(Downloads.never(Track(id: "ytm-1", title: "Song", artist: "Ada", source: .tube, location: "1")))
+        XCTAssertNil(Downloads.never(Track(id: "mono-1", title: "Song", artist: "Ada", source: .monochrome, location: "1")))
         XCTAssertNil(Downloads.never(Track(id: "au-1", title: "Song", artist: "Ada", source: .audius, location: "1")))
     }
 

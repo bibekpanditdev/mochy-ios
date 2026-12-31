@@ -2,14 +2,10 @@ import SwiftUI
 
 /// How one song becomes the next, and what Pause and Play sound like. Source: ui/screens/settings/CrossmixSettingsScreen.kt.
 struct TransitionView: View {
-    @Environment(Router.self) private var router
-    /// CrossMix was opened to look at. It can't be chosen.
-    @State private var peek = false
     private let prefs = Prefs.shared
-    private static let why = "CrossMix lines songs up on their beat with Mochy's own engine, which isn't built for iPhone. Auto and Manual Crossfade do work."
 
     var body: some View {
-        let mode = prefs.text(.transition), wide = peek || mode == "Off" ? 2 : mode == "Auto" ? 0 : 1
+        let mode = prefs.text(.transition), wide = mode == "Off" || mode == "CrossMix" ? 2 : mode == "Auto" ? 0 : 1
         SettingsPage(title: "Transition", back: "Audio Lab") { _ in
             heading("Music transitions")
             LabCard(padding: 10) {
@@ -17,17 +13,16 @@ struct TransitionView: View {
             }
             .padding(.bottom, 10)
             CardGrid(wide: wide) {
-                card("Auto Crossfade", .auto, overlap: 0.3, open: mode == "Auto" && !peek, chosen: mode == "Auto") { choose("Auto") } options: { EmptyView() }
-                card("Manual Crossfade", .manual, overlap: 0.08 + 0.42 * (prefs.number(.crossSeconds) - 1) / 19, open: mode == "Manual" && !peek, chosen: mode == "Manual") { choose("Manual") } options: {
+                card("Auto Crossfade", .auto, overlap: 0.3, open: mode == "Auto", chosen: mode == "Auto") { choose("Auto") } options: { EmptyView() }
+                card("Manual Crossfade", .manual, overlap: 0.08 + 0.42 * (prefs.number(.crossSeconds) - 1) / 19, open: mode == "Manual", chosen: mode == "Manual") { choose("Manual") } options: {
                     VStack(spacing: 0) {
                         LabSlider("Length", .crossSeconds, 1...20, step: 1) { "\(Int($0))s" }
                         ends("1s", "20s")
                     }
                     .padding(.horizontal, 6).padding(.top, 10)
                 }
-                card("CrossMix", .crossMix, overlap: 0.42, open: peek, chosen: false) {
-                    withAnimation(Motion.spring(0.86, 360)) { peek = true }
-                    router.say(Self.why)
+                card("CrossMix", .crossMix, overlap: 0.42, open: mode == "CrossMix", chosen: mode == "CrossMix") {
+                    choose("CrossMix")
                 } options: { crossMix }
             }
             .padding(.bottom, 12)
@@ -39,7 +34,7 @@ struct TransitionView: View {
         .animation(.easeInOut(duration: 0.3), value: mode == "Off")
     }
 
-    private func choose(_ mode: String) { withAnimation(Motion.spring(0.86, 360)) { peek = false; prefs.set(.transition, mode) } }
+    private func choose(_ mode: String) { withAnimation(Motion.spring(0.86, 360)) { prefs.set(.transition, mode) } }
 
     private func heading(_ text: String) -> some View {
         Text(text).type(17, .semibold, em: -0.012).foregroundStyle(.white.opacity(0.82)).fixedSize(horizontal: false, vertical: true)
@@ -73,22 +68,29 @@ struct TransitionView: View {
     }
 
     private var crossMix: some View {
-        Button { Haptic.tap(); router.say(Self.why) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                control("Transition", "Let Mochy pick the one that fits each pair, or hear the same one every time")
-                HStack { Text("Let Mochy choose").type(15, .semibold, em: -0.02).foregroundStyle(.white); Spacer(); Ic("expand_more", 22).foregroundStyle(Lab.soft) }
-                    .padding(.leading, 16).padding(.trailing, 12).frame(height: 50).background(Color(hex: 0x141416), in: RoundedRectangle(cornerRadius: 16)).padding(.bottom, 18)
-                control("Length", "How long the two songs play together. Long blends need two songs that lock on the beat.")
-                LabSegments(names: ["Short", "Medium", "Long"], selected: "Medium") { _ in }.padding(.horizontal, 6).padding(.bottom, 18)
-                control("Tempo match", "How far the slower song may be sped up so its beat lands on the other's. Off only locks songs already at one tempo.")
-                LabSegments(names: ["Off", "Gentle", "Full"], selected: "Full") { _ in }.padding(.horizontal, 6).padding(.bottom, 10)
-                ForEach(["Always mix", "Stunts"], id: \.self) { name in
-                    HStack { Text(name).type(15, .semibold, em: -0.02).foregroundStyle(.white); Spacer(); MochySwitch(on: true) }.padding(.horizontal, 6).padding(.vertical, 8)
-                }
+        let savedStyle = prefs.text(.crossmixStyle)
+        let styleLabel = (savedStyle.isEmpty || savedStyle == "Auto") ? "Let Mochy choose" : savedStyle
+        let allStyles = ["Let Mochy choose"] + CrossmixStyle.allCases.map(\.label)
+        return VStack(alignment: .leading, spacing: 0) {
+            control("Transition", "Let Mochy pick the one that fits each pair, or hear the same one every time")
+            LabSelect(names: allStyles, selected: styleLabel, label: "Transition") { picked in
+                prefs.set(.crossmixStyle, picked == "Let Mochy choose" ? "Auto" : picked)
             }
-            .allowsHitTesting(false).padding(.top, 16).opacity(0.4).contentShape(Rectangle())
+            .padding(.bottom, 18)
+            control("Length", "How long the two songs play together. Long blends need two songs that lock on the beat.")
+            LabSegments(names: CrossmixLength.allCases.map(\.rawValue), selected: prefs.text(.crossmixLength)) {
+                prefs.set(.crossmixLength, $0)
+            }
+            .padding(.horizontal, 6).padding(.bottom, 18)
+            control("Tempo match", "How far the slower song may be sped up so its beat lands on the other's. Off only locks songs already at one tempo.")
+            LabSegments(names: CrossmixTempoMatch.allCases.map(\.rawValue), selected: prefs.text(.crossmixTempo)) {
+                prefs.set(.crossmixTempo, $0)
+            }
+            .padding(.horizontal, 6).padding(.bottom, 10)
+            LabToggle("Always mix", .crossmixAlwaysMix)
+            LabToggle("Stunts", .crossmixStunts)
         }
-        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("CrossMix options, not on iPhone").accessibilityHint(Self.why)
+        .padding(.top, 16)
     }
 
     private func control(_ title: String, _ detail: String) -> some View {

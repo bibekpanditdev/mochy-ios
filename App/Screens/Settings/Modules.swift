@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Where songs, lyrics and song facts come from. Mochy calls them modules. These four are built in, iPhone lets nobody add code later.
+/// Where songs, lyrics and song facts come from. Mochy calls them modules.
 enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     /// The raw values are also the names in the streaming order.
-    case files = "Your files", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (5 sources)"
+    case files = "Your files", monochrome = "Monochrome", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (6 sources)"
     var id: String { rawValue }
 
     /// Nil for your own files, which need no switch.
     var pref: Pref? {
         switch self {
         case .files: nil
+        case .monochrome: .nodeMonochrome
         case .audius: .nodeAudius
         case .youTube: .nodeYouTube
         case .lyricsPack: .lyricsPack
@@ -17,12 +18,27 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     }
     @MainActor var on: Bool { pref.map { Prefs.shared.on($0) } ?? true }
     var streams: Bool { self != .lyricsPack }
-    var color: Color { Color(hex: self == .files ? 0x1C1C1E : self == .audius ? 0x7E1BCC : self == .youTube ? 0xE5241B : 0xE0B84C) }
+    var color: Color {
+        switch self {
+        case .files: Color(hex: 0x1C1C1E)
+        case .monochrome: Color(hex: 0x2F3136)
+        case .audius: Color(hex: 0x7E1BCC)
+        case .youTube: Color(hex: 0xE5241B)
+        case .lyricsPack: Color(hex: 0xE0B84C)
+        }
+    }
     private var tube: Bool { Pref.innerTube.on }
-    var needs: String { self == .youTube && !tube ? "Needs your own key" : "No account needed" }
+    var needs: String {
+        switch self {
+        case .youTube where !tube: "Needs your own key"
+        case .monochrome: "Lossless FLAC · No account"
+        default: "No account needed"
+        }
+    }
     var badges: [String] {
         switch self {
         case .files: ["AUDIO", "AS IMPORTED"]
+        case .monochrome: Pref.monochromeQuality.text == "AAC" ? ["AAC", "MONOCHROME"] : ["LOSSLESS", "FLAC 16/24-BIT"]
         case .audius: ["AUTO", "MP3 320KBPS"]
         case .youTube: tube ? ["AUTO", "AAC 128KBPS"] : ["VIDEO", "YOUTUBE'S PLAYER"]
         case .lyricsPack: ["WORD BY WORD", "LRC"]
@@ -31,6 +47,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     var about: String {
         switch self {
         case .files: "The songs you imported from the Files app. They play without internet"
+        case .monochrome: "Lossless FLAC (TIDAL catalog) from Monochrome Conductor, Streamer, or Relay servers, with custom server support"
         case .audius: "An open catalogue where artists upload their own songs"
         case .youTube: tube ? "The songs of YouTube Music, found and played the way InnerTubeX does it" : "Search through YouTube's official API, played in YouTube's own player"
         case .lyricsPack: LyricsSource.allCases.map(\.rawValue).joined(separator: ", ") + ". Many songs are timed word by word"
@@ -39,19 +56,37 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .files: "Your files are always there."
+        case .monochrome: "Streams lossless FLAC from conductor.monochrome.st (after its browser check) or any custom Monochrome server you add below."
         case .audius: "Songs play from Audius when it has them, in the order set under Audio Quality. They also play in the background."
         case .youTube where tube: "Songs play in the background like your own. YouTube doesn't offer this officially, so it can stop working any day. A song that YouTube won't give out opens in YouTube's own player."
         case .youTube: "YouTube songs stop when you close the player, lock the iPhone or switch apps, because YouTube only allows its own visible player."
         case .lyricsPack: "Sends a song's title, artist, album and length to these services, one after another, until one has its lyrics. Pick which ones under Now playing › Lyrics sources."
         }
     }
-    var site: String { self == .files ? "This iPhone" : self == .audius ? "audius.co" : self == .youTube ? "youtube.com" : "\(LyricsSource.allCases.count) lyrics services" }
-    var author: String { self == .files ? "You" : self == .audius ? "Audius and its artists" : self == .youTube ? "Google" : "Their communities" }
+    var site: String {
+        switch self {
+        case .files: "This iPhone"
+        case .monochrome: "monochrome.st"
+        case .audius: "audius.co"
+        case .youTube: "youtube.com"
+        case .lyricsPack: "\(LyricsSource.allCases.count) lyrics services"
+        }
+    }
+    var author: String {
+        switch self {
+        case .files: "You"
+        case .monochrome: "Monochrome"
+        case .audius: "Audius and its artists"
+        case .youTube: "Google"
+        case .lyricsPack: "Their communities"
+        }
+    }
 
     @MainActor @ViewBuilder func icon(_ size: CGFloat) -> some View {
         Group {
             switch self {
             case .files: Image("mochyMark").resizable().scaledToFit().frame(width: size * 0.42)
+            case .monochrome: Image(systemName: "waveform.circle.fill").font(.system(size: size * 0.48))
             case .audius: Ic("graphic_eq", size * 0.52)
             case .youTube: Image(systemName: "play.fill").font(.system(size: size * 0.4))
             case .lyricsPack: Ic("lyrics", size * 0.52)
@@ -76,10 +111,16 @@ enum ModuleKind: String, Hashable, CaseIterable, Identifiable {
         }
     }
     var color: Color { self == .looks ? Color(hex: 0xE9E04A) : self == .special ? Color(hex: 0x8FB8F2) : .white }
-    var count: Int { self == .sources ? ModuleInfo.allCases.count : self == .packs ? 1 : 0 }
+    var count: Int {
+        switch self {
+        case .sources: ModuleInfo.allCases.count + CustomModules.shared.modules.count
+        case .packs: 1
+        default: 0
+        }
+    }
 }
 
-private let whyNoModules = "iPhone apps may not load code from outside, so new modules can't be added. The four built in keep working."
+private let whyNoNativeModules = "Android .mochypck/.apk native binaries cannot run on iPhone, but you can add Mochy HTTP Web Modules and sandboxed JavaScriptCore (.js) modules right here."
 
 // MARK: Module Manager
 
@@ -104,12 +145,12 @@ struct ModulesView: View {
                 tile(.special)
                 wide("App Nodes") { Ic("network_node", 32) } action: { router.open(.setting(.appManager)) }
                 VStack(spacing: 22) {
-                    Button { Haptic.tap(); router.open(.setting(.store)) } label: {
+                    Button { Haptic.tap(); router.open(.setting(.sources)) } label: {
                         HStack(spacing: 8) { Ic("add", 16); Text("Add modules").type(15, .semibold, em: -0.03) }
                             .foregroundStyle(.white).padding(.horizontal, 20).frame(height: 46).background(Color(hex: 0x2C2C2E), in: Capsule())
                     }
                     .buttonStyle(PressBounce())
-                    Button("Make your own module") { router.say(whyNoModules) }.type(13, .medium, em: -0.03).foregroundStyle(.white.opacity(0.5))
+                    Button("Make your own module") { router.say(whyNoNativeModules) }.type(13, .medium, em: -0.03).foregroundStyle(.white.opacity(0.5))
                 }
                 .frame(maxWidth: .infinity).padding(.top, 8)
             }
@@ -186,13 +227,22 @@ struct SourcesView: View {
     @Environment(Router.self) private var router
     @State private var kind = "All"
     @State private var sort = "Your order"
+    @State private var adding = false
+    @State private var selectedCustom: CustomModules.InstalledModule?
     private let prefs = Prefs.shared
+    private let custom = CustomModules.shared
 
     private var shown: [ModuleInfo] {
         let all = ModuleInfo.allCases.filter { kind == "All" || (kind == "Lyrics") == ($0 == .lyricsPack) }
         if sort == "Name" { return all.sorted { $0.rawValue < $1.rawValue } }
         let order = prefs.list(.sourceOrder)
         return all.sorted { (order.firstIndex(of: $0.rawValue) ?? 9) < (order.firstIndex(of: $1.rawValue) ?? 9) }
+    }
+
+    private var shownCustom: [CustomModules.InstalledModule] {
+        custom.modules.filter {
+            kind == "All" || (kind == "Lyrics" ? $0.hasLyrics : $0.playsSongs)
+        }
     }
 
     var body: some View {
@@ -204,14 +254,39 @@ struct SourcesView: View {
             .padding(.horizontal, -20).padding(.bottom, 16)
             VStack(spacing: 12) {
                 ForEach(shown, content: row)
-                Button { Haptic.tap(); router.say(whyNoModules) } label: {
-                    HStack(spacing: 16) { Ic("add", 16).frame(width: 40, height: 40).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12)); Text("Add a module").type(15, .semibold, em: -0.03); Spacer() }
+                ForEach(shownCustom, content: customRow)
+                Button { Haptic.tap(); adding = true } label: {
+                    HStack(spacing: 16) { Ic("add", 16).frame(width: 40, height: 40).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12)); Text("Add a module (Web URL or JS)").type(15, .semibold, em: -0.03); Spacer() }
                         .foregroundStyle(.white).padding(.horizontal, 16).frame(height: 64).background(Color(hex: 0x131315), in: RoundedRectangle(cornerRadius: 24))
                 }
-                .buttonStyle(PressBounce(scale: 0.98))
+                .buttonStyle(PressBounce(scale: 0.98)).accessibilityIdentifier("add-custom-module")
             }
             .animation(Motion.fade, value: shown)
         }
+        .sheet(isPresented: $adding) { AddCustomModuleSheet() }
+        .sheet(item: $selectedCustom) { CustomModuleDetailSheet(moduleID: $0.id) }
+    }
+
+    private func customRow(_ mod: CustomModules.InstalledModule) -> some View {
+        Button { Haptic.tap(); selectedCustom = mod } label: {
+            HStack(spacing: 16) {
+                Image(systemName: mod.kind == .web ? "globe" : "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color(hex: mod.kind == .web ? 0x2F6BE4 : 0xD9822B), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(mod.name).type(21, .bold, em: -0.03).foregroundStyle(.white).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: mod.enabled ? 0x34C759 : 0x6E6E72)).frame(width: 7, height: 7)
+                        Text("\(mod.enabled ? "On" : "Off") · v\(mod.version)").type(12, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.75))
+                    }
+                    Text(mod.kind.rawValue).type(9.5, .semibold, em: -0.01).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.1), in: Capsule())
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 18).frame(height: 104).background(Color(hex: 0x131315), in: RoundedRectangle(cornerRadius: 26))
+        }
+        .buttonStyle(PressBounce(scale: 0.98))
     }
 
     private func row(_ module: ModuleInfo) -> some View {
@@ -263,6 +338,7 @@ struct ModulePage: View {
                 enable
                 info.padding(.top, 14)
                 if module == .youTube { options }
+                if module == .monochrome { MonochromeOptionsView() }
                 Text("More").type(20, .bold).foregroundStyle(.white).padding(.top, 34).padding(.bottom, 18)
                 ModuleTest(module: module)
             }
@@ -390,6 +466,7 @@ private struct ModuleTest: View {
     private func fits(_ track: Track) -> Bool {
         switch module {
         case .files: track.source == .file
+        case .monochrome: track.source == .monochrome
         case .audius: track.source == .audius
         case .youTube: track.source == (Pref.innerTube.on ? .tube : .youtube)
         case .lyricsPack: track.source != .demo
@@ -403,6 +480,7 @@ private struct ModuleTest: View {
         go {
             switch module {
             case .files: found = Array(library.search(text).filter(fits).prefix(5))
+            case .monochrome: found = Array(try await Monochrome.songs(text).prefix(5))
             case .audius, .lyricsPack: found = Array(try await Audius.songs(text).prefix(5))
             case .youTube: found = Array(try await (Pref.innerTube.on ? YouTubeMusic.songs(text) : YouTubeSearch.songs(text)).prefix(5))
             }
@@ -418,6 +496,12 @@ private struct ModuleTest: View {
             case .files:
                 let file = ImportedMusic.folder.appending(path: track.location)
                 try await step("Found the file, \(track.format)") { if !FileManager.default.fileExists(atPath: file.path) { throw CocoaError(.fileNoSuchFile) } }
+            case .monochrome:
+                var opened: Monochrome.StreamResult?
+                try await step("Monochrome opened lossless stream") { opened = try await Monochrome.stream(for: track) }
+                if let info = opened?.flac {
+                    steps.append(Step(text: "Verified \(info.label) via \(opened?.server.name ?? "Monochrome")", ok: true, took: 0))
+                }
             case .audius:
                 guard let url = Audius.stream(track.location) else { return }
                 try await step("Asked audius.co for the song") { _ = try await Audius.songs(track.title) }

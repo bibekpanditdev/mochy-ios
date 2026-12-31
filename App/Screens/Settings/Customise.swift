@@ -182,7 +182,7 @@ struct CustomiseView: View {
                 LabLine(title: "Romanisation as the main line", pref: .romanizeMain, enabled: prefs.on(.romanize))
                 LabLine(title: "Readings in Hangul (Japanese, Chinese)", why: "iPhone can spell songs in Latin letters, but not in Hangul.")
                 LabLine(title: "Translation", why: "Mochy translates lyrics through servers that need an account, so this app leaves it out.")
-                LabLine(title: "Floating lyrics", why: "iPhone doesn't let an app draw over other apps.")
+                LabLine(title: "Floating lyrics (PiP)", pref: .floatingLyrics)
             }
             .padding(20).background(Kit.card, in: RoundedRectangle(cornerRadius: 22))
         }
