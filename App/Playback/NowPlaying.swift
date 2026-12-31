@@ -30,6 +30,7 @@ final class NowPlaying {
             info.nowPlayingInfo = nil
             return
         }
+        let line = Pref.notificationLyrics.on ? player.lyrics.line : ""
         if artworkID != track.id {
             artworkID = track.id
             artwork = nil
@@ -41,7 +42,7 @@ final class NowPlaying {
         }
         var values: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyArtist: line.isEmpty ? track.artist : line,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.time,

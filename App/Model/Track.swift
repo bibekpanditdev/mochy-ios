@@ -103,6 +103,23 @@ final class StoredTrack {
     }
 }
 
+/// One time a song was heard, for the listening stats.
+struct Listen: Codable, Hashable {
+    let track: String
+    let date: Date
+    let seconds: Double
+}
+
+@Model
+final class StoredListen {
+    var track = ""
+    var date = Date()
+    var seconds = 0.0
+
+    init(_ listen: Listen) { track = listen.track; date = listen.date; seconds = listen.seconds }
+    var listen: Listen { Listen(track: track, date: date, seconds: seconds) }
+}
+
 @Model
 final class StoredPlaylist {
     @Attribute(.unique) var id: UUID

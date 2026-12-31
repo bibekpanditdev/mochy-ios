@@ -31,9 +31,11 @@ struct RowPress: ButtonStyle {
 struct Glass<S: InsettableShape>: View {
     let shape: S
     var body: some View {
+        let blur = Prefs.shared.on(.blur), strength = Prefs.shared.number(.blurStrength)
         shape
-            .fill(.ultraThinMaterial)
-            .overlay(shape.fill(Theme.glass.opacity(0.78)))
+            .fill(blur ? AnyShapeStyle(Material.ultraThinMaterial) : AnyShapeStyle(Theme.glass))
+            // Stronger blur lets less of the page through.
+            .overlay(shape.fill(Theme.glass.opacity(blur ? 0.60 + strength / 140 : 1)))
             .overlay(shape.strokeBorder(.white.opacity(0.05), lineWidth: 0.67))
             .shadow(color: .black.opacity(0.12), radius: 6.3)
     }

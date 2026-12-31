@@ -2,12 +2,18 @@ import SwiftUI
 
 @main
 struct MochyApp: App {
-    @State private var app = AppModel(arguments: ProcessInfo.processInfo.arguments)
+    @State private var app: AppModel
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        Pref.registerDefaults()
+        Pref.applyCacheLimit()
+        _app = State(initialValue: AppModel(arguments: ProcessInfo.processInfo.arguments))
+    }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Guarded { RootView() }
                 .environment(app.library)
                 .environment(app.player)
                 .environment(app.router)
@@ -35,8 +41,15 @@ final class AppModel {
         let offline = demo || arguments.contains("-empty")
         library = Library(inMemory: offline || arguments.contains("-fresh"))
         if demo { DemoData.fill(library) }
+        // A test's settings must not depend on the test before it.
+        if library.inMemory { Pref.forget() }
         player = PlayerModel(library: library)
         search = SearchModel(online: !offline)
         discover = Discover(enabled: !offline)
+        Log.start()
+        Prefs.shared.changed = { [player, discover] pref in
+            player.follow(pref)
+            if pref == .offline || pref == .nodeAudius { discover.sourceChanged() }
+        }
     }
 }

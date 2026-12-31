@@ -26,9 +26,10 @@ enum AppTab: Int, CaseIterable, Identifiable {
 
 enum Route: Hashable {
     case album(String), artist(String), playlist(UUID), genre(String)
+    case settings
     case liked, recentlyAdded, recentlyPlayed, songs, albums, artists, playlists
     case onlineArtist(id: String, name: String), onlinePlaylist(Audius.Playlist), onlineGenre(String)
-    case preferences, about
+    case setting(Place), module(ModuleInfo), looks(ModuleKind)
     /// A licence shipped with the app, by file name.
     case licence(String)
 }
@@ -39,6 +40,8 @@ struct MenuTarget: Identifiable {
     let track: Track
     var playlist: Playlist?
     var fromPlayer = false
+    /// Opens on the list of playlists.
+    var choosingPlaylist = false
 }
 
 @MainActor @Observable
@@ -50,6 +53,10 @@ final class Router {
     /// The popup behind the picture in the corner.
     var account = false
     var editingHome = false
+    /// The setting a page scrolls to and lights up when it opens.
+    var highlight: String?
+    var sheet: SettingsSheet?
+    var styles = false
     private(set) var message: String?
     /// Goes up when the current tab is tapped at its root.
     private(set) var scrollToTop = 0
@@ -57,8 +64,22 @@ final class Router {
     private(set) var focusSearch = 0
     @ObservationIgnored private var messageTask: Task<Void, Never>?
 
-    func open(_ route: Route) { paths[tab, default: []].append(route) }
+    func open(_ route: Route) {
+        if case .setting(let place) = route, place.isSheet { sheet = .place(place) } else { paths[tab, default: []].append(route) }
+    }
     func close() { _ = paths[tab]?.popLast() }
+
+    /// Opens a settings page at one of its settings.
+    func show(_ place: Place, row: String?) {
+        highlight = row
+        open(.setting(place))
+    }
+
+    /// Goes to a settings page from anywhere.
+    func jump(to place: Place) {
+        tab = .settings
+        paths[.settings] = [.settings, .setting(place)]
+    }
 
     func path(_ tab: AppTab) -> Binding<[Route]> {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -79,7 +100,8 @@ final class Router {
         messageTask?.cancel()
         withAnimation(Motion.bars) { message = text }
         messageTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.2))
+            // Long enough to read it.
+            try? await Task.sleep(for: .seconds(max(2.2, Double(text.count) / 18)))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.bars) { self?.message = nil }
         }
@@ -108,5 +130,5 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         super.viewDidLoad()
         interactivePopGestureRecognizer?.delegate = self
     }
-    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { viewControllers.count > 1 && Pref.swipeToClose.on }
 }

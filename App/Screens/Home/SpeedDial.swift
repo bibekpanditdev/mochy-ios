@@ -65,7 +65,7 @@ struct SpeedDialSheet: View {
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("profileName") private var name = ""
+    private var name: String { Prefs.shared.text(.profileName) }
     @State private var page: Int?
     @State private var picked: String?
     @State private var picking = false
@@ -195,9 +195,10 @@ struct SpeedDialSheet: View {
 struct AccountPopup: View {
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
-    @AppStorage("profileName") private var name = ""
+    private let prefs = Prefs.shared
 
     var body: some View {
+        let name = prefs.text(.profileName)
         ZStack(alignment: .topTrailing) {
             Color.black.opacity(0.5).contentShape(Rectangle()).onTapGesture(perform: close)
                 .accessibilityLabel("Close").accessibilityAddTraits(.isButton)
@@ -218,14 +219,13 @@ struct AccountPopup: View {
                 .background { DotGrid() }
                 .background(Theme.tileHigh)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
-                row("pencil", "Edit home") {
+                row("edit", "Edit home") {
                     close()
                     router.tab = .home
                     router.paths[.home] = []
                     router.editingHome = true
                 }
-                row("gearshape.fill", "Settings") { go(.preferences) }
-                row("info", "About") { go(.about) }
+                row("connect_people", "Socials") { go(.setting(.socials)) }
             }
             .padding(10)
             .frame(width: 251)
@@ -241,7 +241,7 @@ struct AccountPopup: View {
     private func row(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
+                Ic(icon, 13).foregroundStyle(.black)
                     .frame(width: 23, height: 23).background(.white, in: Circle())
                 Text(title).type(15, .semibold, em: -0.04).foregroundStyle(.white)
                 Spacer()

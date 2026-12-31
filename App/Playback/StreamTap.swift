@@ -1,13 +1,36 @@
 import AVFoundation
 import MediaToolbox
 
-/// Keeps the last moment of a streamed song, taken on its way to the speaker, for the bars around Poster's cover.
+/// Sits between a song and the speaker: it applies the Audio Lab's settings and keeps the last moment for the bars around Poster's cover.
 final class StreamTap: @unchecked Sendable {
     private let lock = NSLock()
     private var recent = [Float](repeating: 0, count: Spectrum.size)
     private var place = 0
     private var rate: Float = 44_100
     private var readable = false
+    private var shaper: SoundShaper?
+    private var sound = Sound.stored()
+    private var changed = true
+    private var spareSide: UnsafeMutablePointer<Float>?
+    private var spareSize = 0
+    /// How long the song has been silent, in samples.
+    private var hush = 0
+
+    deinit { spareSide?.deallocate() }
+
+    /// The song has made no sound for a second.
+    var quiet: Bool { lock.lock(); defer { lock.unlock() }; return Float(hush) > rate }
+
+    /// The song's own rate. Nil before it is known.
+    var sampleRate: Double? { lock.lock(); defer { lock.unlock() }; return readable ? Double(rate) : nil }
+
+    func set(_ sound: Sound) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard sound != self.sound else { return }
+        self.sound = sound
+        changed = true
+    }
 
     /// The newest sound in order, and its sample rate. Nil before the first sound.
     func latest() -> (mono: [Float], rate: Float)? {
@@ -32,13 +55,13 @@ final class StreamTap: @unchecked Sendable {
             clientInfo: Unmanaged.passRetained(self).toOpaque(),
             init: { _, info, storage in storage.pointee = info },
             finalize: { tap in Unmanaged<StreamTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release() },
-            prepare: { tap, _, format in
-                Unmanaged<StreamTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().prepare(format.pointee)
+            prepare: { tap, most, format in
+                Unmanaged<StreamTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().prepare(format.pointee, most: Int(most))
             },
             unprepare: nil,
             process: { tap, count, _, buffers, countOut, flagsOut in
                 guard MTAudioProcessingTapGetSourceAudio(tap, count, buffers, flagsOut, nil, countOut) == noErr else { return }
-                Unmanaged<StreamTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().keep(buffers, Int(countOut.pointee))
+                Unmanaged<StreamTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().pass(buffers, Int(countOut.pointee))
             })
         // Xcode 26 hands the tap over already managed.
         #if compiler(>=6.2)
@@ -57,18 +80,25 @@ final class StreamTap: @unchecked Sendable {
         #endif
     }
 
-    private func prepare(_ format: AudioStreamBasicDescription) {
+    private func prepare(_ format: AudioStreamBasicDescription, most: Int) {
         lock.lock()
         defer { lock.unlock() }
         rate = Float(format.mSampleRate)
         readable = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
+        shaper = SoundShaper(rate: max(rate, 8000))
+        changed = true
+        spareSide?.deallocate()
+        spareSide = .allocate(capacity: max(most, 1))
+        spareSize = most
     }
 
-    private func keep(_ list: UnsafeMutablePointer<AudioBufferList>, _ count: Int) {
+    private func pass(_ list: UnsafeMutablePointer<AudioBufferList>, _ count: Int) {
         let buffers = UnsafeMutableAudioBufferListPointer(list)
         lock.lock()
         defer { lock.unlock() }
-        guard readable else { return }
+        guard readable, count > 0 else { return }
+        shape(buffers, count)
+        var peak: Float = 0
         for frame in max(count - recent.count, 0)..<max(count, 0) {
             var sum: Float = 0
             var channels = 0
@@ -79,7 +109,25 @@ final class StreamTap: @unchecked Sendable {
                 channels += width
             }
             recent[place] = sum / Float(max(channels, 1))
+            peak = max(peak, abs(recent[place]))
             place = (place + 1) % recent.count
+        }
+        hush = peak < 0.001 ? hush + count : 0
+    }
+
+    private func shape(_ buffers: UnsafeMutableAudioBufferListPointer, _ count: Int) {
+        guard let shaper else { return }
+        if changed { shaper.set(sound); changed = false }
+        guard let first = buffers.first, let left = first.mData?.assumingMemoryBound(to: Float.self) else { return }
+        if first.mNumberChannels >= 2 {
+            shaper.run(left, left + 1, count: count, step: Int(first.mNumberChannels))
+        } else if buffers.count >= 2, let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
+            shaper.run(left, right, count: count, step: 1)
+        } else if let right = spareSide, count <= spareSize {
+            // One channel: shape a copy as the other side and play the middle of both.
+            right.update(from: left, count: count)
+            shaper.run(left, right, count: count, step: 1)
+            for i in 0..<count { left[i] = (left[i] + right[i]) * 0.5 }
         }
     }
 }

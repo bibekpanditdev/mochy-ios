@@ -315,19 +315,23 @@ struct ProfileButton: View {
     }
 }
 
-/// The first letter of the user's local name.
+/// The user's picture, or the first letter of their name.
 struct Avatar: View {
     let size: CGFloat
-    @AppStorage("profileName") private var name = ""
+    private let prefs = Prefs.shared
+    private let profile = Profile.shared
     var body: some View {
         Circle().fill(Theme.tileHigh)
             .overlay {
-                if let letter = name.first {
+                if let photo = profile.photo {
+                    Image(uiImage: photo).resizable().scaledToFill()
+                } else if let letter = prefs.text(.profileName).first {
                     Text(String(letter).uppercased()).type(size * 0.42, .bold, em: 0).foregroundStyle(.white)
                 } else {
                     Image(systemName: "person.fill").font(.system(size: size * 0.42)).foregroundStyle(Theme.secondary)
                 }
             }
             .frame(width: size, height: size)
+            .clipShape(Circle())
     }
 }

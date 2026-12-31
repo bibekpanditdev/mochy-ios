@@ -8,6 +8,8 @@ import SwiftData
 final class Library {
     private(set) var tracks: [Track] = []
     private(set) var playlists: [Playlist] = []
+    /// Oldest first.
+    private(set) var listens: [Listen] = []
     /// Shown to the user as an alert.
     var problem: String?
 
@@ -15,9 +17,11 @@ final class Library {
     @ObservationIgnored private var storedTracks: [String: StoredTrack] = [:]
     @ObservationIgnored private var storedPlaylists: [UUID: StoredPlaylist] = [:]
     private var context: ModelContext { container.mainContext }
+    let inMemory: Bool
 
     init(inMemory: Bool = false) {
-        let schema = Schema([StoredTrack.self, StoredPlaylist.self])
+        self.inMemory = inMemory
+        let schema = Schema([StoredTrack.self, StoredPlaylist.self, StoredListen.self])
         func open(_ memoryOnly: Bool) throws -> ModelContainer {
             try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: memoryOnly)])
         }
@@ -32,6 +36,7 @@ final class Library {
         do {
             for item in try context.fetch(FetchDescriptor<StoredTrack>()) { storedTracks[item.id] = item }
             for item in try context.fetch(FetchDescriptor<StoredPlaylist>()) { storedPlaylists[item.id] = item }
+            listens = try context.fetch(FetchDescriptor<StoredListen>(sortBy: [SortDescriptor(\.date)])).map(\.listen)
         } catch {
             failure = "Your library could not be read. \(error.localizedDescription)"
         }
@@ -81,6 +86,21 @@ final class Library {
         change(track) { $0.plays += 1; $0.lastPlayed = Date() }
     }
 
+    func recordListening(_ track: Track, seconds: TimeInterval, at date: Date = Date()) {
+        let listen = Listen(track: track.id, date: date, seconds: seconds)
+        listens.append(listen)
+        context.insert(StoredListen(listen))
+        save()
+    }
+
+    /// Listens from a backup, without the ones already here.
+    func add(listens new: [Listen]) {
+        let known = Set(listens)
+        for listen in new where !known.contains(listen) { context.insert(StoredListen(listen)); listens.append(listen) }
+        listens.sort { $0.date < $1.date }
+        save()
+    }
+
     func setDuration(_ seconds: TimeInterval, for track: Track) {
         guard storedTracks[track.id] != nil, abs(track.duration - seconds) > 1 else { return }
         change(track) { $0.duration = seconds }
@@ -101,6 +121,15 @@ final class Library {
                 try? FileManager.default.removeItem(at: Artwork.folder.appending(path: track.artwork))
             }
         }
+    }
+
+    /// The covers of the user's own songs are gone from the disk.
+    func forgetCovers() {
+        for i in tracks.indices where tracks[i].source == .file && !tracks[i].artwork.isEmpty {
+            tracks[i].artwork = ""
+            storedTracks[tracks[i].id]?.write(tracks[i])
+        }
+        save()
     }
 
     // MARK: Lyrics
@@ -131,12 +160,16 @@ final class Library {
     func createPlaylist(_ name: String, tracks: [Track] = [], pinned: Bool = false) -> Playlist {
         add(tracks)
         let playlist = Playlist(id: UUID(), name: name, trackIDs: tracks.map(\.id), pinned: pinned, created: Date())
+        insert(playlist)
+        return playlist
+    }
+
+    func insert(_ playlist: Playlist) {
         let stored = StoredPlaylist(playlist)
         context.insert(stored)
         storedPlaylists[playlist.id] = stored
         playlists.insert(playlist, at: 0)
         save()
-        return playlist
     }
 
     func edit(_ playlist: Playlist, _ change: (inout Playlist) -> Void) {
@@ -173,6 +206,7 @@ final class Library {
 
     var albums: [Album] {
         Dictionary(grouping: tracks.filter { $0.albumID != nil }) { $0.albumID! }
+            .filter { !Pref.albumsFromLikes.on || $1.contains(where: \.liked) }
             .map { id, songs in
                 Album(id: id, title: songs[0].album, artist: songs[0].artist, tracks: songs.sorted { $0.number < $1.number })
             }

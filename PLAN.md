@@ -62,3 +62,23 @@ Rules that shape the code:
 | LRCLIB has no match, or a wrong one | Match on duration; show "No lyrics found" |
 | Free signing lasts 7 days | Say so in INSTALL.md |
 | GPL-3.0 and Apple's App Store terms conflict | Sideload only; publish the source |
+
+## Second recording: the full tour of Mochy 10.6.7
+
+The owner recorded every page, from the first start to Storage, and wants the same pages here, Settings above all. The recording stays on the owner's PC. Sizes, wording and timings come from Mochy's source.
+
+Rule for switches: a switch that can work on an iPhone works. One that can't is drawn the way Mochy draws a disabled row and says why when tapped, so nothing pretends.
+
+- [ ] Mochy tab: ID card, scratch card, tiles, version, contributors, support, socials
+- [ ] Settings: tiles, list view, search, recommendations
+- [ ] App behaviour, Playback, Now playing, Security & privacy
+- [ ] Audio Lab: Equalizer, Audio Effect, Transition, Audio Pass
+- [ ] Audio Quality, Customize, Storage
+- [ ] App Manager, Module Manager, Sources, module page, Module Store, Integrations, Socials, Device integration
+- [ ] Listening stats
+- [ ] Welcome flow, from the splash to "You're good to go"
+- [ ] Player styles picker, Turntable, iPod, Full video
+- [ ] Song, player and playlist menus
+- [ ] Library: Offline, Imported and the import banner. Search: moods. Home: genre rows
+
+Not copied: album covers in Mochy's tutorial (their licence isn't Mochy's to give), downloads and stream extraction from YouTube.

@@ -14,11 +14,11 @@ final class LyricsModel {
     /// The line being sung.
     private(set) var current: Int?
 
+    /// Told every new line, for the lock screen.
+    @ObservationIgnored var changed: ((String) -> Void)?
     @ObservationIgnored private let library: Library
     @ObservationIgnored private var track: Track?
     @ObservationIgnored private var task: Task<Void, Never>?
-
-    static let lookupKey = "lyricsLookup"
 
     init(library: Library) { self.library = library }
 
@@ -28,7 +28,7 @@ final class LyricsModel {
         current = nil
         guard let track else { state = .none; return }
         if let saved = library.lyrics(for: track.id) { return show(saved) }
-        guard track.source != .demo, UserDefaults.standard.object(forKey: Self.lookupKey) as? Bool ?? true else {
+        guard track.source != .demo, Pref.lrclib.on, !Pref.offline.on else {
             state = .none
             return
         }
@@ -45,6 +45,9 @@ final class LyricsModel {
         }
     }
 
+    /// What is being sung right now.
+    var line: String { if case .synced(let lines) = state, let current { lines[current].text } else { "" } }
+
     func retry() { load(track) }
 
     private func show(_ text: String) {
@@ -56,6 +59,6 @@ final class LyricsModel {
     func follow(_ time: TimeInterval) {
         guard case .synced(let lines) = state else { return }
         let index = LRC.index(at: time, in: lines)
-        if index != current { current = index }
+        if index != current { current = index; changed?(index.map { lines[$0].text } ?? "") }
     }
 }

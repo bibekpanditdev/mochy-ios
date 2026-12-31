@@ -9,6 +9,8 @@ struct RootView: View {
     /// 0 is the mini player, 1 the full player.
     @State private var progress: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var zoom
+    private let prefs = Prefs.shared
 
     var body: some View {
         @Bindable var router = router
@@ -33,6 +35,7 @@ struct RootView: View {
             }
             .frame(width: screen.size.width, height: screen.size.height)
             .environment(\.screen, screen)
+            .environment(\.zoomSpace, zoom)
             .ignoresSafeArea()
             .animation(reduceMotion ? Motion.fade : Motion.bars, value: player.current == nil)
         }
@@ -40,7 +43,11 @@ struct RootView: View {
         .onChange(of: router.tab) { _, tab in visited.insert(tab) }
         // The player leaves with its last song, so it can't bring the tab bar back itself.
         .onChange(of: player.current == nil) { _, gone in if gone { progress = 0 } }
+        .onChange(of: player.notice) { _, text in if let text { router.say(text); player.notice = nil } }
+        .statusBarHidden(player.expanded && prefs.on(.hideTopBar))
+        .persistentSystemOverlays(player.expanded && prefs.on(.hideBottomBar) ? .hidden : .automatic)
         .sheet(item: $router.menu) { SongMenu(target: $0) }
+        .sheet(item: $router.sheet) { SettingsSheetView(sheet: $0) }
         .fileImporter(isPresented: $router.importing, allowedContentTypes: [.audio], allowsMultipleSelection: true, onCompletion: importFiles)
         .alert("Something went wrong", isPresented: problemShown) {
             if player.problem != nil, player.current != nil {
@@ -75,7 +82,7 @@ struct RootView: View {
         case .home: HomeView()
         case .search: SearchView()
         case .library: LibraryView()
-        case .settings: SettingsView()
+        case .settings: MochyTab()
         }
     }
 
@@ -92,8 +99,10 @@ struct RootView: View {
         case .recentlyAdded: RecentlyAddedPage()
         case .recentlyPlayed: RecentlyPlayedPage()
         case .songs, .albums, .artists, .playlists: LibraryListPage(route: route)
-        case .preferences: PreferencesView()
-        case .about: AboutView()
+        case .settings: SettingsHome()
+        case .setting(let place): PlacePage(place: place).grown(from: place, in: zoom)
+        case .module(let module): ModulePage(module: module)
+        case .looks(let kind): ModuleListPage(kind: kind)
         case .licence(let file): LicencePage(file: file)
         }
     }

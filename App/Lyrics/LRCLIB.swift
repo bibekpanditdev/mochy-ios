@@ -39,7 +39,7 @@ struct LRCLIB {
         parts.queryItems = query
         // URLComponents leaves "+" alone, and servers read it as a space.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        var request = URLRequest(url: parts.url!, timeoutInterval: 20)
+        var request = URLRequest(url: parts.url!, timeoutInterval: Pref.wait)
         request.setValue("MochyIOS/0.1", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

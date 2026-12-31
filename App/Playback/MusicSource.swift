@@ -4,6 +4,12 @@ enum SourceEvent {
     case playing(Bool)
     case duration(TimeInterval)
     case ended
+    /// Time to get the next song ready.
+    case soon
+    /// Time to fade into the next song.
+    case nearEnd
+    /// The song moved on while nobody watches.
+    case moved
     case failed(String)
 }
 

@@ -7,7 +7,7 @@ struct YouTubeSearch {
         case noKey, refused(String), server(Int)
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your YouTube API key in Settings to search YouTube."
+            case .noKey: "Add your YouTube API key under Settings › Sources to search YouTube."
             case .refused(let reason): reason
             case .server(let code): "YouTube answered with an error (\(code))."
             }
@@ -40,7 +40,8 @@ struct YouTubeSearch {
 
     /// Costs about 101 of the key's 10,000 free daily units, so call it only when the user presses Search.
     static func songs(_ text: String) async throws -> [Track] {
-        guard let key = APIKey.read() else { throw Failure.noKey }
+        guard Pref.nodeYouTube.on, !Pref.offline.on else { throw Failure.refused(Pref.offline.on ? "Offline mode is on." : "YouTube is switched off in App Manager.") }
+        guard let key = APIKey.youTube.read() else { throw Failure.noKey }
         let found = try await get("search", key, [
             "part": "snippet", "type": "video", "videoCategoryId": "10", "videoEmbeddable": "true",
             "maxResults": "20", "q": text,
@@ -99,13 +100,13 @@ struct YouTubeSearch {
     }
 }
 
-/// The YouTube key, kept in this iPhone's Keychain only.
-enum APIKey {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "youtube-data-api", kSecAttrAccount: "key",
-    ]
+/// The keys the user pasted, kept in this iPhone's Keychain only.
+enum APIKey: String {
+    case youTube = "youtube-data-api", listenBrainz = "listenbrainz"
 
-    static func read() -> String? {
+    private var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: rawValue, kSecAttrAccount: "key"] }
+
+    func read() -> String? {
         var item: CFTypeRef?
         let search = query.merging([kSecReturnData: true]) { $1 }
         guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
@@ -114,7 +115,7 @@ enum APIKey {
 
     /// Saves the key, or removes it when it is empty. Returns false when the Keychain refuses.
     @discardableResult
-    static func save(_ key: String) -> Bool {
+    func save(_ key: String) -> Bool {
         SecItemDelete(query as CFDictionary)
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return true }

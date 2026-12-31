@@ -22,6 +22,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mochyios.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The icons to choose from on Customize.
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
     info:
       path: App/Info.plist
       properties:
@@ -34,7 +36,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: Unlocks Mochy when Passcode lock is on.
         UIAppFonts:
+          - inter_light.ttf
           - inter_regular.ttf
           - inter_medium.ttf
           - inter_semibold.ttf

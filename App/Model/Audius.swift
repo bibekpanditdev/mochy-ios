@@ -22,6 +22,10 @@ enum Audius {
         var errorDescription: String? { "The online catalogue answered with an error (\(code))." }
     }
 
+    struct Off: LocalizedError {
+        var errorDescription: String? { Pref.offline.on ? "Offline mode is on." : "Audius is switched off in App Manager." }
+    }
+
     /// The names Audius files its songs under.
     static let genres = ["Pop", "Hip-Hop/Rap", "R&B/Soul", "Electronic", "Lo-Fi", "Rock", "House", "Ambient", "Jazz", "Acoustic",
                          "World", "Latin", "Alternative", "Folk", "Classical", "Metal", "Trap", "Funk", "Devotional", "Soundtrack"]
@@ -69,7 +73,7 @@ enum Audius {
 
     // MARK: Reading
 
-    static func songs(from data: Data) throws -> [Track] { try playable(data).map(\.track) }
+    static func songs(from data: Data) throws -> [Track] { try playable(data).map(\.track).filter { !Pref.hides($0.artist) } }
 
     /// Leaves out songs that are sold or only for followers.
     private static func playable(_ data: Data) throws -> [SongReply] {
@@ -124,13 +128,17 @@ enum Audius {
         var playlist: Playlist { Playlist(id: id, title: playlistName, by: user.name, artwork: artwork?.medium ?? "") }
     }
 
+    /// Whether the settings let the app ask.
+    static var allowed: Bool { Pref.nodeAudius.on && !Pref.offline.on }
+
     private static func get(_ path: String, _ query: [String: String]) async throws -> Data {
+        guard allowed else { throw Off() }
         var parts = URLComponents(string: "https://api.audius.co/v1/\(path)")!
         if !query.isEmpty {
             parts.queryItems = query.map { URLQueryItem(name: $0, value: $1) }
             parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: parts.url!, timeoutInterval: 20))
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: parts.url!, timeoutInterval: Pref.wait))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure(code: status) }
         return data

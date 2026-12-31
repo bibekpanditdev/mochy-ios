@@ -284,8 +284,8 @@ struct SearchView: View {
                 note(message)
                 HStack(spacing: 9) {
                     LightPill(title: "Retry") { model.submit() }
-                    if APIKey.read() == nil {
-                        LightPill(title: "Open Settings") { focused = false; router.tab = .settings; router.paths[.settings] = [.preferences] }
+                    if APIKey.youTube.read() == nil {
+                        LightPill(title: "Open Settings") { focused = false; router.jump(to: .sources) }
                     }
                 }
                 .padding(.horizontal, Theme.pageInset)

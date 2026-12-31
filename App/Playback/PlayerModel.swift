@@ -8,11 +8,13 @@ final class PlayerModel {
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
-    private(set) var rate: Float = 1
+    private(set) var rate = Float(Pref.speed.number)
     /// The speed while a finger holds a skip button.
     private(set) var boost: Float?
     private(set) var sleepAt: Date?
     var problem: String?
+    /// Told in passing, without stopping the user.
+    var notice: String?
     let lyrics: LyricsModel
 
     /// The full player is open.
@@ -39,6 +41,13 @@ final class PlayerModel {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     /// A phone call paused the music, so it may start again afterwards.
     @ObservationIgnored private var interrupted = false
+    /// Turning the volume all the way down paused the music.
+    @ObservationIgnored private var muted = false
+    @ObservationIgnored private var volume: NSKeyValueObservation?
+    @ObservationIgnored private var failures = 0
+    /// How long the current song has been heard, for the listening stats.
+    @ObservationIgnored private var heard: TimeInterval = 0
+    @ObservationIgnored private var heardFrom: Date?
 
     var current: Track? { queue.current?.track }
     var isYouTube: Bool { current?.source == .youtube }
@@ -51,7 +60,7 @@ final class PlayerModel {
     init(library: Library) {
         self.library = library
         lyrics = LyricsModel(library: library)
-        sources = [.file: LocalFileSource(), .youtube: youTube, .audius: stream, .demo: DemoSource()]
+        sources = [.file: stream, .youtube: youTube, .audius: stream, .demo: DemoSource()]
         for source in sources.values {
             source.onEvent = { [weak self, weak source] event in
                 guard let self, let source, self.source === source else { return }
@@ -61,13 +70,16 @@ final class PlayerModel {
         nowPlaying.connect(play: { [weak self] in self?.resume() }, pause: { [weak self] in self?.pause() },
                            next: { [weak self] in self?.next() }, previous: { [weak self] in self?.previous() },
                            seek: { [weak self] in self?.seek(to: $0) })
+        lyrics.changed = { [weak self] _ in if let self, Pref.notificationLyrics.on { self.nowPlaying.update(self) } }
         watchAudioSession()
+        restore()
     }
 
     // MARK: Commands
 
-    func play(_ tracks: [Track], at index: Int = 0, title: String) {
+    func play(_ tracks: [Track], at index: Int = 0, title: String, keepShuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
+        if queue.shuffled, !keepShuffle, !Pref.keepShuffle.on { queue.toggleShuffle() }
         queue.start(tracks, at: index, title: title)
         start()
     }
@@ -75,7 +87,7 @@ final class PlayerModel {
     func shufflePlay(_ tracks: [Track], title: String) {
         guard !tracks.isEmpty else { return }
         if !queue.shuffled { queue.toggleShuffle() }
-        play(tracks, at: Int.random(in: tracks.indices), title: title)
+        play(tracks, at: Int.random(in: tracks.indices), title: title, keepShuffle: true)
     }
 
     func toggle() { isPlaying ? pause() : resume() }
@@ -96,7 +108,7 @@ final class PlayerModel {
 
     func next() {
         guard queue.advance(ended: false) else { return }
-        start()
+        start(fade: Pref.fade.on && Pref.fadeSkips.on ? min(Pref.fadeSeconds.number, 2) : 0)
     }
 
     /// Goes back to the start of the song first, then to the song before it.
@@ -119,6 +131,7 @@ final class PlayerModel {
 
     func setRate(_ rate: Float) {
         self.rate = rate
+        Prefs.shared.set(.speed, Double(rate))
         source?.setRate(rate)
         nowPlaying.update(self)
     }
@@ -176,7 +189,8 @@ final class PlayerModel {
 
     // MARK: Playing
 
-    private func start() {
+    private func start(fade: TimeInterval = 0) {
+        noteListening()
         guard let track = current else { return }
         let next = sources[track.source]
         if source !== next { source?.stop() }
@@ -198,9 +212,60 @@ final class PlayerModel {
             expanded = true
         }
         next.setRate(rate)
-        next.load(track)
+        if fade > 0, let stream = next as? StreamSource { stream.load(track, fade: fade) } else { next.load(track) }
         library.recordPlay(track)
+        Log.write("Playing \(track.source.rawValue) song, \(track.format.isEmpty ? "stream" : track.format)")
         nowPlaying.update(self)
+        saveQueue()
+    }
+
+    /// Writes down how long the last song was heard.
+    private func noteListening() {
+        if let from = heardFrom { heard -= from.timeIntervalSinceNow; heardFrom = isPlaying ? Date() : nil }
+        if heard >= 5, let last = heardTrack { 
+            library.recordListening(last, seconds: min(heard, 4 * 3600))
+            ListenBrainz.submit(last, seconds: heard, at: Date(timeIntervalSinceNow: -heard))
+        }
+        heard = 0
+        heardTrack = current
+    }
+    @ObservationIgnored private var heardTrack: Track?
+
+    // MARK: Between two starts of the app
+
+    private func saveQueue() {
+        guard Pref.saveQueue.on, !library.inMemory else { return }
+        let near = queue.items.dropFirst(max(queue.index - 20, 0)).prefix(200)
+        UserDefaults.standard.set(near.map(\.track.id), forKey: "lastQueue")
+        UserDefaults.standard.set(min(queue.index, 20), forKey: "lastIndex")
+        UserDefaults.standard.set(queue.title, forKey: "lastTitle")
+        library.add(near.map(\.track))
+    }
+
+    /// Brings back the last queue, paused at the start of its song.
+    private func restore() {
+        guard Pref.saveQueue.on, !library.inMemory, let ids = UserDefaults.standard.stringArray(forKey: "lastQueue") else { return }
+        let index = UserDefaults.standard.integer(forKey: "lastIndex")
+        guard ids.indices.contains(index), let now = library.track(ids[index]) else { return }
+        let songs = ids.compactMap(library.track)
+        queue.start(songs, at: songs.firstIndex(of: now) ?? 0, title: UserDefaults.standard.string(forKey: "lastTitle") ?? "")
+        duration = now.duration
+        lyrics.load(now)
+    }
+
+    /// A setting changed that the player must follow at once.
+    func follow(_ pref: Pref) {
+        switch pref {
+        case .speed:
+            let new = Float(pref.number)
+            if new != rate { rate = new; source?.setRate(new); nowPlaying.update(self) }
+        case .equalizer, .eqBands, .eqOutput, .reverb, .reverbRoom, .reverbMix, .eightD, .eightDSpeed, .spatial, .spatialMode, .spatialWidth, .spatialAngle, .mono,
+             .loudness, .loudnessMode, .normalize, .preamp, .keepPitch, .pitch, .volumeCurve, .volumeLimit:
+            stream.soundChanged()
+        case .notificationLyrics: nowPlaying.update(self)
+        case .lrclib, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
+        default: break
+        }
     }
 
     private func pauseIfHidden() {
@@ -213,14 +278,35 @@ final class PlayerModel {
             // A slow embed may start after its view was closed.
             if playing, let source, !source.playsInBackground, !(expanded && active) { return source.pause() }
             isPlaying = playing
+            if playing { failures = 0; if heardFrom == nil { heardFrom = Date() }; if heardTrack == nil { heardTrack = current } }
+            else if let from = heardFrom { heard -= from.timeIntervalSinceNow; heardFrom = nil }
         case .duration(let seconds):
             duration = seconds
             if let current { library.setDuration(seconds, for: current) }
         case .ended:
             isPlaying = false
-            if queue.advance(ended: true) { start() }
+            if queue.advance(ended: true) { start() } else { noteListening() }
+        case .soon:
+            var peek = queue
+            if Pref.preloadNext.on, peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius { stream.prepare(next) }
+        case .nearEnd:
+            var peek = queue
+            guard peek.advance(ended: true), let next = peek.current?.track, next.source == .file || next.source == .audius else { break }
+            queue = peek
+            return start(fade: Pref.fadeSeconds.number)
+        case .moved:
+            if !active, Pref.notificationLyrics.on, let source { lyrics.follow(source.time) }
+            return
         case .failed(let message):
             isPlaying = false
+            failures += 1
+            Log.write("Could not play: \(message)")
+            // Skips a song that won't play, but not through a whole list when the connection is gone.
+            if !Pref.dontSkipOnFailure.on, failures < 3, queue.index + 1 < queue.items.count, queue.advance(ended: false) {
+                notice = message + " Playing the next one."
+                return start()
+            }
+            failures = 0
             problem = message
         }
         updateTicker()
@@ -259,10 +345,22 @@ final class PlayerModel {
             },
             center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
                 let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-                // Headphones pulled out: stop before the speaker takes over.
-                guard reason == .oldDeviceUnavailable else { return }
-                MainActor.assumeIsolated { self?.pause() }
+                MainActor.assumeIsolated {
+                    // Headphones pulled out: stop before the speaker takes over.
+                    if reason == .oldDeviceUnavailable { self?.pause() }
+                    let wireless: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .carAudio]
+                    if reason == .newDeviceAvailable, Pref.resumeOnBluetooth.on, let self, self.current != nil, !self.isPlaying, !self.isYouTube,
+                       AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { wireless.contains($0.portType) }) { self.resume() }
+                }
             },
         ]
+        volume = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+            guard let level = change.newValue else { return }
+            Task { @MainActor in
+                guard let self, Pref.pauseWhenMuted.on, !self.isYouTube else { return }
+                if level == 0, self.isPlaying { self.muted = true; self.pause() }
+                else if level > 0, self.muted { self.muted = false; self.resume() }
+            }
+        }
     }
 }
