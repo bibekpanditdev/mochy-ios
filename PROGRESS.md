@@ -36,13 +36,22 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 ## Step 5: build
 
 - Green: Xcode 16.4, 23 unit tests and 7 screen tests on an iPhone 16 Pro simulator (iOS 18.5), and the unsigned IPA. `gh run list` shows the newest run.
-- The screen tests save 58 pictures as the artifact `screenshots`.
+- The screen tests run on three Macs at once and save their pictures as the artifacts `screenshots-ScreenTests`, `screenshots-SettingsTests` and `screenshots-PlayerTests`.
 - GitHub is often short of arm64 Macs. It drops a job after 15 minutes without one; rerun it with `gh run rerun <id> --failed`. `macos-15-intel` has the same Xcode and simulator but takes over an hour.
 - Player load, measured in the simulator with the unoptimised build: the main thread is 28 to 60 % busy while the player is open, never stuck.
 
 ## Step 6: compare
 
 - Three rounds done, see docs/DIFF.md. Reference frames come from `docs/ui/android/walkthrough.mp4`, on the owner's PC only.
+
+## The full tour (branch `match-recording`)
+
+The owner's second recording shows every page of Mochy 10.6.7. Section 19 of UI_SPEC.md lists what it added, PLAN.md has the checklist.
+
+- Written: the welcome flow, the Mochy tab with its ID card, all of Settings, listening stats, the styles picker with Turntable, iPod, Full video, Bedside and Big clock, the menus, the new Library tabs and moods in Search.
+- Every switch in Settings does something. What an iPhone can't do is dimmed and says why.
+- `Sound.swift` holds the equalizer and effects, `StreamSource.swift` the fades between songs.
+- The app opens at a page with `-place <name>`, for pictures: `-demo -place equalizer`.
 
 ## Tested, and not tested
 
