@@ -14,6 +14,12 @@ Audius holds songs that artists share there themselves, so many chart and film s
 
 Mochy itself takes the sound out of YouTube. This app doesn't: it does not extract, download or cache YouTube streams, and it does not block ads. Lyrics come from [LRCLIB](https://lrclib.net). Playlists, likes and lyrics are stored on the iPhone.
 
+## What is in it
+
+Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles, lyrics, the queue, both song menus, listening stats, and the whole of Settings: Audio Lab with equalizer, effects and transitions, Audio Quality, Customize, Now playing, App Manager, modules, storage and security.
+
+Settings an iPhone can't do, and settings that need downloading or taking the sound out of YouTube, are shown dimmed as in Mochy. A tap on one says why.
+
 ## Build
 
 You need a Mac with Xcode 16 or later, or the GitHub Actions workflow in `.github/workflows/ios.yml`.
@@ -24,13 +30,13 @@ xcodegen generate
 open MochyIOS.xcodeproj
 ```
 
-To run with invented demo songs, start the app with the argument `-demo`. `-empty` starts it with an empty library, and `-fresh` as a new user with online music. None of them touches your saved music.
+To run with invented demo songs, start the app with the argument `-demo`. `-empty` starts it with an empty library, `-fresh` as a new user with online music, and `-welcome` with the welcome pages. None of them touches your saved music. `-place equalizer` opens a settings page at once; the names are in `Place` in `Router.swift`.
 
 The workflow runs the tests, takes a screenshot of every screen and builds an unsigned IPA. [INSTALL.md](INSTALL.md) explains how to put that on an iPhone.
 
 ## YouTube key
 
-Type it in **Settings > Settings > YouTube**. It is stored in the iPhone's Keychain. Do not put a key in this repository.
+Type it on the YouTube source: **Mochy tab > Open settings > Sources > YouTube**. It is stored in the iPhone's Keychain. Do not put a key in this repository.
 
 ## Docs
 
@@ -40,7 +46,7 @@ Type it in **Settings > Settings > YouTube**. It is stored in the iPhone's Keych
 
 ## Credits
 
-The design and the logo come from **Mochy Music** by realidkroo (GPL-3.0). Mochy builds on these GPL-3.0 projects, and their credits stay with it:
+The design, the logo, the icons and the drawings of Mochy's characters come from **Mochy Music** by realidkroo (GPL-3.0). Pictures in Mochy that belong to others were left out, and the logos of music services are plain coloured tiles here. Mochy builds on these GPL-3.0 projects, and their credits stay with it:
 
 - [ViviMusic](https://github.com/vivizzz007/vivi-music) by vivizzz007
 - [Metrolist](https://github.com/MetrolistGroup/Metrolist) by Mostafa Alagamy
@@ -50,7 +56,7 @@ The design and the logo come from **Mochy Music** by realidkroo (GPL-3.0). Mochy
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori
 - [Tryptify](https://github.com/tryptz/Tryptify) by tryptz
 
-The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Online music comes from Audius and belongs to the artists who share it there. The demo songs, artists, lyrics and covers are invented.
+The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 
 ## Licence
 

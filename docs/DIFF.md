@@ -4,24 +4,29 @@ Reference: four screenshots and a screen recording of Mochy on an Android phone.
 
 ## Left out on purpose
 
+These show dimmed, with the reason, where Mochy has them.
+
 | In Mochy | Here |
 | --- | --- |
-| Audio Lab: equalizer, effects, transitions | Not built. The brief is the player, home, search, library, lyrics, queue and settings. |
-| App Manager, Module Manager, Module Store, device integration | Not built. |
-| Streaming order, downloads, Offline tab | Not built. This app does not stream or download from YouTube. |
-| Discord, Last.fm and other accounts | Not built. |
-| Turntable, Bedside, iPod and Full video player styles | Poster, Flagship, Timeline and Lyrics only. |
-| Rotate and Edit player in the player menu | Not built. The style is chosen in Settings. |
-| Socials in the account popup | The popup has Settings and About there instead. |
+| Downloads | Not built. Songs you import from Files are on the iPhone already and fill the Offline tab. |
+| Signing in to Spotify, Apple Music, Tidal, Discord, Last.fm | Not built. A playlist comes in as a .csv file, and listens can go to ListenBrainz. |
+| 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Not built. They need Mochy's own sound engine. |
+| Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |
+| Floating lyrics, own lock screen, transparent icons, app language | An iPhone app can't draw over other apps or replace the lock screen. The app is in English. |
+| Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, LRCLIB and ListenBrainz are built in as modules. |
+| Translated lyrics | The iPhone's own translation opens from the song menu. |
 
 ## Differences inside the screens that exist
 
 | Screen | Difference |
 | --- | --- |
+| Home, Search | Rows, moods and genres come from Audius, so they differ from YouTube Music's. |
 | Poster and lyrics | LRCLIB times lines, not words. The words light up at an estimated pace. |
 | Poster | Words light up as a whole from left to right. Mochy moves single letters. |
-| Timeline and Lyrics | Upright only. The menu also has the queue, which these styles leave out in Mochy. |
-| Poster, Timeline, Lyrics | YouTube songs use Flagship, because the video needs a clear rectangle. |
+| Lyrics | Style 1 lifts the words but doesn't swell held notes, and the lines scroll as one piece. Both need iOS 18. |
+| Player | YouTube songs use Flagship or Full video, because the video needs a clear rectangle. |
+| Styles | "Edit" opens the Now playing settings. Mochy has an editor to drag the parts around. |
+| Local tab | A list of songs. Mochy shows the phone's folders, which an iPhone app can't read. |
 
 ## Rounds
 

@@ -36,8 +36,11 @@ Pick one tool. On Windows they need different versions of iTunes, so don't set u
 ## 4. First run
 
 - **Online music:** Home and Search have songs from Audius straight away. Nothing to set up.
-- **Your own music:** open **Library**, tap **Import music** and choose files. MP3, AAC, ALAC, FLAC, WAV and AIFF should work. DRM-protected files don't.
-- **YouTube:** needs your own free API key. Open **Settings > Settings > YouTube** and follow the link there. YouTube songs play only while their video is on screen.
+- **Your own music:** open **Library > Local** and choose files or a whole folder. MP3, AAC, ALAC, FLAC, WAV and AIFF should work. DRM-protected files don't.
+- **YouTube:** needs your own free API key. Open the **Mochy tab > Open settings > Sources > YouTube** and follow the link there. YouTube songs play only while their video is on screen.
+
+- **A playlist from Spotify, YouTube Music, Apple Music or Tidal:** save it as a .csv file, for example with TuneMyMusic, then open **Library > Imported**. Songs that Audius doesn't have stay out, and the app says how many.
+- **An update:** drag the new IPA into Sideloadly and press **Start** again. It goes over the old app and keeps your music, playlists and settings.
 
 ## If something goes wrong
 
