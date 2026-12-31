@@ -382,6 +382,8 @@ struct PlayerSheet: View {
                     show(pageProgress < 0.7 || velocity.height > 600 ? nil : page)
                 } else if !player.expanded, !Pref.followFinger.on {
                     if value.translation.height < -40 { player.expanded = true }
+                } else if player.expanded, value.translation.height < -60 {
+                    show(.lyrics)
                 } else if follows(value) {
                     let open = abs(velocity.height) > 500 ? velocity.height < 0 : progress > 0.5
                     settle(open)

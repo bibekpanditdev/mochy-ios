@@ -276,6 +276,10 @@ final class SettingsAndPlayerTests: ScreenCase {
         tap("card-deck"); shot("queue", after: 2)
         tap("player-handle"); shot("player-after-queue")
 
+        // A swipe up brings the lyrics, the handle goes back.
+        drag(CGVector(dx: 0.4, dy: 0.6), CGVector(dx: 0.4, dy: 0.3))
+        XCTAssertTrue(app.buttons["Back to the player"].waitForExistence(timeout: 3)); tap("player-handle"); Thread.sleep(forTimeInterval: 1)
+
         // Swipe the cover for the next song, then pull the player down.
         drag(CGVector(dx: 0.8, dy: 0.3), CGVector(dx: 0.2, dy: 0.3)); shot("player-next-song", after: 2)
         drag(CGVector(dx: 0.5, dy: 0.3), CGVector(dx: 0.5, dy: 0.95))
