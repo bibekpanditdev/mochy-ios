@@ -1,3 +1,4 @@
+import MediaPlayer
 import XCTest
 @testable import MochyIOS
 
@@ -166,5 +167,27 @@ final class LyricsTests: XCTestCase {
         let long = String(repeating: "गीत", count: 400)
         let state = SungLine.ContentState(title: Island.cut(long, 200), artist: Island.cut(long, 150), line: Island.cut(long, 450), piece: Island.cut(long, 100), cover: cover)
         XCTAssertLessThan(try JSONEncoder().encode(state).count, 4000)
+    }
+
+    /// iOS's own music display is what stays right for every song, because it takes changes while the app plays behind others.
+    @MainActor func testTheMusicDisplaySaysTheSungLine() async throws {
+        Prefs.shared.set(.islandLyrics, true)
+        defer { Prefs.shared.set(.islandLyrics, false) }
+        let library = Library(inMemory: true), song = Track(id: "island-1", title: "Harbor", artist: "Ada", duration: 60, source: .demo)
+        library.add([song])
+        library.setLyrics("[00:00.00]First line\n[00:30.00]Second line\n[00:50.00]", for: song.id)
+        let player = PlayerModel(library: library)
+        func said() -> [String?] { [MPMediaItemPropertyTitle, MPMediaItemPropertyArtist].map { MPNowPlayingInfoCenter.default().nowPlayingInfo?[$0] as? String } }
+        player.play([song], title: "")
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(said(), ["First line", "Harbor - Ada"])
+        // The app is behind others now.
+        player.active = false
+        player.seek(to: 31)
+        player.lyrics.follow(31)
+        XCTAssertEqual(said(), ["Second line", "Harbor - Ada"])
+        player.lyrics.follow(51)
+        XCTAssertEqual(said(), ["Harbor", "Ada"])
+        player.pause()
     }
 }

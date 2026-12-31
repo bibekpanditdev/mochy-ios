@@ -79,7 +79,7 @@ final class PlayerModel {
         nowPlaying.connect(play: { [weak self] in self?.resume() }, pause: { [weak self] in self?.pause() },
                            next: { [weak self] in self?.next() }, previous: { [weak self] in self?.previous() },
                            seek: { [weak self] in self?.seek(to: $0) })
-        lyrics.changed = { [weak self] _ in if let self, Pref.notificationLyrics.on { self.nowPlaying.update(self) } }
+        lyrics.changed = { [weak self] _ in if let self, Pref.notificationLyrics.on || Pref.islandLyrics.on { self.nowPlaying.update(self) } }
         FloatingLyrics.shared.bind(player: self)
         watchAudioSession()
         restore()
@@ -362,6 +362,7 @@ final class PlayerModel {
         case .notificationLyrics: nowPlaying.update(self)
         case .islandLyrics, .lockScreenStyle:
             island.update(self)
+            nowPlaying.update(self)
             if pref == .islandLyrics, pref.on, !Island.allowed { notice = "Turn on Live Activities for Mochy in the iPhone's Settings, so the lyrics can show on the island." }
         case .floatingLyrics:
             FloatingLyrics.shared.preferenceChanged()
