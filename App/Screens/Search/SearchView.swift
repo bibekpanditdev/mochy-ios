@@ -169,12 +169,19 @@ struct SearchView: View {
     @ViewBuilder private var results: some View {
         let mine = library.search(model.text)
         let known = Set(mine.map(\.id))
-        let songs = mine + model.found.songs.filter { !known.contains($0.id) }
+        // The order of the sources on Audio Quality.
+        let order = Prefs.shared.list(.sourceOrder), online = order.contains("Audius") ? model.found.songs.filter { !known.contains($0.id) } : []
+        let onlineFirst = (order.firstIndex(of: "Audius") ?? 9) < (order.firstIndex(of: "Your files") ?? 0)
+        let songs = onlineFirst ? online + mine : mine + online
         let artists = library.artists.filter { $0.name.localizedStandardContains(model.text) }
         let albums = library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(model.text) }
         let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
 
         chips
+        if order.first == "YouTube", shows(.youTube) {
+            header("YouTube", rule: false)
+            youTube
+        }
         if filter == .all, let top = songs.first {
             header("Top Results", rule: false)
             TopResult(track: top) { focused = false; player.play(songs, title: "Search") }
@@ -223,7 +230,7 @@ struct SearchView: View {
                 }
             }
         }
-        if shows(.youTube) {
+        if shows(.youTube), order.first != "YouTube", order.contains("YouTube") {
             header("YouTube", rule: filter == .all && !songs.isEmpty)
             youTube
         } else if !model.looking, model.problem == nil, isEmpty(songs.count, artists.count + model.found.artists.count, albums.count, playlists.count + model.found.playlists.count) {
@@ -339,14 +346,14 @@ struct MoodTile: View {
                         .padding(.leading, 14).padding(.trailing, 70)
                 }
                 .frame(height: 76)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner(14)))
         }
         .buttonStyle(PressBounce(scale: 0.96))
         .accessibilityIdentifier("genre-\(title)")
     }
 
     private func layer(_ cover: Cover, _ size: CGFloat, _ angle: Double) -> some View {
-        CoverImage(cover).frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 9))
+        CoverImage(cover).frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: Theme.corner(9)))
             .rotationEffect(.degrees(angle))
             .shadow(color: .black.opacity(0.3), radius: 5)
     }
@@ -359,7 +366,7 @@ struct TopResult: View {
     var body: some View {
         Button { Haptic.tap(); play() } label: {
             VStack(alignment: .leading, spacing: 0) {
-                CoverImage(track.cover).frame(width: 108, height: 108).clipShape(RoundedRectangle(cornerRadius: 8))
+                CoverImage(track.cover).frame(width: 108, height: 108).clipShape(RoundedRectangle(cornerRadius: Theme.corner(8)))
                 Spacer(minLength: 0)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

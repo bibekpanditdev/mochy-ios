@@ -98,7 +98,14 @@ struct SongMenu: View {
             MenuCard("download", "Download", why: noDownload)
             ShareCard(item: link)
         }
-        .padding(.bottom, 8)
+        elsewhere.padding(.bottom, 8)
+    }
+
+    /// A page that opens the song in whatever music app the other person has.
+    @ViewBuilder private var elsewhere: some View {
+        if prefs.on(.shareLinks), let link, let page = URL(string: "https://song.link/" + link.absoluteString) {
+            ShareLink(item: page) { MenuRow(icon: "link", title: "Share to streaming apps") }.buttonStyle(PressBounce(scale: 0.97))
+        }
     }
 
     @ViewBuilder private var video: some View {
@@ -144,6 +151,7 @@ struct SongMenu: View {
         }
         MenuButton("playlist_add", "Add to playlist") { page = .playlists }
         ShareCard(item: link, card: false)
+        elsewhere
         if let album = track.albumID, library.albums.contains(where: { $0.id == album }) {
             MenuButton("album", "View album") { go(.album(album)) }
         }

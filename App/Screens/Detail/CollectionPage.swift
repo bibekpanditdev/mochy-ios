@@ -34,7 +34,13 @@ struct CollectionPage: View {
         var id: String { rawValue }
     }
 
-    private var headerHeight: CGFloat { screen.size.height * 0.6 }
+    /// Flow, Classic or Minimal. Numbers: ui/component/detail/PlaylistDetail.kt.
+    private var look: String { Prefs.shared.text(.playlistStyle) }
+    private var framed: CGFloat { min(screen.size.width * 0.72, 340) }
+    private var headerHeight: CGFloat {
+        let text: CGFloat = screen.top + 198
+        return look == "Classic" ? text + framed + 22 : look == "Minimal" ? text : screen.size.height * 0.6
+    }
     private var shown: [Track] {
         let found = text.isEmpty ? tracks : tracks.filter { "\($0.title) \($0.artist)".localizedStandardContains(text) }
         switch sort {
@@ -48,7 +54,7 @@ struct CollectionPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                header
+                if look == "Classic" || look == "Minimal" { compactHeader } else { header }
                 if searching {
                     SearchField(prompt: "Search in \(title)", text: $text, focused: $focused)
                         .padding(.horizontal, Theme.pageInset).padding(.bottom, 14)
@@ -63,8 +69,8 @@ struct CollectionPage: View {
         .clearsBars()
         .scrollDismissesKeyboard(.immediately)
         .ignoresSafeArea(edges: .top)
-        .background { pageColor.ignoresSafeArea() }
-        .overlay(alignment: .top) { TopFade(color: colors.page).opacity(scrolled ? 1 : 0) }
+        .background { backdrop.ignoresSafeArea() }
+        .overlay(alignment: .top) { TopFade(color: look == "Minimal" ? .black : colors.page).opacity(scrolled ? 1 : 0) }
         .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? cover : nil).padding(.leading, 19).padding(.top, 6) }
         .overlay(alignment: .topTrailing) { more }
         .task(id: cover) {
@@ -77,8 +83,35 @@ struct CollectionPage: View {
         colors.page.overlay(.black.opacity(0.12)).animation(.easeInOut(duration: 0.4), value: colors)
     }
 
+    @ViewBuilder private var backdrop: some View {
+        if look == "Minimal" {
+            Color.black.overlay {
+                pageColor.mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.86), location: 0.34),
+                                                      .init(color: .black.opacity(0.18), location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            }
+        } else { pageColor }
+    }
+
+    /// Classic stands the cover in a frame before its own blur, Minimal leaves it out.
+    private var compactHeader: some View {
+        VStack(spacing: 0) {
+            if look == "Classic" {
+                CoverImage(cover, large: true).frame(width: framed, height: framed).clipShape(RoundedRectangle(cornerRadius: Theme.cardCorner)).padding(.bottom, 22)
+            }
+            headerText.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, screen.top + 78)
+        .background(alignment: .top) {
+            if look == "Classic" {
+                CoverImage(cover).frame(width: screen.size.width, height: headerHeight).blur(radius: 40, opaque: true)
+                    .mask(LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0), .init(color: .clear, location: 0.95)], startPoint: .top, endPoint: .bottom))
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
     private var header: some View {
-        let height = headerHeight, still = reduceMotion
+        let height = headerHeight, still = reduceMotion, soft = Prefs.shared.on(.elementBlur)
         return CoverImage(cover, large: true)
             .frame(width: screen.size.width, height: height)
             .overlay {
@@ -89,7 +122,7 @@ struct CollectionPage: View {
                 return content
                     .scaleEffect(y > 0 ? 1 + y / height : 1, anchor: .bottom)
                     .offset(y: y < 0 && !still ? -y * 0.2 : 0)
-                    .blur(radius: y < 0 && !still ? min(-y / height * 14, 14) : 0)
+                    .blur(radius: y < 0 && !still && soft ? min(-y / height * 14, 14) : 0)
             }
             // The cover lags behind while scrolling and must not show under the songs. Above, it may stretch when pulled down.
             .mask(alignment: .bottom) { Rectangle().padding(.top, -height) }
@@ -106,7 +139,7 @@ struct CollectionPage: View {
     private var headerText: some View {
         let playing = player.isPlaying && player.queue.title == title
         return VStack(alignment: .leading, spacing: 0) {
-            Text(title).type(24, .bold, em: -0.06).lineLimit(2).accessibilityAddTraits(.isHeader)
+            Text(title).type(look == "Minimal" ? 32 : 24, .bold, em: -0.06).lineLimit(2).accessibilityAddTraits(.isHeader)
             if !creators.isEmpty {
                 Text(creators).type(15, .bold, em: -0.04).foregroundStyle(.white.opacity(0.86)).lineLimit(1).padding(.top, 2)
             }

@@ -17,9 +17,13 @@ defaults:
 
 jobs:
   test:
-    name: Tests and screenshots
+    name: Tests and screenshots (${{ matrix.part }})
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ScreenTests, SettingsAndPlayerTests]
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen && xcodegen generate
@@ -40,6 +44,7 @@ jobs:
           xcodebuild build-for-testing -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
       - name: Unit tests
+        if: matrix.part == 'ScreenTests'
         run: |
           xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
             -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSTests \
@@ -52,17 +57,17 @@ jobs:
           xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project MochyIOS.xcodeproj -scheme MochyIOS \
-            -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests \
+            -destination "$DEVICE" -derivedDataPath build -only-testing:MochyIOSUITests/${{ matrix.part }} \
             -parallel-testing-enabled NO -resultBundlePath ui.xcresult | xcbeautify --renderer github-actions
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.part }}
           path: shots
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-reports
+          name: test-reports-${{ matrix.part }}
           path: "*.xcresult"
           retention-days: 7
 

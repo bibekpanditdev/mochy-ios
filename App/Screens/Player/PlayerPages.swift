@@ -109,7 +109,7 @@ struct LyricsPage: View {
                         // Scrolling goes to these marks, because a line's own height would move it.
                         Color.clear.frame(height: 0).id(line.id)
                         LyricRow(line: line, next: lines.indices.contains(line.id + 1) ? lines[line.id + 1].time : player.duration,
-                                 words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing, tint: tint)
+                                 words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing, tint: Prefs.shared.on(.softLight) ? tint : nil)
                             .onTapGesture {
                                 browsing = false
                                 touches += 1
@@ -154,6 +154,16 @@ struct LyricsPage: View {
     }
 }
 
+/// Mochy's four ways to light up a line.
+enum LyricStyle: String {
+    case motion = "Style 1", wave = "Style 2", boring = "Boring", plain = "Plain"
+    /// Words rise into place as they are sung.
+    var rises: Bool { self == .motion || self == .boring }
+    /// With blur and glow.
+    var shaded: Bool { self == .motion || self == .wave }
+}
+
+/// shortcut: held notes don't swell and lines don't follow each other in a cascade, use a TextRenderer once the app needs iOS 18.
 struct LyricRow: View {
     let line: LyricLine
     let next: TimeInterval
@@ -161,26 +171,31 @@ struct LyricRow: View {
     /// 0 is the line being sung, 1 the one after it.
     let distance: Int
     let sharp: Bool
-    /// Mochy sets waiting lines in soft light. This is what white looks like in it.
-    let tint: SIMD3<Double>
+    /// Mochy sets waiting lines in soft light. This is what white looks like in it. Nil with Tinted lyrics off.
+    let tint: SIMD3<Double>?
     @Environment(PlayerModel.self) private var player
+    private var style: LyricStyle { LyricStyle(rawValue: Prefs.shared.text(.lyricsStyle)) ?? .motion }
 
     var body: some View {
+        let style = style, glows = distance == 0 && style.shaded && Prefs.shared.on(.bloom)
         Group {
             if line.text.isEmpty {
                 // A short gap needs no dots.
                 if next - line.time >= 4 { InterludeDots(line: line, next: next, active: distance == 0) } else { Color.clear.frame(height: 0) }
             } else {
-                Group {
-                    if distance == 0 {
-                        // The words light up one after the other.
-                        TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { _ in lit(at: player.now) }
-                    } else {
-                        Text(line.text).foregroundStyle(Color(tint))
+                VStack(alignment: .leading, spacing: 3) {
+                    Group {
+                        if distance == 0 {
+                            TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { _ in lit(at: player.now, rises: style.rises) }
+                        } else {
+                            Text(line.text).foregroundStyle(tint.map { Color($0) } ?? .white)
+                        }
                     }
+                    .type(32, .bold, em: -0.045)
+                    .lineSpacing(1)
+                    .shadow(color: .white.opacity(glows ? 0.3 : 0), radius: 9)
+                    if let under = line.under { Text(under).type(17, .semibold, em: -0.03).opacity(0.72) }
                 }
-                .type(32, .bold, em: -0.045)
-                .lineSpacing(1)
                 .padding(.vertical, 16)
             }
         }
@@ -188,7 +203,7 @@ struct LyricRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(opacity)
         .scaleEffect(scale, anchor: .leading)
-        .blur(radius: sharp ? 0 : [0, 1.2, 2.7][min(abs(distance), 2)])
+        .softBlur(sharp || !style.shaded ? 0 : [0, 1.2, 2.7][min(abs(distance), 2)])
         .padding(.horizontal, 36)
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.42), value: distance)
@@ -197,14 +212,31 @@ struct LyricRow: View {
         .accessibilityHidden(line.text.isEmpty)
     }
 
-    private func lit(at time: TimeInterval) -> Text {
+    private func lit(at time: TimeInterval, rises: Bool) -> Text {
         words.enumerated().reduce(Text("")) { text, item in
-            let word = Text((item.offset == 0 ? "" : " ") + item.element.text)
-            // Words still to come are the tint with a little white in it.
-            let light = 0.22 + 0.78 * item.element.sung(time)
-            let ink: SIMD3<Double> = tint + (SIMD3<Double>(repeating: 1) - tint) * light
-            return text + word.foregroundStyle(Color(ink))
+            let sung = item.element.sung(time)
+            let low: CGFloat = rises ? 3 * (1 - smoothstep(0, 1, CGFloat(sung))) : 0
+            return text + Text(item.offset == 0 ? "" : " ") + letters(item.element.text, sung).baselineOffset(-low)
         }
+    }
+
+    /// The light runs through the word letter by letter. In scripts that join their letters, such as Arabic and Hindi, the word lights up as one.
+    private func letters(_ word: String, _ sung: Double) -> Text {
+        let joined = word.unicodeScalars.contains { (0x0590...0x1FFF).contains($0.value) }
+        guard sung > 0, sung < 1, !joined else { return Text(word).foregroundStyle(ink(sung)) }
+        let edge = sung * Double(word.count + 2)
+        return word.enumerated().reduce(Text("")) { text, letter in
+            let light = min(max((edge - Double(letter.offset)) / 2, 0), 1)
+            return text + Text(String(letter.element)).foregroundStyle(ink(light))
+        }
+    }
+
+    /// Words still to come are the tint with a little white in it.
+    private func ink(_ sung: Double) -> Color {
+        guard let tint else { return .white.opacity(0.36 + 0.64 * sung) }
+        let light = 0.22 + 0.78 * sung
+        let ink: SIMD3<Double> = tint + (SIMD3<Double>(repeating: 1) - tint) * light
+        return Color(ink)
     }
 
     private var opacity: Double { distance == 0 ? 1 : distance == 1 ? 0.6 : distance < 0 ? 0.29 : 0.46 }
@@ -246,11 +278,53 @@ struct QueuePage: View {
     @Binding var controlsHidden: Bool
     let bottom: CGFloat
     @Environment(PlayerModel.self) private var player
+    @Environment(SearchModel.self) private var search
+    @State private var choosing = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            if Prefs.shared.on(.queueMoods), search.online, Audius.allowed { moods }
+            list
+        }
+    }
+
+    /// Other songs for the rest of the queue. The one that is playing goes on. Source: QueueScreen.kt.
+    private var moods: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Audius.moods, id: \.name) { mood in
+                    let on = player.queue.title == mood.name
+                    Button { Haptic.tick(); Task { await choose(mood.name, mood.word) } } label: {
+                        Text(mood.name).type(12.5, on ? .bold : .semibold, em: -0.016).foregroundStyle(on ? Color.black : Color.white.opacity(0.88)).lineLimit(1)
+                            .padding(.horizontal, 13).frame(height: 30)
+                            .background(on ? Color.white : Color.white.opacity(0.14), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressBounce(scale: 0.95)).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .contentMargins(.horizontal, 36, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .frame(height: 30).padding(.bottom, 8)
+        .disabled(choosing).opacity(choosing ? 0.5 : 1)
+    }
+
+    private func choose(_ name: String, _ word: String) async {
+        choosing = true
+        defer { choosing = false }
+        do {
+            let playing = player.current?.id
+            let songs = try await Audius.songs(mood: word).filter { $0.id != playing }.shuffled()
+            guard !songs.isEmpty else { player.notice = "No songs for this mood"; return }
+            player.editQueue { $0.follow(with: songs, title: name) }
+        } catch { player.notice = error.localizedDescription }
+    }
+
+    private var list: some View {
         let queue = player.queue
         let manual = queue.upcoming.prefix { $0.manual }
-        List {
+        return List {
             if !queue.history.isEmpty {
                 header("History") {
                     Button("Clear") { player.editQueue { $0.clearHistory() } }
@@ -332,7 +406,7 @@ struct QueuePage: View {
                 CoverImage(item.track.cover)
                     .overlay { if playing { PlayingBars(playing: player.isPlaying) } }
                     .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner(8)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.track.title).type(15, .semibold, em: -0.03).lineLimit(1)
                     Text(item.track.artist).type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).lineLimit(1)

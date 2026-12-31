@@ -50,11 +50,20 @@ enum ImportedMusic {
                               duration: player.duration, source: .file, location: copy.lastPathComponent,
                               format: ext.uppercased())
             try await readTags(AVURLAsset(url: copy), into: &track)
+            if Pref.autoMetadata.on, track.artist == "Unknown artist", let named = named(track.title) { (track.artist, track.title) = named }
             return track
         } catch {
             if isNew { try? files.removeItem(at: copy) }
             throw error
         }
+    }
+
+    /// Files without tags are often called "Artist - Title".
+    static func named(_ file: String) -> (artist: String, title: String)? {
+        guard let dash = file.range(of: " - ") else { return nil }
+        let artist = file[..<dash.lowerBound].trimmingCharacters(in: .whitespaces), title = file[dash.upperBound...].trimmingCharacters(in: .whitespaces)
+        // "01 - Title" has a number in front, not a name.
+        return artist.isEmpty || title.isEmpty || Int(artist) != nil ? nil : (artist, title)
     }
 
     private static func readTags(_ asset: AVURLAsset, into track: inout Track) async throws {

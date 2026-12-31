@@ -34,12 +34,12 @@ final class AppModel {
     let search: SearchModel
     let discover: Discover
 
-    /// `-demo` starts with invented songs, `-empty` with none, both without online music. `-fresh` is a new user's first start.
+    /// `-demo` starts with invented songs, `-empty` with none, both without online music. `-fresh` is a new user's start after the welcome pages, `-welcome` shows those too.
     /// All three keep everything in memory.
     init(arguments: [String]) {
         let demo = arguments.contains("-demo")
         let offline = demo || arguments.contains("-empty")
-        library = Library(inMemory: offline || arguments.contains("-fresh"))
+        library = Library(inMemory: offline || arguments.contains("-fresh") || arguments.contains("-welcome"))
         if demo { DemoData.fill(library) }
         // A test's settings must not depend on the test before it.
         if library.inMemory { Pref.forget() }
@@ -48,7 +48,13 @@ final class AppModel {
         discover = Discover(enabled: !offline)
         // Someone who already has music here knows the app. Tests ask for the pages by name.
         router.welcome = arguments.contains("-welcome") || (!library.inMemory && !Pref.welcomed.on && library.tracks.isEmpty)
+        // `-place equalizer` opens a settings page at once, for the screen tests.
+        if let name = UserDefaults.standard.string(forKey: "place"), let place = Place(rawValue: name) { router.jump(to: place) }
         Log.start()
+        if Pref.preloadArt.on {
+            let covers = (library.recent.prefix(12) + library.mostPlayed.prefix(12)).map(\.cover)
+            Task { for cover in covers { _ = await Artwork.colors(cover) } }
+        }
         Prefs.shared.changed = { [player, discover] pref in
             player.follow(pref)
             if pref == .offline || pref == .nodeAudius { discover.sourceChanged() }

@@ -351,7 +351,7 @@ struct PlayerSheet: View {
 
     /// Up and down opens and closes. Sideways changes the song.
     private var sheetDrag: some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
                 guard !seeking else { return }
                 let x = value.translation.width, y = value.translation.height
@@ -362,7 +362,7 @@ struct PlayerSheet: View {
                     if turntable { turnRecord(x) } else { swipe = x }
                 } else if page != nil {
                     pageProgress = 1 - min(max(y / 400, 0), 1)
-                } else {
+                } else if follows(value) {
                     let travel = metrics.mini.minY
                     progress = min(max((player.expanded ? 1 : 0) - y / travel, 0), 1)
                 }
@@ -380,12 +380,19 @@ struct PlayerSheet: View {
                     finishSwipe(commit ? (swipe < 0 ? 1 : -1) : 0)
                 } else if page != nil {
                     show(pageProgress < 0.7 || velocity.height > 600 ? nil : page)
-                } else {
+                } else if !player.expanded, !Pref.followFinger.on {
+                    if value.translation.height < -40 { player.expanded = true }
+                } else if follows(value) {
                     let open = abs(velocity.height) > 500 ? velocity.height < 0 : progress > 0.5
                     settle(open)
                     if player.expanded != open { player.expanded = open }
                 }
             }
+    }
+
+    /// The open player comes down with a swipe on its upper half, or anywhere when the user asked for that.
+    private func follows(_ value: DragGesture.Value) -> Bool {
+        player.expanded ? Pref.swipeDown.on || value.startLocation.y < screen.size.height * 0.5 : Pref.followFinger.on
     }
 
     private func turnRecord(_ x: CGFloat) {

@@ -52,7 +52,11 @@ final class LyricsModel {
 
     private func show(_ text: String) {
         let early = track.map { library.lyricsOffset(for: $0.id) } ?? 0
-        let lines = LRC.parse(text).map { LyricLine(id: $0.id, time: $0.time - early, text: $0.text) }
+        let japanese = Romanised.isJapanese(text), first = Pref.romanizeMain.on
+        let lines = LRC.parse(text).map { line in
+            let latin = Pref.romanize.on ? Romanised.line(line.text, japanese: japanese) : nil
+            return LyricLine(id: line.id, time: line.time - early, text: first ? latin ?? line.text : line.text, under: latin.map { first ? line.text : $0 })
+        }
         script = LyricScript(lines)
         state = !lines.isEmpty ? .synced(lines) : text.isEmpty ? .none : .plain(text)
     }

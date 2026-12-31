@@ -54,7 +54,7 @@ final class YouTubeSource: NSObject, MusicSource, WKScriptMessageHandler, WKNavi
     private func startWaiting() {
         guard let id = waiting else { return }
         waiting = nil
-        run("player.loadVideoById('\(id)')")
+        run("player.\(Pref.noAutoplay.on ? "cueVideoById" : "loadVideoById")('\(id)')")
     }
 
     private func loadPage() {
@@ -99,7 +99,8 @@ final class YouTubeSource: NSObject, MusicSource, WKScriptMessageHandler, WKNavi
             switch state {
             case 0: onEvent?(.ended)
             case 1: onEvent?(.playing(true))
-            case 2: onEvent?(.playing(false))
+            // 5 is a video that waits for its play button.
+            case 2, 5: onEvent?(.playing(false))
             default: break
             }
         }

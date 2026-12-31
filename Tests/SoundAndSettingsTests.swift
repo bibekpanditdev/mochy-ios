@@ -1,0 +1,195 @@
+import SwiftUI
+import XCTest
+@testable import MochyIOS
+
+@MainActor
+final class SoundAndSettingsTests: XCTestCase {
+    private func song(_ title: String, _ artist: String = "Ada", id: String? = nil, source: SourceKind = .audius) -> Track {
+        Track(id: id ?? title, title: title, artist: artist, duration: 200, source: source)
+    }
+
+    // MARK: Sound
+
+    func testABandChangesOnlyItsOwnPitch() {
+        let filter = Biquad(Band(frequency: 1000, gain: 6), rate: 44100)
+        XCTAssertEqual(filter.gain(at: 1000, rate: 44100), 6, accuracy: 0.01)
+        XCTAssertEqual(filter.gain(at: 60, rate: 44100), 0, accuracy: 0.2)
+        XCTAssertEqual(Biquad(Band(kind: .low, frequency: 200, gain: -8), rate: 48000).gain(at: 20, rate: 48000), -8, accuracy: 0.2)
+        XCTAssertEqual(Biquad(Band(kind: .high, frequency: 4000, gain: 5), rate: 48000).gain(at: 18000, rate: 48000), 5, accuracy: 0.3)
+    }
+
+    /// Runs one second of a quiet tone through the Audio Lab and compares its loudness.
+    private func louder(_ sound: Sound, tone: Double) -> Double {
+        let rate = 44100.0, count = Int(rate)
+        let input = (0..<count).map { Float(0.1 * sin(2 * .pi * tone * Double($0) / rate)) }
+        var left = input, right = input
+        let shaper = SoundShaper(rate: Float(rate))
+        shaper.set(sound)
+        left.withUnsafeMutableBufferPointer { l in right.withUnsafeMutableBufferPointer { r in shaper.run(l.baseAddress!, r.baseAddress!, count: count, step: 1) } }
+        func power(_ samples: [Float]) -> Double { samples[(count / 2)...].reduce(0) { $0 + Double($1 * $1) }.squareRoot() }
+        return power(left) / power(input)
+    }
+
+    func testTheEqualizerReallyChangesTheSound() {
+        XCTAssertEqual(louder(Sound(), tone: 1000), 1, accuracy: 0.0001)
+        XCTAssertEqual(louder(Sound(bands: [Band(frequency: 1000, gain: 6)]), tone: 1000), 1.995, accuracy: 0.05)
+        XCTAssertEqual(louder(Sound(bands: [Band(frequency: 1000, gain: 6)]), tone: 60), 1, accuracy: 0.05)
+    }
+
+    func testNothingInTheLabIsEverTooLoud() {
+        var sound = Sound(bands: Band.standard.map { Band(frequency: $0.frequency, gain: 12) })
+        sound.room = Sound.rooms.last
+        sound.press = Sound.presses.last
+        sound.turn = 8; sound.cross = 0.7; sound.semitones = 5
+        let count = 44100
+        var left = (0..<count).map { Float(sin(Double($0) * 0.06)) }, right = left
+        let shaper = SoundShaper(rate: 44100)
+        shaper.set(sound)
+        left.withUnsafeMutableBufferPointer { l in right.withUnsafeMutableBufferPointer { r in shaper.run(l.baseAddress!, r.baseAddress!, count: count, step: 1) } }
+        XCTAssertTrue((left + right).allSatisfy { $0.isFinite && abs($0) <= 1.0001 })
+    }
+
+    func testAFadeKeepsItsLoudness() {
+        XCTAssertEqual(StreamSource.level(0), 0, accuracy: 0.0001)
+        XCTAssertEqual(StreamSource.level(1), 1, accuracy: 0.0001)
+        for t in stride(from: Float(0), through: 1, by: 0.1) { XCTAssertEqual(pow(StreamSource.level(t), 2) + pow(StreamSource.level(1 - t), 2), 1, accuracy: 0.001) }
+    }
+
+    // MARK: Settings
+
+    func testEverySettingCanBeFound() {
+        XCTAssertEqual(SettingsIndex.search("crossfade zebra").count, 0)
+        XCTAssertEqual(SettingsIndex.search("low shelf").first?.place, .equalizer)
+        XCTAssertTrue(SettingsIndex.search("data saver").contains { $0.place == .appBehaviour })
+        for place in Place.allCases { XCTAssertFalse(SettingsIndex.search(place.title).isEmpty, "\(place.title) can't be found") }
+    }
+
+    // MARK: Bringing music over
+
+    func testReadsPlaylistFiles() throws {
+        let text = "\u{FEFF}Track Name,Artist Name(s),Playlist Name\r\n\"Hello, Goodbye\",\"Ada;Bo\",Mix\r\n\"Say \"\"Yes\"\"\",Cy,\r\n,Nobody,Mix\r\n"
+        let wanted = try XCTUnwrap(SongList.read(text, name: "file"))
+        XCTAssertEqual(wanted, [.init(title: "Hello, Goodbye", artist: "Ada;Bo", list: "Mix"), .init(title: "Say \"Yes\"", artist: "Cy", list: "file")])
+        XCTAssertNil(SongList.read("a,b\n1,2", name: "x"), "no column with titles")
+    }
+
+    func testMatchesOnlyTheRightSong() {
+        let want = SongList.Wanted(title: "Café Nights (Remastered 2011)", artist: "Ada & Bo", list: "")
+        XCTAssertEqual(SongList.match(want, in: [song("Cafe Days"), song("Cafe Nights", "Zed"), song("CAFE NIGHTS", "ada")])?.artist, "ada")
+        XCTAssertNil(SongList.match(want, in: [song("Night Cafe")]))
+    }
+
+    func testABackupBringsEverythingBack() throws {
+        let old = Library(inMemory: true)
+        old.toggleLike(song("a"))
+        let list = old.createPlaylist("Mix", tracks: [song("a"), song("b")], pinned: true)
+        old.add(listens: [Listen(track: "a", date: Date(timeIntervalSince1970: 1_000_000), seconds: 90)])
+        let data = try Backup(old).data()
+
+        let new = Library(inMemory: true)
+        let own = new.createPlaylist("Mine", tracks: [song("z")])
+        let backup = try Backup(data: data)
+        XCTAssertEqual(backup.restore(into: new), 0)
+        XCTAssertEqual(backup.restore(into: new), 0, "twice adds nothing twice")
+        XCTAssertEqual(new.liked.map(\.id), ["a"])
+        XCTAssertEqual(new.playlist(list.id)?.trackIDs, ["a", "b"])
+        XCTAssertEqual(new.playlists.count, 2)
+        XCTAssertNotNil(new.playlist(own.id), "a backup never deletes")
+        XCTAssertEqual(new.listens.count, 1)
+        XCTAssertThrowsError(try Backup(data: Data("{}".utf8)))
+    }
+
+    func testFindsSongsInAFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder.appending(path: "Deep"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["one.mp3", "Deep/two.flac", "cover.jpg"] { try Data([1]).write(to: folder.appending(path: name)) }
+        XCTAssertEqual(Set(ImportedMusic.songs(at: folder).map(\.lastPathComponent)), ["one.mp3", "two.flac"])
+        XCTAssertEqual(ImportedMusic.songs(at: folder.appending(path: "one.mp3")).count, 1)
+    }
+
+    // MARK: Listening
+
+    func testCountsWhatWasHeard() throws {
+        let days = Calendar.current, start = try XCTUnwrap(days.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 9)))
+        let listens = (0..<4).map { Listen(track: "a", date: start.addingTimeInterval(Double($0) * 200), seconds: 190) }
+            + [Listen(track: "b", date: start.addingTimeInterval(86400), seconds: 60), Listen(track: "gone", date: start, seconds: 500)]
+        let stats = ListeningStats(listens, tracks: [song("a"), song("b", "Bo")], range: StatsRange(year: 2026, month: 3), now: start.addingTimeInterval(90 * 86400))
+        XCTAssertEqual(stats.total, 820)
+        XCTAssertEqual(stats.plays, 5)
+        XCTAssertEqual(stats.songs.first?.track.id, "a")
+        XCTAssertEqual(stats.onRepeat?.plays, 4)
+        XCTAssertEqual(stats.streak, 2)
+        XCTAssertEqual(stats.weekdays[0], 760, "2 March 2026 is a Monday")
+        XCTAssertEqual(stats.longestSitting?.seconds, 760)
+        XCTAssertEqual(StatsRange(year: 2026, month: 1).previous, StatsRange(year: 2025, month: 12))
+    }
+
+    func testListenBrainzGetsOnlyRealListens() throws {
+        XCTAssertTrue(ListenBrainz.counts(100, of: 200))
+        XCTAssertFalse(ListenBrainz.counts(99, of: 200))
+        XCTAssertTrue(ListenBrainz.counts(240, of: 3600))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: ListenBrainz.body(song("One"), at: Date(timeIntervalSince1970: 5))) as? [String: Any])
+        let sent = try XCTUnwrap((body["payload"] as? [[String: Any]])?.first)
+        XCTAssertEqual(sent["listened_at"] as? Int, 5)
+        XCTAssertEqual((sent["track_metadata"] as? [String: Any])?["track_name"] as? String, "One")
+    }
+
+    // MARK: Things to touch
+
+    func testTheWheelKnowsItsKeys() {
+        let at = { (x: CGFloat, y: CGFloat) in ClickWheel.key(at: CGPoint(x: x, y: y), size: 200) }
+        XCTAssertEqual(at(100, 100), .middle)
+        XCTAssertEqual(at(100, 15), .menu)
+        XCTAssertEqual(at(185, 100), .next)
+        XCTAssertEqual(at(15, 100), .previous)
+        XCTAssertEqual(at(100, 185), .play)
+    }
+
+    func testTheNeedleFollowsTheSong() {
+        XCTAssertNotEqual(Turntable.start, Turntable.end)
+        for part in [0, 0.25, 0.9, 1] { XCTAssertEqual(Turntable.part(at: Turntable.degrees(at: part)), part, accuracy: 1e-9) }
+        XCTAssertEqual(Turntable.part(at: Turntable.start - (Turntable.end - Turntable.start)), 0, "off the record is the start")
+    }
+
+    func testScratchingClearsTheField() {
+        var scratches = Scratches()
+        XCTAssertEqual(scratches.share, 0)
+        for y in stride(from: CGFloat(0), through: 80, by: 8) { for x in stride(from: CGFloat(0), through: 280, by: 10) { scratches.rub(CGPoint(x: x, y: y), in: CGSize(width: 280, height: 80), brush: 30) } }
+        XCTAssertGreaterThan(scratches.share, 0.95)
+        XCTAssertGreaterThan(IdCardBack.code("12345678901").count, 50)
+    }
+
+    func testAnOffsetStaysWithItsSong() {
+        let library = Library(inMemory: true)
+        library.add([song("a"), song("b")])
+        library.setLyricsOffset(1.5, for: "a")
+        XCTAssertEqual(library.lyricsOffset(for: "a"), 1.5)
+        XCTAssertEqual(library.lyricsOffset(for: "b"), 0)
+    }
+
+    func testRadioKeepsTheSongThatPlays() {
+        var queue = PlayQueue()
+        queue.start([song("a"), song("b"), song("c")], at: 1, title: "Test")
+        queue.follow(with: [song("x"), song("y")], title: "Radio")
+        XCTAssertEqual(queue.items.map(\.track.id), ["a", "b", "x", "y"])
+        XCTAssertEqual(queue.current?.track.id, "b")
+        XCTAssertEqual(queue.title, "Radio")
+    }
+
+    func testRomanisedLines() {
+        XCTAssertEqual(Romanised.line("привет", japanese: false), "privet")
+        XCTAssertEqual(Romanised.line("नमस्ते", japanese: false), "namaste")
+        XCTAssertNil(Romanised.line("Café, naïve, Việt Nam", japanese: false), "Already in Latin letters")
+        XCTAssertNil(Romanised.line("12:30 …", japanese: false))
+        XCTAssertTrue(Romanised.isJapanese("夜に駆ける")); XCTAssertFalse(Romanised.isJapanese("月亮代表我的心"))
+        // 今日 is "kyou" in Japanese and "jin ri" in Chinese.
+        XCTAssertEqual(Romanised.line("今日", japanese: true)?.hasPrefix("ky"), true)
+    }
+
+    func testNamesFromFiles() {
+        XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns")?.artist, "Mira Sol")
+        XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns - Live")?.title, "Paper Lanterns - Live")
+        XCTAssertNil(ImportedMusic.named("01 - Intro")); XCTAssertNil(ImportedMusic.named("Intro")); XCTAssertNil(ImportedMusic.named(" - Intro"))
+    }
+}

@@ -56,6 +56,7 @@ enum Motion {
     static var sheet: Animation { curve(.sheets) }
     static var player: Animation { curve(.player) }
     static var bars: Animation { curve(.bars) }
+    static var letGo: Animation { MotionGroup.taps.preset == nil ? spring(0.38, 520) : curve(.taps) }
     static var tabs: Animation { curve(.tabs) }
     static var fade: Animation { curve(.fades) }
     static var pageOpen: Animation { curve(.pages) }

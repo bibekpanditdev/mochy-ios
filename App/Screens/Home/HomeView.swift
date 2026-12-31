@@ -15,12 +15,13 @@ struct HomeView: View {
         let feed = HomeFeed(library)
         let dial = fullDial(from: feed.dial)
         let pool = library.tracks.filter { $0.source != .youtube } + discover.trending
-        let cards = screen.size.height * 0.6
+        let style = Prefs.shared.text(.homeStyle), compact = style != "Mochyy" && !feed.recent.isEmpty
+        let cards = compact ? 140 : screen.size.height * 0.6
         let heroes = heroes(feed, dial: !dial.isEmpty, random: pool.count >= 4)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    if heroes.isEmpty { nothingYet } else {
+                    if compact { if style == "Hop in" { hopIn(feed) } else { listenNow(feed) } } else if heroes.isEmpty { nothingYet } else {
                         // Starts over when the online songs arrive, because the pages are counted from the middle.
                         HeroCarousel(items: heroes, dial: dial, pool: pool) { summoned = true }.id(heroes.count)
                     }
@@ -60,6 +61,31 @@ struct HomeView: View {
         if random { cards.insert(HomeFeed.Hero(kind: .random, id: "random", label: "", title: "Random plays", cover: .liked, tracks: [], route: nil), at: 1) }
         if dial { cards.insert(HomeFeed.Hero(kind: .speedDial, id: "dial", label: "", title: "Speed Dial", cover: .liked, tracks: [], route: nil), at: 1) }
         return cards
+    }
+
+    private func listenNow(_ feed: HomeFeed) -> some View {
+        var seen = Set<String>()
+        let songs = Array((feed.recent + feed.mostPlayed + feed.forgotten).filter { seen.insert($0.id).inserted }.prefix(18))
+        return CompactTop(title: "Start listening now", covers: songs.prefix(2).map(\.cover)) { TrackGrid(tracks: songs, title: "Start listening now") }
+    }
+
+    /// Four things to go back to, two and two.
+    private func hopIn(_ feed: HomeFeed) -> some View {
+        var seen = Set<String>()
+        let songs: [DialItem] = (feed.recent + feed.mostPlayed).map { DialItem($0) }
+        let lists: [DialItem] = library.playlists.compactMap { list in library.tracks(in: list).first.map { DialItem(list, cover: $0.cover) } }
+        let all: [DialItem] = Array(songs.prefix(2)) + Array(lists.prefix(2)) + songs
+        let items = Array(all.filter { seen.insert($0.id).inserted }.prefix(4))
+        return CompactTop(title: "Hop in", covers: items.prefix(2).map(\.cover)) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                ForEach(items) { item in
+                    HopInCard(item: item) {
+                        if let list = item.playlist { router.open(.playlist(list.id)) } else if let song = item.song { player.play([song], title: song.title) }
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.homeInset)
+        }
     }
 
     private var nothingYet: some View {
@@ -213,6 +239,61 @@ struct HomeView: View {
     }
 }
 
+/// The top of the two smaller home styles: a short list under the glow of its first covers. Source: HomeCompactTop in ui/screens/HomeScreen.kt.
+private struct CompactTop<Content: View>: View {
+    let title: String
+    let covers: [Cover]
+    @ViewBuilder let content: Content
+    @Environment(\.screen) private var screen
+    @State private var glow: [Color] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: title)
+            content
+        }
+        .padding(.top, screen.top + 78).padding(.bottom, 34)
+        .frame(width: screen.size.width, alignment: .leading)
+        .background(alignment: .top) {
+            ZStack {
+                ForEach(Array(glow.enumerated()), id: \.offset) { i, color in
+                    RadialGradient(colors: [color.opacity(0.6), .clear], center: UnitPoint(x: i == 0 ? 0.08 : 0.92, y: 0), startRadius: 0, endRadius: screen.size.width * 0.75)
+                }
+            }
+            .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+            .frame(height: screen.top + 150)
+            .accessibilityHidden(true)
+        }
+        .task(id: covers) {
+            var new: [Color] = []
+            for cover in covers { new.append(await Artwork.colors(cover).page) }
+            withAnimation(.easeInOut(duration: 0.7)) { glow = new }
+        }
+    }
+}
+
+private struct HopInCard: View {
+    let item: DialItem
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: min(Theme.cardCorner * 0.65, 18))
+        Button { Haptic.tap(); action() } label: {
+            HStack(spacing: 0) {
+                CoverImage(item.cover).frame(width: 60, height: 60).clipShape(shape)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).type(13.5, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.94))
+                    Text(item.song?.artist ?? "\(item.playlist?.trackIDs.count ?? 0) songs").type(11, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5))
+                }
+                .lineLimit(1).padding(.horizontal, 11)
+                Spacer(minLength: 0)
+            }
+            .background(Color(hex: 0x1A1A1C), in: shape).contentShape(shape)
+        }
+        .buttonStyle(PressBounce(scale: 0.97))
+    }
+}
+
 /// How far the big cards have scrolled away, 0 to 1. A class, so that scrolling redraws only the bar.
 @MainActor @Observable
 final class HomeScroll {
@@ -229,9 +310,9 @@ private struct HomeTopBar: View {
         HStack {
             ZStack(alignment: .leading) {
                 Image("mochyMark").resizable().scaledToFit().frame(width: 31, height: 34)
-                    .scaleEffect(away ? 0.75 : 1, anchor: .leading).blur(radius: away ? 5 : 0).opacity(away ? 0 : 1)
+                    .scaleEffect(away ? 0.75 : 1, anchor: .leading).softBlur(away ? 5 : 0).opacity(away ? 0 : 1)
                 Text("Home").type(32, .bold, em: -0.06)
-                    .blur(radius: away ? 0 : 5).opacity(away ? 1 : 0)
+                    .softBlur(away ? 0 : 5).opacity(away ? 1 : 0)
             }
             .foregroundStyle(.white)
             .accessibilityElement(children: .ignore)
@@ -248,7 +329,7 @@ private struct HomeTopBar: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0), .init(color: .black.opacity(0.6), location: 0.3),
                                    .init(color: .black.opacity(0.3), location: 0.6), .init(color: .clear, location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .background(.ultraThinMaterial)
+                .background(Prefs.shared.on(.blur) && Prefs.shared.on(.progressiveBlur) ? AnyShapeStyle(Material.ultraThinMaterial) : AnyShapeStyle(Color.clear))
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                 .frame(height: screen.top + 74)
                 .opacity(scroll.progress)

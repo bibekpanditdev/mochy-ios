@@ -196,7 +196,7 @@ private struct SettingsHomeHeader: View {
             }
             .foregroundStyle(.white)
             .padding(.leading, 20)
-            .opacity(Double(1 - t * 1.8)).blur(radius: t * 6).offset(y: screen.top + 14 - t * 40)
+            .opacity(Double(1 - t * 1.8)).softBlur(t * 6).offset(y: screen.top + 14 - t * 40)
             ProfileButton().frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 20).padding(.top, screen.top + 8)
             SearchField(prompt: "Search settings", text: $query, focused: $typing)
                 .padding(.leading, 20).padding(.trailing, mix(20, 72, t))

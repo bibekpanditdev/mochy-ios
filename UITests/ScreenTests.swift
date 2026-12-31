@@ -1,21 +1,29 @@
 import XCTest
 
-/// Walks through the app with demo songs and saves a picture of every screen.
+/// Opens the app with demo songs and saves pictures of its screens.
 /// The workflow passes the folder as TEST_RUNNER_SHOTS; without it the pictures only go into the test report.
-final class ScreenTests: XCTestCase {
-    private var app: XCUIApplication!
+class ScreenCase: XCTestCase {
+    var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
     }
 
-    private func launch(_ argument: String, style: String = "Poster") {
-        app.launchArguments = [argument, "-profileName", "Mochy fan", "-playerStyle", style, "-stillHome", "YES"]
+    func launch(_ argument: String, style: String = "Poster", more: [String] = []) {
+        app.launchArguments = [argument, "-profileName", "Mochy fan", "-playerStyle", style, "-stillHome", "YES"] + more
         app.launch()
     }
 
-    private func shot(_ name: String, after seconds: TimeInterval = 1.2) {
+    /// Plays the demo album and opens the player.
+    func openPlayer(_ style: String) {
+        launch("-demo", style: style)
+        tap("tab-Library"); reveal("category-Albums")
+        reveal("row-Paper Lanterns")
+        tap("play-all"); tap("mini-player")
+    }
+
+    func shot(_ name: String, after seconds: TimeInterval = 1.2) {
         Thread.sleep(forTimeInterval: seconds)
         let picture = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: picture)
@@ -27,10 +35,10 @@ final class ScreenTests: XCTestCase {
         catch { XCTFail("Could not save \(name): \(error)") }
     }
 
-    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+    func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     /// The middle of the element with this name, if that is on the screen.
-    private func place(of id: String) -> CGPoint? {
+    func place(of id: String) -> CGPoint? {
         guard let root = try? app.snapshot() else { return nil }
         func find(_ node: XCUIElementSnapshot) -> CGPoint? {
             let middle = CGPoint(x: node.frame.midX, y: node.frame.midY)
@@ -42,7 +50,7 @@ final class ScreenTests: XCTestCase {
     }
 
     /// Touches the screen where the element is. XCUITest's own tap gives up on views that never stop moving, like the player.
-    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+    func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         guard element(id).waitForExistence(timeout: 8) else { return XCTFail("No \(id) on screen", file: file, line: line) }
         // Off the screen: let XCUITest scroll to it.
         guard let place = place(of: id) else { return element(id).tap() }
@@ -50,17 +58,17 @@ final class ScreenTests: XCTestCase {
     }
 
     /// Seconds into the song, from the seek bar's "1:23 of 3:45".
-    private var position: Int {
+    var position: Int {
         let clock = (element("seek-bar").value as? String ?? "").prefix { $0 != " " }
         return clock.split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }
     }
 
-    private func drag(_ from: CGVector, _ to: CGVector) {
+    func drag(_ from: CGVector, _ to: CGVector) {
         app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
     }
 
     /// Scrolls until the mini player and the tab bar no longer cover the element, then touches it.
-    private func reveal(_ id: String) {
+    func reveal(_ id: String) {
         for _ in 0..<5 {
             if let place = place(of: id), place.y < app.frame.height - 200 { break }
             drag(CGVector(dx: 0.5, dy: 0.7), CGVector(dx: 0.5, dy: 0.4))
@@ -70,11 +78,48 @@ final class ScreenTests: XCTestCase {
     }
 
     /// Swipes Home's cards until this one is in front.
-    private func swipeCards(to id: String) {
+    func swipeCards(to id: String) {
         for _ in 0..<12 where place(of: id) == nil {
             drag(CGVector(dx: 0.85, dy: 0.3), CGVector(dx: 0.1, dy: 0.3))
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+}
+
+/// The welcome pages and the four tabs.
+final class ScreenTests: ScreenCase {
+    /// The very first start, tapped through like a new user would.
+    func testWelcome() {
+        app.launchArguments = ["-welcome", "-stillHome", "YES", "-slowPhone"]
+        app.launch()
+        shot("welcome", after: 4)
+        tap("welcome-hello"); shot("welcome-terms", after: 2)
+        for _ in 0..<12 where !element("terms-agree").isHittable { element("terms").swipeUp(velocity: .fast) }
+        tap("terms-agree"); shot("welcome-terms-read"); tap("welcome-Continue")
+        shot("welcome-before", after: 2); tap("welcome-I'm new to Mochy")
+        shot("welcome-importing", after: 2); tap("welcome-Yes!")
+        shot("welcome-platforms", after: 2); tap("welcome-Spotify"); shot("welcome-spotify", after: 2)
+        if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() } else { drag(CGVector(dx: 0.5, dy: 0.12), CGVector(dx: 0.5, dy: 0.13)) }
+        Thread.sleep(forTimeInterval: 1)
+        tap("welcome-hell nah, go back"); Thread.sleep(forTimeInterval: 1); tap("welcome-Skip")
+        shot("welcome-profile", after: 2)
+        XCTAssertFalse(element("welcome-Next").isEnabled, "A name comes first")
+        tap("profile-name"); element("profile-name").typeText("Mochy fan\n")
+        shot("welcome-profile-named"); tap("welcome-Next")
+        shot("welcome-card", after: 1.6)
+        XCTAssertTrue(element("welcome-no, continue").waitForExistence(timeout: 10)); shot("welcome-warning"); tap("welcome-no, continue")
+        shot("welcome-pack", after: 2); tap("welcome-Continue")
+        shot("welcome-essentials", after: 2); tap("welcome-Continue")
+        shot("tutorial-editor", after: 3)
+        element("tutorial-cover").press(forDuration: 1); shot("tutorial-editor-done", after: 2); tap("welcome-Next")
+        Thread.sleep(forTimeInterval: 3)
+        element("tutorial-cover").swipeLeft(); Thread.sleep(forTimeInterval: 3)
+        shot("tutorial-gestures"); element("tutorial-card").swipeUp(); Thread.sleep(forTimeInterval: 1); tap("welcome-Next")
+        Thread.sleep(forTimeInterval: 3); tap("tutorial-menu"); shot("tutorial-menu", after: 3)
+        tap("tutorial-other"); shot("tutorial-menu-done", after: 2); tap("welcome-Finish")
+        shot("welcome-done", after: 1.5)
+        XCTAssertTrue(element("tab-Home").waitForExistence(timeout: 12))
+        XCTAssertTrue(element("nothing-yet").waitForExistence(timeout: 5)); shot("home-new-user", after: 8)
     }
 
     func testEmptyApp() {
@@ -82,6 +127,7 @@ final class ScreenTests: XCTestCase {
         shot("home-empty", after: 3)
         tap("tab-Search"); shot("search-empty")
         tap("tab-Library"); shot("library-empty")
+        for part in ["Local", "Offline", "History", "Genres", "Imported"] { tap("part-" + part); shot("library-empty-" + part.lowercased()) }
     }
 
     func testBrowsing() {
@@ -104,33 +150,110 @@ final class ScreenTests: XCTestCase {
         element("search-field").typeText("\n"); shot("search-youtube-no-key", after: 2)
 
         tap("tab-Library"); shot("library")
-        tap("part-History"); shot("library-history")
-        tap("part-Genres"); shot("library-genres")
+        app.swipeUp(); shot("library-scrolled"); app.swipeDown()
+        for part in ["Local", "Offline", "History", "Genres", "Imported"] { tap("part-" + part); shot("library-" + part.lowercased()) }
         tap("part-All")
-        tap("category-Songs"); shot("songs"); tap("back")
-        tap("category-Albums"); shot("albums")
+        reveal("category-Songs"); shot("songs"); tap("back")
+        reveal("category-Albums"); shot("albums")
         reveal("row-Paper Lanterns"); shot("album", after: 2)
+        tap("Playlist options"); shot("list-menu", after: 2); app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1)
         app.swipeUp(); shot("album-scrolled")
         tap("back"); tap("back")
-        tap("category-Artists")
+        reveal("category-Artists")
         shot("artists")
         reveal("row-Mira Sol"); shot("artist", after: 2)
         app.swipeUp(); shot("artist-scrolled")
         tap("back"); tap("back")
-        tap("category-Playlists")
+        reveal("category-Playlists")
         shot("playlists")
         reveal("row-Late drive"); shot("playlist", after: 2)
         tap("back"); tap("back")
-        reveal("category-Liked"); shot("liked", after: 2); tap("back")
+        reveal("category-Liked"); shot("liked", after: 2); app.swipeUp(); shot("liked-end"); tap("back")
+    }
 
-        tap("tab-Settings"); shot("settings")
-        tap("tile-Open settings"); shot("settings-preferences"); tap("back")
-        tap("tile-About"); shot("about"); tap("back")
+    /// Mochy's other home and playlist layouts.
+    func testOtherLayouts() {
+        for (home, list) in [("Listen now", "Classic"), ("Hop in", "Minimal")] {
+            launch("-demo", more: ["-homeStyle", home, "-playlistStyle", list])
+            shot("home-" + home.lowercased(), after: 3)
+            tap("tab-Library"); reveal("category-Albums"); reveal("row-Paper Lanterns"); shot("album-" + list.lowercased(), after: 2)
+        }
+    }
+
+    /// A new user's first start, with music from the online catalogue. Needs the network.
+    func testOnlineMusic() {
+        launch("-fresh")
+        XCTAssertTrue(app.staticTexts["Indie & alternative"].firstMatch.waitForExistence(timeout: 30))
+        shot("online-home", after: 8)
+        app.swipeUp(); shot("online-home-scrolled", after: 3)
+        reveal("online-list"); shot("online-playlist", after: 5); tap("back")
+        tap("tab-Search"); shot("online-search")
+        tap("genre-Chill"); shot("online-mood", after: 5)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.exists, "No songs for this mood")
+        tap("back")
+        reveal("genre-Lo-Fi"); shot("online-genre", after: 5); tap("back")
+        app.swipeDown(velocity: .fast)
+        tap("search-field"); element("search-field").typeText("lofi"); shot("online-results", after: 6)
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.tap()
+        tap("mini-player"); shot("online-player", after: 6)
+        XCTAssertEqual(element("play-pause").label, "Pause")
+
+        // The song has to go on while the app is in the background.
+        let before = position
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 20)
+        app.activate()
+        XCTAssertGreaterThan(position - before, 15, "The song stopped in the background")
+
+        tap("player-menu"); tap("menu-Other menu")
+        reveal("menu-View artist"); shot("online-artist", after: 5)
+        tap("tab-Home"); shot("home-continue", after: 2)
+    }
+}
+
+/// Settings, page by page, and every look of the player.
+final class SettingsAndPlayerTests: ScreenCase {
+    func testMochyTab() {
+        launch("-demo")
+        tap("tab-Settings"); shot("mochy")
+        app.swipeUp(); shot("mochy-scrolled"); app.swipeUp(); shot("mochy-end")
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
+        reveal("tile-Open settings"); shot("settings")
+        app.swipeUp(); shot("settings-scrolled"); app.swipeUp(); shot("settings-end")
+        tap("List view"); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); shot("settings-list")
+        tap("search-field"); element("search-field").typeText("blur"); shot("settings-search")
+        tap("found-Blur strength"); shot("settings-found", after: 2)
+    }
+
+    /// Each page as it opens and one screen further down.
+    func testEverySettingsPage() {
+        for place in ["audioLab", "equalizer", "audioFX", "transition", "audioPass", "audioQuality", "playback", "customise", "nowPlaying", "appManager", "appBehaviour", "security", "integrations",
+                      "modules", "sources", "storage", "stats", "socials", "logs", "playground", "imports", "devices", "store", "contributors", "support"] {
+            launch("-demo", more: ["-place", place])
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            shot("set-" + place, after: 2.5)
+            app.swipeUp(); shot("set-" + place + "-2")
+            if ["customise", "appBehaviour", "playback", "contributors", "stats"].contains(place) { app.swipeUp(); shot("set-" + place + "-3"); app.swipeUp(); shot("set-" + place + "-4") }
+        }
+    }
+
+    func testASwitchKeepsItsState() {
+        launch("-demo", more: ["-place", "playback"])
+        let id = "row-Pause music when media is muted"
+        XCTAssertTrue(element(id).waitForExistence(timeout: 8))
+        let before = element(id).value as? String
+        reveal(id); Thread.sleep(forTimeInterval: 0.5)
+        let after = element(id).value as? String
+        XCTAssertNotEqual(before, after)
+        tap("back"); Thread.sleep(forTimeInterval: 1)
+        reveal("tile-playback")
+        XCTAssertTrue(element(id).waitForExistence(timeout: 5))
+        XCTAssertEqual(element(id).value as? String, after, "The switch forgot what it was set to")
     }
 
     func testPlayer() {
         launch("-demo")
-        tap("tab-Library"); tap("category-Albums")
+        tap("tab-Library"); reveal("category-Albums")
         reveal("row-Paper Lanterns")
         tap("play-all"); shot("mini-player", after: 2)
         tap("mini-player"); shot("player", after: 2)
@@ -143,7 +266,9 @@ final class ScreenTests: XCTestCase {
         shot("player-words", after: 6)
         tap("player-menu"); shot("player-menu")
         tap("menu-Other menu"); shot("song-menu", after: 2)
-        app.swipeDown(velocity: .fast)
+        app.swipeUp(); shot("song-menu-2")
+        app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 0.6); app.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1)
 
         tap("player-menu"); tap("menu-Lyrics"); shot("lyrics", after: 2)
         shot("lyrics-controls-hidden", after: 5)
@@ -158,48 +283,28 @@ final class ScreenTests: XCTestCase {
         shot("mini-player-next-song")
     }
 
-    func testFlagshipPlayer() {
-        launch("-demo", style: "Flagship")
-        tap("tab-Library"); tap("category-Albums")
-        reveal("row-Paper Lanterns")
-        tap("play-all"); tap("mini-player"); shot("player-flagship", after: 2)
-        tap("card-deck"); shot("lyrics-flagship", after: 6)
-    }
-
-    func testSplitPlayers() {
-        for style in ["Timeline", "Lyrics"] {
-            launch("-demo", style: style)
-            tap("tab-Library"); tap("category-Albums")
-            reveal("row-Paper Lanterns")
-            tap("play-all"); tap("mini-player"); shot("player-\(style.lowercased())", after: 9)
-            tap("player-menu"); tap("menu-Queue"); shot("queue-\(style.lowercased())", after: 2)
+    func testEveryPlayerStyle() {
+        for style in ["Flagship", "Turntable", "Full video", "iPod", "Bedside", "Big clock", "Timeline", "Lyrics"] {
+            openPlayer(style); shot("player-" + style.lowercased(), after: 8)
             app.terminate()
         }
     }
 
-    /// A new user's first start, with music from the online catalogue. Needs the network.
-    func testOnlineMusic() {
-        launch("-fresh")
-        XCTAssertTrue(app.staticTexts["Trending now"].firstMatch.waitForExistence(timeout: 30))
-        shot("online-home", after: 5)
-        app.swipeUp(); shot("online-home-scrolled", after: 3)
-        reveal("online-list"); shot("online-playlist", after: 5); tap("back")
-        tap("tab-Search"); shot("online-search")
-        tap("genre-Lo-Fi"); shot("online-genre", after: 5); tap("back")
-        tap("search-field"); element("search-field").typeText("lofi"); shot("online-results", after: 6)
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.tap()
-        tap("mini-player"); shot("online-player", after: 6)
-        XCTAssertEqual(element("play-pause").label, "Pause")
+    func testLyricStyles() {
+        for style in ["Style 2", "Boring", "Plain"] {
+            launch("-demo", style: "Flagship", more: ["-lyricsStyle", style, "-softLight", "NO"])
+            tap("tab-Library"); reveal("category-Albums"); reveal("row-Paper Lanterns"); tap("play-all"); tap("mini-player")
+            tap("card-deck"); shot("lyrics-" + style.lowercased(), after: 8)
+        }
+    }
 
-        // The song has to go on while the app is in the background.
-        let before = position
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 20)
-        app.activate()
-        XCTAssertGreaterThan(position - before, 15, "The song stopped in the background")
-
-        tap("player-menu"); tap("menu-Other menu")
-        app.buttons["View artist"].firstMatch.tap(); shot("online-artist", after: 5)
+    func testStylesPicker() {
+        openPlayer("Flagship")
+        tap("card-deck"); shot("lyrics-flagship", after: 6); tap("player-handle"); Thread.sleep(forTimeInterval: 1)
+        tap("player-menu"); tap("menu-Edit player"); shot("styles", after: 2)
+        for i in 2...5 { app.swipeLeft(); shot("styles-\(i)", after: 1.5) }
+        tap("style-set")
+        XCTAssertTrue(element("player-handle").waitForExistence(timeout: 5)); shot("player-from-picker", after: 2)
     }
 
     /// Needs the network. What YouTube shows is not checked, only that the player is on screen with room around it.

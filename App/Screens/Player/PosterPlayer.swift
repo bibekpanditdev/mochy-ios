@@ -172,7 +172,7 @@ struct PlayerMenu: View {
         .buttonStyle(PressBounce(scale: 0.9))
         .accessibilityAddTraits(lit ? .isSelected : [])
         .accessibilityIdentifier("menu-\(title)")
-        .blur(radius: open ? 0 : 8)
+        .softBlur(open ? 0 : 8)
         .scaleEffect(open ? 1 : 0.7)
         .offset(y: open ? 0 : 55)
         .opacity(open ? 1 : 0)
@@ -184,7 +184,7 @@ struct PlayerMenu: View {
 struct FormatBadge: View {
     let track: Track
     var body: some View {
-        if !track.format.isEmpty {
+        if Prefs.shared.on(.formatBadge), !track.format.isEmpty {
             Text(track.format).type(10, .bold, em: 0)
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 5.8)
@@ -286,7 +286,7 @@ private struct PosterLine: View {
                 PosterWord(text: word.text, size: size * scales[i], sung: CGFloat(word.sung(time)),
                            glow: 1 - phase(word.end, 0.45))
                     .scaleEffect(grown, anchor: .topLeading)
-                    .blur(radius: still ? 0 : 8 * (1 - come + go))
+                    .softBlur(still ? 0 : 8 * (1 - come + go))
                     .offset(y: still ? 0 : size * (0.5 * (1 - come) - 0.6 * go))
                     .opacity(come * (1 - go))
                     .layoutValue(key: Grown.self, value: grown)
@@ -316,7 +316,7 @@ private struct PosterWord: View {
                         LinearGradient(stops: [.init(color: .black, location: max(edge - 0.3, 0)), .init(color: .clear, location: min(edge, 1))],
                                        startPoint: .leading, endPoint: .trailing)
                     }
-                    .shadow(color: .white.opacity(0.5 * glow), radius: size * 0.13)
+                    .shadow(color: .white.opacity(Prefs.shared.on(.bloom) ? 0.5 * glow : 0), radius: size * 0.13)
                 }
             }
             .offset(y: size * 0.04 * (1 - smoothstep(0, 1, sung)))

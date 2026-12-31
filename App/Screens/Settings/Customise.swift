@@ -134,7 +134,7 @@ struct CustomiseView: View {
     private var blur: some View {
         let on = prefs.on(.blur)
         return VStack(spacing: 11) {
-            EffectCard(title: "Blur", pref: .blur, width: 104, reset: [.blur, .progressiveBlur, .blurQuality, .blurStrength]) { BlurPreview() } more: {
+            EffectCard(title: "Blur", pref: .blur, width: 104, reset: [.blur, .progressiveBlur, .blurStrength]) { BlurPreview() } more: {
                 VStack(spacing: 8) {
                     Button { Haptic.tick(); prefs.set(.progressiveBlur, !Pref.progressiveBlur.on) } label: {
                         HStack {
@@ -148,8 +148,9 @@ struct CustomiseView: View {
                     .buttonStyle(.plain).accessibilityValue(prefs.on(.progressiveBlur) ? "On" : "Off").accessibilityIdentifier("switch-progressiveBlur")
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Blur quality").type(11, .semibold, em: -0.02)
-                        MiniSegments(names: ["Low", "Medium", "High"], selected: prefs.text(.blurQuality)) { prefs.set(.blurQuality, $0) }
+                        MiniSegments(names: ["Low", "Medium", "High"], selected: "High") { _ in router.say("iPhone always blurs in full quality.") }
                     }
+                    .opacity(0.45)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(Kit.row, in: RoundedRectangle(cornerRadius: 14))
                 }
@@ -1189,12 +1190,12 @@ private struct LyricsPreview: View {
                     let share = i < now ? 1 : i > now ? 0 : ((t - line.1) / (line.2 - line.1))
                     let words = line.0.split(separator: " "), sung = share * Double(words.count)
                     words.enumerated().reduce(Text("")) { text, word in
-                        let lit = style == "Plain" || style == "Boring" ? (i == now ? 1.0 : 0.35) : i < now ? 0.4 : 0.35 + 0.65 * min(max(sung - Double(word.offset), 0), 1)
-                        return text + Text(word.offset == 0 ? "" : " ") + Text(String(word.element)).foregroundStyle(.white.opacity(lit))
+                        let lit = i < now ? 0.4 : 0.35 + 0.65 * min(max(sung - Double(word.offset), 0), 1)
+                        return text + Text(word.offset == 0 ? "" : " ") + Text(String(word.element)).foregroundStyle(.white.opacity(lit)).baselineOffset(LyricStyle(rawValue: style)?.rises == true ? CGFloat(lit - 1) * 2 : 0)
                     }
                     .type(12, .bold, em: -0.03).multilineTextAlignment(i == 2 ? .trailing : .leading)
                     .frame(maxWidth: .infinity, alignment: i == 2 ? .trailing : .leading)
-                    .blur(radius: style != "Plain" && prefs.on(.elementBlur) ? CGFloat(min(abs(i - now), 2)) * 1.1 : 0)
+                    .softBlur(LyricStyle(rawValue: style)?.shaded == true ? CGFloat(min(abs(i - now), 2)) * 1.1 : 0)
                     .scaleEffect(style == "Style 1" && i == now ? 1.04 : 1, anchor: i == 2 ? .trailing : .leading)
                 }
             }

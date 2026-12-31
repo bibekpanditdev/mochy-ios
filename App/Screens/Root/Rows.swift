@@ -41,7 +41,7 @@ struct TrackRow: View {
                     CoverImage(track.cover)
                         .overlay { if current { PlayingBars(playing: player.isPlaying) } }
                         .frame(width: style.cover, height: style.cover)
-                        .clipShape(RoundedRectangle(cornerRadius: style.corner))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.corner(style.corner)))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track.title).type(style.title, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.94)).lineLimit(1)
                         HStack(spacing: 4) {

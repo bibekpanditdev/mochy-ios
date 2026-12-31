@@ -343,7 +343,7 @@ private struct SettingsHeader: View {
             Text(title).type(28, .bold).foregroundStyle(.white).lineLimit(1)
                 .frame(height: 40, alignment: .leading)
                 .scaleEffect(mix(1, 0.64, t), anchor: .leading)
-                .blur(radius: still ? 0 : sin(raw * .pi) * 7)
+                .softBlur(still ? 0 : sin(raw * .pi) * 7)
                 .offset(x: mix(20, 74, t), y: screen.top + mix(64, 12, t))
                 .opacity(dropBar ? 0 : 1)
                 .accessibilityAddTraits(.isHeader)

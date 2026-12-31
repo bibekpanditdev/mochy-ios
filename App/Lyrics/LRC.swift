@@ -5,6 +5,8 @@ struct LyricLine: Identifiable, Hashable {
     let time: TimeInterval
     /// Empty for a break in the singing.
     let text: String
+    /// The same line in the other script, set small below it.
+    var under: String?
 }
 
 enum LRC {

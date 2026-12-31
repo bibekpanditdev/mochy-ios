@@ -97,7 +97,8 @@ final class Router {
     /// Goes to a settings page from anywhere.
     func jump(to place: Place) {
         tab = .settings
-        paths[.settings] = [.settings, .setting(place)]
+        paths[.settings] = place.isSheet ? [.settings] : [.settings, .setting(place)]
+        if place.isSheet { sheet = .place(place) }
     }
 
     func path(_ tab: AppTab) -> Binding<[Route]> {

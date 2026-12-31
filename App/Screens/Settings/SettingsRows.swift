@@ -43,7 +43,7 @@ enum SettingsRows {
                 ]),
                 RowSection(title: "Streaming Link Resolver", rows: [
                     .toggle("Share to streaming apps", "link", .shareLinks, "Adds a row to the share sheet. Sends the track's link to the resolvers you pick below."),
-                    .blocked("Link resolvers", "link", "Audius links open in any browser, so there is only one resolver here: audius.co.", detail: "1 of 1 on, tried top to bottom"),
+                    .blocked("Link resolvers", "link", "This app uses one resolver, song.link.", detail: "1 of 1 on, tried top to bottom"),
                 ]),
                 RowSection(title: "Logs", rows: [.link("Chy’Logs", "shortcut_chylog") { router.open(.setting(.logs)) }]),
                 RowSection(title: "Related", rows: [

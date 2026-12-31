@@ -4,8 +4,8 @@ import Observation
 /// Every setting, by the name it is stored under.
 enum Pref: String, CaseIterable {
     // App behaviour
-    case larp, larpLevel, preloadArt, haptics, strongHaptics, hideUpdates, offline, dataSaver, dataSaverMobileOnly, albumsFromLikes, autoMetadata, pauseSearchHistory
-    case hideAI, aiArtists, blockedArtists, lrclib = "lyricsLookup", shareLinks, linkResolvers
+    case larp, larpLevel, preloadArt, haptics, strongHaptics, offline, dataSaver, dataSaverMobileOnly, albumsFromLikes, autoMetadata, pauseSearchHistory
+    case hideAI, aiArtists, blockedArtists, lrclib = "lyricsLookup", shareLinks
     // Playback
     case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout
     // Now playing
@@ -17,7 +17,7 @@ enum Pref: String, CaseIterable {
     case loudness, loudnessMode, normalize, preamp, speed, keepPitch, pitch, volumeCurve, volumeLimit
     case fade, fadeSkips, fadeSeconds, fadeCurve
     // Looks
-    case settingsList, playerStyle, corners, animationSpeed, blur, progressiveBlur, elementBlur, swipeToClose, lyricsStyle, romanize, readHangul, blurStrength, blurQuality, animation
+    case settingsList, playerStyle, corners, animationSpeed, blur, progressiveBlur, elementBlur, swipeToClose, lyricsStyle, romanize, blurStrength, animation
     case fontHeading, fontSub, fontGlobal, fontHeadingBold, fontSubBold, fontGlobalBold, fontHeadingLight, fontSubLight, fontGlobalLight, fontHeadingItalic, fontSubItalic, fontGlobalItalic, curves, swipeRight, swipeRightFar, swipeLeft, swipeDown, followFinger, hideTopBar, hideBottomBar, stillHome, homeStyle, playlistStyle, turntableStyle
     // Storage
     case cacheLimit
@@ -34,13 +34,13 @@ enum Pref: String, CaseIterable {
 
     /// What a new user starts with. Switches not named here start off.
     static let defaults: [Pref: Any] = [
-        .preloadArt: true, .haptics: true, .hideUpdates: false, .dataSaverMobileOnly: true, .autoMetadata: true, .lrclib: true, .larpLevel: 3,
+        .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lrclib: true, .larpLevel: 3,
         .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
         .eqOutput: 0.0, .reverbRoom: "Hall", .reverbMix: 0.24, .eightDSpeed: 8.0, .spatialMode: "Crossfeed", .spatialWidth: 0.5, .spatialAngle: 30.0,
         .loudnessMode: "Gentle", .preamp: 0.0, .speed: 1.0, .keepPitch: true, .pitch: 0.0, .volumeLimit: 1.0,
         .fadeSkips: true, .fadeSeconds: 5.0, .fadeCurve: "Smooth",
-        .corners: 25.0, .animationSpeed: 1.0, .animation: true, .blur: true, .progressiveBlur: true, .blurStrength: 25.0, .blurQuality: "Medium", .elementBlur: true, .swipeToClose: true, .lyricsStyle: "Style 1",
+        .corners: 25.0, .animationSpeed: 1.0, .animation: true, .blur: true, .progressiveBlur: true, .blurStrength: 25.0, .elementBlur: true, .swipeToClose: true, .lyricsStyle: "Style 1",
         .romanize: true, .fontHeading: "Global", .fontSub: "Global", .fontGlobal: "Inter", .followFinger: true, .hideTopBar: true, .hideBottomBar: true,
         .swipeRight: "Add to queue", .swipeRightFar: "Play next", .swipeLeft: "Add to playlist", .homeStyle: "Mochyy", .playlistStyle: "Flow",
         .cacheLimit: 512.0, .sourceOrder: ["Your files", "Audius", "YouTube"], .providerWait: 8.0, .logPlayback: true, .logApp: true, .nodeAudius: true, .nodeYouTube: true,

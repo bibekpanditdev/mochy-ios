@@ -48,7 +48,7 @@ private struct LabTitle: View {
         Text("\(first)\n\(second)").type(44, .bold).lineSpacing(-4).foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 26).padding(.top, screen.top + 62)
-            .blur(radius: fold.amount * 14).opacity(Double(1 - fold.amount * 0.8))
+            .softBlur(fold.amount * 14).opacity(Double(1 - fold.amount * 0.8))
             .background(alignment: .top) { DotGrid().frame(height: screen.top + 240).opacity(0.6) }
             .accessibilityAddTraits(.isHeader)
     }

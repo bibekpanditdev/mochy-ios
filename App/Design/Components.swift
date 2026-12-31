@@ -6,7 +6,7 @@ struct PressBounce: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(configuration.isPressed ? Motion.spring(1, 1600) : Motion.spring(0.38, 520),
+            .animation(configuration.isPressed ? Motion.spring(1, 1600) : Motion.letGo,
                        value: configuration.isPressed)
     }
 }
@@ -39,6 +39,11 @@ struct Glass<S: InsettableShape>: View {
             .overlay(shape.strokeBorder(.white.opacity(0.05), lineWidth: 0.67))
             .shadow(color: .black.opacity(0.12), radius: 6.3)
     }
+}
+
+extension View {
+    /// A blur that the Element blur switch turns off.
+    @MainActor func softBlur(_ radius: CGFloat) -> some View { blur(radius: Prefs.shared.on(.elementBlur) ? radius : 0) }
 }
 
 /// The light 33pt pill: Play on the hero and on playlist pages.
@@ -218,6 +223,11 @@ struct TopFade: View {
     var body: some View {
         LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.85), location: 0.6), .init(color: color.opacity(0), location: 1)],
                        startPoint: .top, endPoint: .bottom)
+            .background {
+                if Prefs.shared.on(.blur), Prefs.shared.on(.progressiveBlur) {
+                    Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                }
+            }
             .frame(height: screen.top + 44)
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
