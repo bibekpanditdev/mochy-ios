@@ -38,7 +38,7 @@ jobs:
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
           FLAGS=(-sdk "$SDK" -target arm64-apple-ios17.0-simulator -swift-version 5 -enable-bare-slash-regex)
           mkdir module
-          find App -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -import-objc-header App/AudioNative/MochyAudioBridge.h -module-name MochyIOS -parse-as-library -enable-testing -emit-module -emit-module-path module/MochyIOS.swiftmodule
+          find App -name "*.swift" -print0 | xargs -0 xcrun swiftc "${FLAGS[@]}" -import-objc-header App/AudioNative/MochyAudioBridge.h -disable-bridging-pch -module-name MochyIOS -parse-as-library -enable-testing -emit-module -emit-module-path module/MochyIOS.swiftmodule
           xcrun swiftc "${FLAGS[@]}" -typecheck -module-name MochyIsland -parse-as-library -application-extension Island/*.swift App/Playback/SungLine.swift
           KIT="$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer"
           for part in Tests UITests; do
