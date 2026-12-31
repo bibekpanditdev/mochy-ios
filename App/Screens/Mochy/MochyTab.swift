@@ -55,15 +55,17 @@ struct MochyTab: View {
         ZStack(alignment: .top) {
             MochyBackdrop()
             TimelineView(.animation(minimumInterval: 1 / 30, paused: still || scratching)) { time in
-                let t = still ? 0 : time.date.timeIntervalSinceReferenceDate
+                let t: Double = still ? 0 : time.date.timeIntervalSinceReferenceDate
+                let turn = Double(tilt.width) + sin(t * 0.9) * 3, nod = Double(tilt.height) + cos(t * 0.7) * 2
+                let hint = screen.top + 48 + cardHeight + CGFloat(sin(t * 2.4) + 1) * 2
                 Button { Haptic.tap(); editing = true } label: { IdCard(name: name) }
                     .buttonStyle(PressBounce(scale: 0.965))
-                    .rotation3DEffect(.degrees(Double(tilt.width) + sin(t * 0.9) * 3), axis: (0, 1, 0), perspective: 0.35)
-                    .rotation3DEffect(.degrees(Double(tilt.height) + cos(t * 0.7) * 2), axis: (1, 0, 0), perspective: 0.35)
+                    .rotation3DEffect(.degrees(turn), axis: (0, 1, 0), perspective: 0.35)
+                    .rotation3DEffect(.degrees(nod), axis: (1, 0, 0), perspective: 0.35)
                     .frame(width: cardWidth, height: cardHeight)
                     .padding(.top, screen.top + 34)
                 Ic("expand_more", 30).foregroundStyle(.white.opacity(0.35))
-                    .offset(y: screen.top + 34 + cardHeight + 14 + (sin(t * 2.4) + 1) * 2)
+                    .offset(y: hint)
             }
             .opacity(scratching ? 0 : 1)
             .accessibilityIdentifier("id-card")
@@ -268,14 +270,15 @@ private struct ScratchCard: View {
     }
 
     var body: some View {
-        let height = width / IdCard.aspect
+        let height = width / IdCard.aspect, middle = screen.size.height * 0.49
+        let words = middle + height / 2 + 34 + (1 - grown) * 40 + pull * 0.5
         ZStack(alignment: .top) {
             MochyBackdrop().opacity(Double(grown))
             Flip(angle: angle) {
                 IdCard(name: name)
             } back: {
                 ScanDriver(scan: scan) { scan in
-                    IdCardBack(payload: payload, caption: payload.map(String.init).joined(separator: " ") + "  " + Profile.number.suffix(8).prefix(4) + " " + Profile.number.suffix(4), scan: scan, verdict: verdict)
+                    IdCardBack(payload: payload, caption: caption, scan: scan, verdict: verdict)
                 }
                 .overlay(alignment: .topLeading) {
                     let u = width / 332
@@ -288,21 +291,11 @@ private struct ScratchCard: View {
                 }
             }
             .frame(width: width, height: height)
-            .offset(y: mix(top, screen.size.height * 0.49 - height / 2, grown) + pull)
-            VStack(spacing: 6) {
-                if verdict == nil || scan < 0.9 {
-                    Text("scratch!").type(20, .bold, em: -0.03).opacity(coating)
-                } else {
-                    Text(verdict == .valid ? "you're verified" : "come back later").type(20, .bold, em: -0.03)
-                    Text(verdict == .valid ? "your month is ready" : missing == 1 ? "when you've played 1 more song this month" : "when you've played \(missing) more songs this month")
-                        .type(14, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.6))
-                    if verdict == .valid { LightPill(title: "See your stats", action: { leave(); router.open(.setting(.stats)) }).padding(.top, 10) }
-                    Text("swipe up to close").font(.system(size: 13, design: .monospaced)).foregroundStyle(.white.opacity(0.35)).padding(.top, 20)
-                }
-            }
+            .offset(y: mix(top, middle - height / 2, grown) + pull)
+            message
             .foregroundStyle(.white).multilineTextAlignment(.center)
             .padding(.horizontal, 40)
-            .offset(y: screen.size.height * 0.49 + height / 2 + 34 + (1 - grown) * 40 + pull * 0.5)
+            .offset(y: words)
             .opacity(Double(((grown - 0.75) / 0.25).clamped))
         }
         .frame(width: screen.size.width, height: screen.size.height, alignment: .top)
@@ -315,6 +308,26 @@ private struct ScratchCard: View {
             withAnimation(Motion.spring(0.88, 260)) { grown = 1 }
             withAnimation(Motion.spring(0.82, 230).delay(0.11)) { angle = 180 }
         }
+    }
+
+    private var message: some View {
+        VStack(spacing: 6) {
+            if verdict == nil || scan < 0.9 {
+                Text("scratch!").type(20, .bold, em: -0.03).opacity(coating)
+            } else {
+                Text(verdict == .valid ? "you're verified" : "come back later").type(20, .bold, em: -0.03)
+                Text(verdict == .valid ? "your month is ready" : missing == 1 ? "when you've played 1 more song this month" : "when you've played \(missing) more songs this month")
+                    .type(14, .semibold, em: -0.02).foregroundStyle(.white.opacity(0.6))
+                if verdict == .valid { LightPill(title: "See your stats", action: { leave(); router.open(.setting(.stats)) }).padding(.top, 10) }
+                Text("swipe up to close").font(.system(size: 13, design: .monospaced)).foregroundStyle(.white.opacity(0.35)).padding(.top, 20)
+            }
+        }
+    }
+
+    /// The words under the bars: the message, then the end of the card's number.
+    private var caption: String {
+        let number = Profile.number
+        return "\(payload.map(String.init).joined(separator: " "))  \(number.suffix(8).prefix(4)) \(number.suffix(4))"
     }
 
     private var payload: String {
