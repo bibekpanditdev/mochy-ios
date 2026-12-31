@@ -10,7 +10,7 @@ These show dimmed, with the reason, where Mochy has them.
 | --- | --- |
 | Downloads | Not built. Songs you import from Files are on the iPhone already and fill the Offline tab. |
 | Signing in to Spotify, Apple Music, Tidal, Discord, Last.fm | Not built. A playlist comes in as a .csv file, and listens can go to ListenBrainz. |
-| 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Not built. They need Mochy's own sound engine. |
+| 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Drawn, dimmed. They need Mochy's own sound engine or Android's USB access. The first choice under Transition is Auto Crossfade, not CrossMix. |
 | Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |
 | Floating lyrics, own lock screen, transparent icons, app language | An iPhone app can't draw over other apps or replace the lock screen. The app is in English. |
 | Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, LRCLIB and ListenBrainz are built in as modules. |
@@ -23,10 +23,13 @@ These show dimmed, with the reason, where Mochy has them.
 | Home, Search | Rows, moods and genres come from Audius, so they differ from YouTube Music's. |
 | Poster and lyrics | LRCLIB times lines, not words. The words light up at an estimated pace. |
 | Poster | Words light up as a whole from left to right. Mochy moves single letters. |
-| Lyrics | Style 1 lifts the words but doesn't swell held notes, and the lines scroll as one piece. Both need iOS 18. |
+| Lyrics | Style 1 lifts the words but doesn't swell held notes. That needs iOS 18. |
 | Player | YouTube songs use Flagship or Full video, because the video needs a clear rectangle. |
 | Styles | "Edit" opens the Now playing settings. Mochy has an editor to drag the parts around. |
 | Local tab | A list of songs. Mochy shows the phone's folders, which an iPhone app can't read. |
+| App Manager | Boxes can be moved, but cables can't be pulled to another socket. |
+| Pages of Settings | A page opened from a tile grows out of it. The others slide in the way every iPhone page does. |
+| AutoEQ | No strip of letters beside the list. The search finds a model faster. |
 
 ## Rounds
 

@@ -345,3 +345,13 @@ A 5:49 recording of a first start and every page of Settings, kept on the PC onl
 | App Manager | A map of boxes and lines to drag and zoom. A box switches its part of the app off. | `screens/settings/appmanager/` |
 | Listening stats | Ruler of months, then cards that open. | `screens/recap/StatsScreen.kt`, `StatsRuler.kt`, `StatsCharts.kt` |
 | Styles picker | The player shrinks to a card in a row of styles, with the name above and "Use" below. | `player/studio/PlayerSelector.kt` |
+
+### Audio Lab (`ui/screens/audiolab/`, `ui/screens/settings/CrossmixSettingsScreen.kt`)
+
+- **Page:** two-line title (Audio 40, FX 84, em -0.04), the first line grey. Content slides over it on a black sheet with 34 corners and 24 side margins. Card 1C1C1E, corner 26, padding 14. Picture window 141416, corner 18, height 132.
+- **Hub:** two cards 128 high (title 30 bold) and two rows 60 high (title 18 bold). Status in a fixed-width font, 10, with a 7 dot that is 8BE07A when on.
+- **Equalizer:** Graph, Bands or AutoEQ. Nodes in ten colours, dragged by finger, a second finger changes the width. A double tap adds one. Low shelf, peak and high shelf, gain ±12 dB, 20 Hz to 20 kHz. Automatic preamp leaves room for the loudest band.
+- **AutoEQ:** the index of the AutoEq project (8,850 measurements), a search, up to 32 filters, limit in Hz, bass and tilt.
+- **Audio FX:** 3D Sims, Sound Mixer, Reverb (8 rooms), 8D, Loudness and normalization, Spatial audio (Crossfeed or Speakers), Mono, Atmos, Playback speed, Exponential volume. A card opens in 0.3 s.
+- **Transition:** three cards 136 high. The chosen one grows to the full width below, spring 0.86/360, picture 156 high. Length 1 to 20 s. The fade picture is 150 high, its effect is F26B6B, moved by (7, -10).
+- **Pictures:** they follow the loudness of the song that plays, and stand still when switched off, off the screen or with Reduce Motion.
