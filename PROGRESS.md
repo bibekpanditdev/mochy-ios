@@ -8,7 +8,7 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 - Windows 11, no Mac, so builds go to a GitHub Actions macOS runner.
 - git, ffmpeg and gh are installed; gh is signed in with the `repo` and `workflow` scopes.
 - adb is installed but not on PATH: `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`. Nothing to install.
-- Phone: connected and allowed. It refuses taps from the PC (Xiaomi's "USB debugging (Security settings)" is off).
+- Phone: connected and allowed. It refuses taps from the PC, so the owner tapped and recorded.
 - `reference/Mochy-Music`: main at 079c5e5, version 10.6.7, package `com.mochy.mochymusic`.
 - `reference/NatuneGroup-Mochy`: dev at e4cd647. Its Mochy UI is on `dev`; `main` is plain Metrolist.
 
@@ -35,15 +35,31 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 
 ## Step 5: build
 
-- The app compiles with Xcode 16.4, all unit tests pass on an iPhone 16 Pro simulator (iOS 18.5), and the unsigned IPA is an artifact of each run.
-- Screen tests: the first run stopped early in three of seven (the tests, not the app). Fixed in `8521303`.
-- GitHub is short of arm64 Macs. It drops a job after 15 minutes without one; rerun it (`gh run rerun <id> --failed`). `macos-15-intel` has the same Xcode and simulator but takes over an hour.
-- A temporary branch `syntax-check` measures how busy the player keeps the processor. Delete it afterwards.
+- Green: Xcode 16.4, 23 unit tests and 7 screen tests on an iPhone 16 Pro simulator (iOS 18.5), and the unsigned IPA. `gh run list` shows the newest run.
+- The screen tests save 58 pictures as the artifact `screenshots`.
+- GitHub is often short of arm64 Macs. It drops a job after 15 minutes without one; rerun it with `gh run rerun <id> --failed`. `macos-15-intel` has the same Xcode and simulator but takes over an hour.
+- Player load, measured in the simulator with the unoptimised build: the main thread is 28 to 60 % busy while the player is open, never stuck.
 
 ## Step 6: compare
 
-- Round 1 done, see docs/DIFF.md. Reference frames come from `docs/ui/android/walkthrough.mp4`, on the PC only.
+- Three rounds done, see docs/DIFF.md. Reference frames come from `docs/ui/android/walkthrough.mp4`, on the owner's PC only.
 
-## Then
+## Tested, and not tested
 
-Two more rounds, tick PLAN.md's checklist, step 7: hand over.
+| Tested in the simulator | How |
+| --- | --- |
+| An online song streams, and goes on for 20 seconds in the background | `testStreamsAnOnlineSong`, `testOnlineMusic` |
+| An audio file is imported and plays | Unit test with a real file |
+| Synced lyrics from the real LRCLIB | `testFindsRealLyrics` |
+| Queue, shuffle, repeat, playlists, likes, lyrics timing | Unit tests with a store in memory |
+| Every screen opens and looks right | Screen tests and the pictures |
+
+| Not tested | Why |
+| --- | --- |
+| A real iPhone: installing, sound, lock screen, headphones, calls | Needs the phone |
+| A YouTube song playing | YouTube asks GitHub's computers to sign in. The player and its error message show up. |
+| YouTube search | Needs the owner's key. Reading a reply is unit tested. |
+
+## Step 7: hand over
+
+[INSTALL.md](INSTALL.md) is the next step.

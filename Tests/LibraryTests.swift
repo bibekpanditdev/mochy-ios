@@ -67,6 +67,23 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.kept.map(\.artistID), ["7"])
     }
 
+    /// Asks the real lyrics service. Skipped when it can't be reached.
+    func testFindsRealLyrics() async throws {
+        let library = Library(inMemory: true), lyrics = LyricsModel(library: library)
+        var track = Track(id: "au-2", title: "Blinding Lights", artist: "The Weeknd", source: .audius)
+        track.duration = 200
+        library.add([track])
+        lyrics.load(track)
+        for _ in 0..<50 where lyrics.state == .loading { try await Task.sleep(for: .milliseconds(500)) }
+        if lyrics.state == .failed { throw XCTSkip("LRCLIB can't be reached") }
+        guard case .synced(let lines) = lyrics.state else { return XCTFail("No synced lyrics") }
+        XCTAssertGreaterThan(lines.count, 10)
+        lyrics.follow(100)
+        XCTAssertNotNil(lyrics.current)
+        // The next start reads them from the phone.
+        XCTAssertNotNil(library.lyrics(for: track.id))
+    }
+
     /// Plays a real song from the online catalogue. Skipped when the network or the catalogue is down.
     func testStreamsAnOnlineSong() async throws {
         let songs: [Track]
