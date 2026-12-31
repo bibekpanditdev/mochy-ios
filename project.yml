@@ -42,8 +42,11 @@ targets:
           - $(inherited)
           - CUSTOM_CMD=1
           - MOCHY_EEL_SANDBOX=1
+        GCC_WARN_ABOUT_RETURN_TYPE: YES
         OTHER_CFLAGS:
           - $(inherited)
+          - -w
+          - -Wno-error=return-type
           - -Wno-error=implicit-function-declaration
           - -Wno-error=int-conversion
           - -Wno-error=incompatible-pointer-types
