@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: Run one test alone, like ScreenTests/testWelcome or Unit/LibraryTests
+        description: Run one test alone, like ScreenTests/testWelcome or Unit/LibraryTests, or only build the app with ipa
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
           done
 
   test:
-    if: ${{ !inputs.quick }}
+    if: ${{ !inputs.quick && inputs.only != 'ipa' }}
     name: Tests and screenshots (${{ matrix.part }})
     runs-on: macos-15
     timeout-minutes: 50
@@ -118,7 +118,7 @@ jobs:
           retention-days: 7
 
   ipa:
-    if: ${{ !inputs.quick && !inputs.only }}
+    if: ${{ !inputs.quick && (!inputs.only || inputs.only == 'ipa') }}
     name: Unsigned IPA
     runs-on: macos-15
     timeout-minutes: 30
