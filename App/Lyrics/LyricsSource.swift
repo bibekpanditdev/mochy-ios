@@ -396,7 +396,9 @@ final class TTML: NSObject, XMLParserDelegate {
         return parts.reduce(0) { $0 * 60 + ($1 ?? 0) }
     }
     private static func stamp(_ time: TimeInterval) -> String {
-        String(format: "%02d:%06.3f", locale: Locale(identifier: "en_US_POSIX"), Int(time) / 60, time.truncatingRemainder(dividingBy: 60))
+        // Whole numbers only: "%06.3f" wrote seconds below ten in a way LRC can't read.
+        let ms = Int((time * 1000).rounded())
+        return String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
