@@ -183,12 +183,15 @@ struct SearchView: View {
         let known = Set(mine.map(\.id))
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
-        var places = order.contains("Your files") ? order : ["Your files"] + order
-        // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
-        if !Monochrome.isReadyToPlay, let mcIdx = places.firstIndex(of: "Monochrome") {
-            places.remove(at: mcIdx)
-            places.append("Monochrome")
-        }
+        let places: [String] = {
+            var places = order.contains("Your files") ? order : ["Your files"] + order
+            // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
+            if !Monochrome.isReadyToPlay, let mcIdx = places.firstIndex(of: "Monochrome") {
+                places.remove(at: mcIdx)
+                places.append("Monochrome")
+            }
+            return places
+        }()
         let orderedSongs = places.flatMap { name -> [Track] in
             switch name {
             case "Your files": return mine
