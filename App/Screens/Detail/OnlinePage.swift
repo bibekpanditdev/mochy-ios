@@ -5,6 +5,7 @@ struct OnlinePage: View {
     let title: String
     var by = ""
     var cover: Cover?
+    var id: String?
     let load: () async throws -> [Track]
     @State private var tracks: [Track]?
     @State private var problem: String?
@@ -13,7 +14,7 @@ struct OnlinePage: View {
     var body: some View {
         let songs = tracks ?? []
         CollectionPage(title: title, creators: by.isEmpty ? names(songs) : by, cover: cover ?? songs.first?.cover ?? .generated(title), tracks: songs,
-                       online: CollectionPage.Online(loading: tracks == nil && problem == nil, problem: problem) { attempt += 1 })
+                       online: CollectionPage.Online(id: id, loading: tracks == nil && problem == nil, problem: problem) { attempt += 1 })
             .task(id: attempt) {
                 guard tracks == nil else { return }
                 problem = nil

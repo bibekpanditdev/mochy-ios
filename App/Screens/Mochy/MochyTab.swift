@@ -272,42 +272,46 @@ private struct ScratchCard: View {
     var body: some View {
         let height = width / IdCard.aspect, middle = screen.size.height * 0.49
         let words = middle + height / 2 + 34 + (1 - grown) * 40 + pull * 0.5
+        let shown = Double(((grown - 0.75) / 0.25).clamped)
         ZStack(alignment: .top) {
             MochyBackdrop().opacity(Double(grown))
-            Flip(angle: angle) {
-                IdCard(name: name)
-            } back: {
-                ScanDriver(scan: scan) { scan in
-                    IdCardBack(payload: payload, caption: caption, scan: scan, verdict: verdict)
-                }
-                .overlay(alignment: .topLeading) {
-                    let u = width / 332
-                    if coating > 0 {
-                        ScratchField(scratches: $scratches, done: check)
-                            .frame(width: 254 * u, height: 106 * u).offset(x: 18 * u, y: 36 * u)
-                            .opacity(coating).scaleEffect(1.06 - 0.06 * coating)
-                            .allowsHitTesting(coating == 1)
-                    }
-                }
-            }
-            .frame(width: width, height: height)
-            .offset(y: mix(top, middle - height / 2, grown) + pull)
+            Flip(angle: angle) { IdCard(name: name) } back: { back }
+                .frame(width: width, height: height)
+                .offset(y: mix(top, middle - height / 2, grown) + pull)
             message
-            .foregroundStyle(.white).multilineTextAlignment(.center)
-            .padding(.horizontal, 40)
-            .offset(y: words)
-            .opacity(Double(((grown - 0.75) / 0.25).clamped))
+                .foregroundStyle(.white).multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+                .offset(y: words)
+                .opacity(shown)
         }
         .frame(width: screen.size.width, height: screen.size.height, alignment: .top)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 14).onChanged { drag in pull = min(drag.translation.height, 0) * 0.6 }
-            .onEnded { drag in if drag.translation.height < -64 { leave() } else { withAnimation(Motion.spring(0.88, 260)) { pull = 0 } } })
+        .gesture(swipeUp)
         .accessibilityAction(.escape) { leave() }
         .accessibilityElement(children: .contain)
         .onAppear {
             withAnimation(Motion.spring(0.88, 260)) { grown = 1 }
             withAnimation(Motion.spring(0.82, 230).delay(0.11)) { angle = 180 }
         }
+    }
+
+    private var swipeUp: some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { drag in pull = min(drag.translation.height, 0) * 0.6 }
+            .onEnded { drag in if drag.translation.height < -64 { leave() } else { withAnimation(Motion.spring(0.88, 260)) { pull = 0 } } }
+    }
+
+    private var back: some View {
+        let u = width / 332
+        return ScanDriver(scan: scan) { scan in IdCardBack(payload: payload, caption: caption, scan: scan, verdict: verdict) }
+            .overlay(alignment: .topLeading) {
+                if coating > 0 {
+                    ScratchField(scratches: $scratches, done: check)
+                        .frame(width: 254 * u, height: 106 * u).offset(x: 18 * u, y: 36 * u)
+                        .opacity(coating).scaleEffect(CGFloat(1.06 - 0.06 * coating))
+                        .allowsHitTesting(coating == 1)
+                }
+            }
     }
 
     private var message: some View {

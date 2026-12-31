@@ -44,11 +44,26 @@ struct MenuTarget: Identifiable {
     var choosingPlaylist = false
 }
 
+/// The list a menu was opened from.
+struct ListTarget: Identifiable {
+    let id = UUID()
+    let title: String
+    let cover: Cover
+    let tracks: [Track]
+    /// The user's own playlist.
+    var playlist: UUID?
+    /// A playlist on Audius.
+    var online: String?
+}
+
 @MainActor @Observable
 final class Router {
     var tab = AppTab.home
     var paths: [AppTab: [Route]] = [:]
     var menu: MenuTarget?
+    var listMenu: ListTarget?
+    /// What a menu does once it is gone. Two sheets can't change places at the same moment.
+    @ObservationIgnored var afterMenu: (() -> Void)?
     var importing = false
     /// The popup behind the picture in the corner.
     var account = false

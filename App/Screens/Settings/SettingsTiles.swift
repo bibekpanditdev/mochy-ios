@@ -264,17 +264,18 @@ enum TileArt {
     }
 
     static func star(_ center: CGPoint, _ outer: CGFloat, _ inner: CGFloat, turned degrees: Double) -> Path {
-        rounded((0..<10).map { i in
-            let a = degrees * .pi / 180 - .pi / 2 + Double(i) * .pi / 5
-            let r = i.isMultiple(of: 2) ? outer : inner
-            return CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
-        })
+        rounded((0..<10).map { i in center.around(i.isMultiple(of: 2) ? outer : inner, degrees - 90 + Double(i) * 36) })
     }
 
     static func polygon(_ center: CGPoint, _ radius: CGFloat, sides: Int, turned degrees: Double) -> Path {
-        rounded((0..<sides).map { i in
-            let a = degrees * .pi / 180 - .pi / 2 + Double(i) * 2 * .pi / Double(sides)
-            return CGPoint(x: center.x + radius * cos(a), y: center.y + radius * sin(a))
-        }, share: 0.28)
+        rounded((0..<sides).map { i in center.around(radius, degrees - 90 + Double(i) * 360 / Double(sides)) }, share: 0.28)
+    }
+}
+
+extension CGPoint {
+    /// The point `radius` away in a direction: 0 is right, 90 is down.
+    func around(_ radius: CGFloat, _ degrees: Double) -> CGPoint {
+        let a = CGFloat(degrees * .pi / 180)
+        return CGPoint(x: x + radius * cos(a), y: y + radius * sin(a))
     }
 }

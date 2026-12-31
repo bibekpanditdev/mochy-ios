@@ -24,6 +24,8 @@ struct Track: Identifiable, Hashable {
     /// FLAC, MP3…
     var format = ""
     var liked = false
+    /// Put in the library by hand. Songs that were only played once in passing are not.
+    var saved = false
     var plays = 0
     var lastPlayed: Date?
     var added = Date()
@@ -78,11 +80,14 @@ final class StoredTrack {
     var artwork = ""
     var format = ""
     var liked = false
+    var saved = false
     var plays = 0
     var lastPlayed: Date?
     var added = Date()
     /// From LRCLIB. Nil until looked up; empty when there are none.
     var lyrics: String?
+    /// How many seconds earlier the lyrics are shown than they are timed.
+    var lyricsOffset = 0.0
 
     init(_ track: Track) {
         id = track.id
@@ -93,13 +98,13 @@ final class StoredTrack {
         title = track.title; artist = track.artist; album = track.album; genre = track.genre
         number = track.number; duration = track.duration; source = track.source.rawValue
         location = track.location; artistID = track.artistID; artwork = track.artwork; format = track.format
-        liked = track.liked; plays = track.plays; lastPlayed = track.lastPlayed; added = track.added
+        liked = track.liked; saved = track.saved; plays = track.plays; lastPlayed = track.lastPlayed; added = track.added
     }
 
     var track: Track {
         Track(id: id, title: title, artist: artist, album: album, genre: genre, number: number, duration: duration,
               source: SourceKind(rawValue: source) ?? .file, location: location, artistID: artistID, artwork: artwork, format: format,
-              liked: liked, plays: plays, lastPlayed: lastPlayed, added: added)
+              liked: liked, saved: saved, plays: plays, lastPlayed: lastPlayed, added: added)
     }
 }
 

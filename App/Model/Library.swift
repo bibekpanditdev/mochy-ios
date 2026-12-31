@@ -72,7 +72,7 @@ final class Library {
     }
 
     /// Changes a song, adding it first if it came from a search.
-    private func change(_ track: Track, _ edit: (inout Track) -> Void) {
+    func change(_ track: Track, _ edit: (inout Track) -> Void) {
         add([track])
         guard let i = tracks.firstIndex(where: { $0.id == track.id }) else { return }
         edit(&tracks[i])
@@ -142,6 +142,14 @@ final class Library {
         save()
     }
 
+    func lyricsOffset(for id: String) -> Double { storedTracks[id]?.lyricsOffset ?? 0 }
+
+    func setLyricsOffset(_ seconds: Double, for id: String) {
+        guard let stored = storedTracks[id] else { return }
+        stored.lyricsOffset = seconds
+        save()
+    }
+
     func forgetLyrics() {
         storedTracks.values.forEach { $0.lyrics = nil }
         save()
@@ -197,7 +205,7 @@ final class Library {
     /// Without the online songs that were only played once in passing.
     var kept: [Track] {
         let listed = Set(playlists.flatMap(\.trackIDs))
-        return tracks.filter { $0.source == .file || $0.source == .demo || $0.liked || listed.contains($0.id) }
+        return tracks.filter { $0.source == .file || $0.source == .demo || $0.liked || $0.saved || listed.contains($0.id) }
     }
     var recent: [Track] {
         tracks.filter { $0.lastPlayed != nil }.sorted { $0.lastPlayed! > $1.lastPlayed! }

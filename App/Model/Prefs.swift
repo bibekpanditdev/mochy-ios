@@ -9,7 +9,7 @@ enum Pref: String, CaseIterable {
     // Playback
     case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout
     // Now playing
-    case formatBadge, sampleRate, softLight, bloom, romanizeMain, notificationLyrics, noAutoplay
+    case formatBadge, sampleRate, softLight, bloom, romanizeMain, notificationLyrics, noAutoplay, keepAwake
     // Security
     case hideFromScreenshots, passcodeLock
     // Sound

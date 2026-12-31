@@ -18,12 +18,12 @@ struct CollectionPage: View {
     @State private var searching = false
     @State private var text = ""
     @State private var sort = Sort.custom
-    @State private var renaming = false
-    @State private var deleting = false
     @FocusState private var focused: Bool
 
     /// How far the songs of an online page have come.
     struct Online {
+        /// The playlist's id, for its page on audius.co. Nil for a genre.
+        var id: String?
         let loading: Bool
         let problem: String?
         let retry: () -> Void
@@ -66,20 +66,11 @@ struct CollectionPage: View {
         .background { pageColor.ignoresSafeArea() }
         .overlay(alignment: .top) { TopFade(color: colors.page).opacity(scrolled ? 1 : 0) }
         .overlay(alignment: .topLeading) { BackButton(cover: scrolled ? cover : nil).padding(.leading, 19).padding(.top, 6) }
-        .overlay(alignment: .topTrailing) { if let playlist { playlistMenu(playlist) } }
+        .overlay(alignment: .topTrailing) { more }
         .task(id: cover) {
             colors = Artwork.cachedColors(cover) ?? colors
             colors = await Artwork.colors(cover)
         }
-        .playlistNameAlert("Rename playlist", isPresented: $renaming, start: title) { name in
-            if let playlist { library.edit(playlist) { $0.name = name } }
-        }
-        .confirmationDialog("Delete “\(title)”?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete playlist", role: .destructive) {
-                router.close()
-                if let playlist { library.delete(playlist) }
-            }
-        } message: { Text("The songs stay in your library.") }
     }
 
     private var pageColor: some View {
@@ -189,10 +180,10 @@ struct CollectionPage: View {
         }
     }
 
-    private func playlistMenu(_ playlist: Playlist) -> some View {
-        Menu {
-            Button { renaming = true } label: { Label("Rename", systemImage: "pencil") }
-            Button(role: .destructive) { deleting = true } label: { Label("Delete playlist", systemImage: "trash") }
+    private var more: some View {
+        Button {
+            Haptic.tap()
+            router.listMenu = ListTarget(title: title, cover: cover, tracks: tracks, playlist: playlist?.id, online: online?.id)
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 30, height: 30)
@@ -200,6 +191,8 @@ struct CollectionPage: View {
                 .frame(width: 47, height: 47)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(PressBounce(scale: 0.85))
+        .disabled(tracks.isEmpty)
         .accessibilityLabel("Playlist options")
         .padding(.trailing, 14).padding(.top, 6)
     }

@@ -88,6 +88,17 @@ struct PlayQueue {
         for item in items where item.track.id == trackID { remove(id: item.id) }
     }
 
+    /// Puts other songs after the one that is playing.
+    mutating func follow(with tracks: [Track], title: String) {
+        let from = (current?.order ?? 0) + 1
+        items = Array(items.prefix(index + 1)) + tracks.enumerated().map { QueueItem(track: $1, order: from + Double($0)) }
+        self.title = title
+    }
+
+    mutating func update(_ track: Track) {
+        for i in items.indices where items[i].track.id == track.id { items[i].track = track }
+    }
+
     mutating func clearHistory() {
         items.removeFirst(index)
         index = 0

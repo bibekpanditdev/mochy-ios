@@ -51,7 +51,8 @@ final class LyricsModel {
     func retry() { load(track) }
 
     private func show(_ text: String) {
-        let lines = LRC.parse(text)
+        let early = track.map { library.lyricsOffset(for: $0.id) } ?? 0
+        let lines = LRC.parse(text).map { LyricLine(id: $0.id, time: $0.time - early, text: $0.text) }
         script = LyricScript(lines)
         state = !lines.isEmpty ? .synced(lines) : text.isEmpty ? .none : .plain(text)
     }

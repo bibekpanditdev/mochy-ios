@@ -35,7 +35,7 @@ final class PlayerModel {
     @ObservationIgnored private let sources: [SourceKind: MusicSource]
     @ObservationIgnored private var source: MusicSource?
     @ObservationIgnored private let library: Library
-    @ObservationIgnored private let nowPlaying = NowPlaying()
+    @ObservationIgnored let nowPlaying = NowPlaying()
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var sleep: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []

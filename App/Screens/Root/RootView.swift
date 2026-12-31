@@ -34,6 +34,12 @@ struct RootView: View {
                 if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }
             .frame(width: screen.size.width, height: screen.size.height)
+            // The page steps back behind a menu.
+            .clipShape(RoundedRectangle(cornerRadius: behind ? 32 : 0, style: .continuous))
+            .scaleEffect(behind ? 0.92 : 1, anchor: .top)
+            .offset(y: behind ? screen.top * 0.85 : 0)
+            .animation(Motion.sheet, value: behind)
+            .background(.black)
             .environment(\.screen, screen)
             .environment(\.zoomSpace, zoom)
             .ignoresSafeArea()
@@ -46,7 +52,9 @@ struct RootView: View {
         .onChange(of: player.notice) { _, text in if let text { router.say(text); player.notice = nil } }
         .statusBarHidden(player.expanded && prefs.on(.hideTopBar))
         .persistentSystemOverlays(player.expanded && prefs.on(.hideBottomBar) ? .hidden : .automatic)
-        .sheet(item: $router.menu) { SongMenu(target: $0) }
+        .sheet(item: $router.menu, onDismiss: menuGone) { SongMenu(target: $0) }
+        .sheet(item: $router.listMenu, onDismiss: menuGone) { ListMenu(target: $0) }
+        .onChange(of: prefs.on(.keepAwake) && player.expanded, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
         .sheet(item: $router.sheet) { SettingsSheetView(sheet: $0) }
         .fileImporter(isPresented: $router.importing, allowedContentTypes: [.audio], allowsMultipleSelection: true, onCompletion: importFiles)
         .alert("Something went wrong", isPresented: problemShown) {
@@ -57,6 +65,14 @@ struct RootView: View {
         } message: {
             Text(player.problem ?? library.problem ?? "")
         }
+    }
+
+    private var behind: Bool { !reduceMotion && (router.menu != nil || router.listMenu != nil) }
+
+    private func menuGone() {
+        let next = router.afterMenu
+        router.afterMenu = nil
+        next?()
     }
 
     private var tabs: some View {
@@ -91,7 +107,7 @@ struct RootView: View {
         case .album(let id): AlbumPage(id: id)
         case .artist(let name): ArtistPage(name: name)
         case .onlineArtist(let id, let name): ArtistPage(name: name, onlineID: id)
-        case .onlinePlaylist(let list): OnlinePage(title: list.title, by: list.by, cover: list.cover) { try await Audius.songs(inPlaylist: list.id) }
+        case .onlinePlaylist(let list): OnlinePage(title: list.title, by: list.by, cover: list.cover, id: list.id) { try await Audius.songs(inPlaylist: list.id) }
         case .onlineGenre(let name): OnlinePage(title: name) { try await Audius.trending(genre: name) }
         case .playlist(let id): PlaylistPage(id: id)
         case .genre(let name): GenrePage(name: name)
@@ -116,18 +132,11 @@ struct RootView: View {
     }
 
     @ViewBuilder private func message(_ screen: Screen) -> some View {
-        if let text = router.message {
-            Text(text)
-                .type(14, .semibold, em: -0.03)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 18).padding(.vertical, 11)
-                .background { Glass(shape: Capsule()) }
-                .padding(.horizontal, 24)
+        if let text = router.message, router.menu == nil, router.listMenu == nil {
+            Note(text: text)
                 // Never over the YouTube video.
                 .padding(.top, player.expanded && player.isYouTube ? PlayerMetrics(screen: screen).videoFrame.maxY + 8 : screen.top + 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .accessibilityAddTraits(.updatesFrequently)
         }
     }
 

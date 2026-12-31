@@ -1,66 +1,46 @@
 import SwiftUI
+import Translation
 
-/// The sheet behind every "more" button and long press.
+/// The sheet behind every "more" button and long press. Sources: ui/player/menu/PlayerActionMenu.kt and ui/menu/YouTubeSongMenu.kt.
 struct SongMenu: View {
     let target: MenuTarget
     @Environment(Library.self) private var library
     @Environment(PlayerModel.self) private var player
     @Environment(Router.self) private var router
+    @Environment(SearchModel.self) private var search
     @Environment(\.dismiss) private var dismiss
-    @State private var choosingPlaylist = false
+    @State private var page: Page?
+    @State private var link: URL?
+    @State private var translating = false
     @State private var confirmingDelete = false
+    private let prefs = Prefs.shared
+
+    private enum Page: String, Identifiable {
+        case playlists, words, offset, sources, devices, sleep, speed, info, details
+        var id: String { rawValue }
+    }
 
     private var track: Track { library.track(target.track.id) ?? target.track }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    header
-                    group {
-                        row("text.line.first.and.arrowtriangle.forward", "Play next") { player.playNext(track); done("Playing next") }
-                        row("text.append", "Add to queue") { player.enqueue(track); done("Added to the queue") }
-                    }
-                    group {
-                        row("plus.square.on.square", "Add to playlist") { choosingPlaylist = true }
-                        row(track.liked ? "heart.slash" : "heart", track.liked ? "Remove from liked" : "Add to liked") {
-                            library.toggleLike(track)
-                            dismiss()
-                        }
-                        if let playlist = target.playlist {
-                            row("minus.circle", "Remove from this playlist") {
-                                library.edit(playlist) { $0.trackIDs.removeAll { $0 == track.id } }
-                                dismiss()
-                            }
-                        }
-                    }
-                    group {
-                        if let album = track.albumID { row("square.stack", "View album") { go(.album(album)) } }
-                        row("music.mic", "View artist") { go(track.artistRoute) }
-                        if track.source == .youtube, let link = URL(string: "https://www.youtube.com/watch?v=\(track.location)") {
-                            ShareLink(item: link) { MenuRow(icon: "square.and.arrow.up", title: "Share") }.buttonStyle(RowPress(corner: 16, spill: 0))
-                        }
-                    }
-                    if target.fromPlayer { playback }
-                    if library.track(track.id) != nil {
-                        group {
-                            row("trash", "Delete from library", role: .destructive) { confirmingDelete = true }
-                        }
-                    }
-                }
-                .padding(20)
+        MenuSheet(low: target.fromPlayer && player.isYouTube) {
+            MenuHeader(cover: track.cover, title: track.title, detail: line) {
+                if !target.fromPlayer { MenuHeart(on: track.liked) { library.toggleLike(track) } }
             }
-            .scrollIndicators(.hidden)
-            .background(Theme.sheet)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $choosingPlaylist) {
-                PlaylistPicker(track: track) { dismiss(); router.say("Added to \($0)") }
+        } content: {
+            if target.fromPlayer { playing } else { listed }
+        }
+        .task {
+            switch track.source {
+            case .audius: link = await Audius.page(song: track.location)
+            case .youtube: link = URL(string: "https://www.youtube.com/watch?v=\(track.location)")
+            case .file: link = ImportedMusic.folder.appending(path: track.location)
+            case .demo: break
             }
         }
-        // Full height would cover the YouTube video.
-        .presentationDetents(target.fromPlayer && player.isYouTube ? [.medium] : [.medium, .large])
-        .presentationCornerRadius(32)
-        .presentationBackground(Theme.sheet)
+        .onAppear { if target.choosingPlaylist { page = .playlists } }
+        .sheet(item: $page) { sheet($0) }
+        .modifier(SystemTranslation(text: words, shown: $translating))
         .confirmationDialog("Delete “\(track.title)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 player.forget(track)
@@ -72,44 +52,159 @@ struct SongMenu: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            CoverImage(track.cover).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).type(16, .bold).foregroundStyle(.white).lineLimit(1)
-                Text(track.album.isEmpty ? track.artist : "\(track.artist) · \(track.album)")
-                    .type(12, .medium, em: -0.02).foregroundStyle(Color(hex: 0xB3B3B3)).lineLimit(1)
-            }
-            Spacer()
+    private var line: String {
+        if target.fromPlayer { return track.album.isEmpty ? "by \(track.artist)" : "by \(track.artist) on \(track.album)" }
+        return track.duration > 0 ? "\(track.artist) • \(track.duration.clock)" : track.artist
+    }
+
+    /// The whole lyrics, without their times.
+    private var words: String {
+        switch player.lyrics.state {
+        case .synced(let lines): lines.map(\.text).joined(separator: "\n")
+        case .plain(let text): text
+        default: ""
         }
     }
 
-    private var playback: some View {
-        group {
-            Menu {
-                Picker("Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
-                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { Text("\($0.formatted())×").tag($0) }
-                }
-            } label: { MenuRow(icon: "speedometer", title: "Playback speed", detail: "\(player.rate.formatted())×") }
-            Menu {
-                if player.sleepAt != nil { Button("Turn off") { player.sleep(after: nil) } }
-                ForEach([10, 20, 30, 45, 60], id: \.self) { minutes in
-                    Button("\(minutes) minutes") { player.sleep(after: minutes) }
-                }
-            } label: {
-                MenuRow(icon: "moon.zzz", title: "Sleep timer", detail: player.sleepAt.map { "Stops at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Off")
+    // MARK: From the player
+
+    @ViewBuilder private var playing: some View {
+        lyrics
+        cards
+        video
+        sound
+        song
+        MenuButton("tune", "Edit player") { leave { router.styles = true } }.padding(.top, 8)
+    }
+
+    @ViewBuilder private var lyrics: some View {
+        let offset = library.lyricsOffset(for: track.id)
+        MenuPair {
+            MenuCard("translate", "AI translation", why: "This needs an AI service with a key of its own. Lyrics translation below works without one.")
+            MenuCard("edit", "Edit lyrics") { page = .words }
+        }
+        MenuButton("lyrics", "Lyrics provider") { page = .sources }
+        MenuButton("fast_forward", "Lyrics offset", detail: offset == 0 ? nil : "\(Int((offset * 1000).rounded())) ms") { page = .offset }
+        MenuButton("translate", "Lyrics translation", why: words.isEmpty ? "This song has no lyrics to translate." : SystemTranslation.missing) { translating = true }
+            .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var cards: some View {
+        MenuPair {
+            MenuCard("radio", "Start radio") { radio() }
+            MenuCard("playlist_add", "Add to playlist") { page = .playlists }
+        }
+        MenuPair {
+            MenuCard("download", "Download", why: noDownload)
+            ShareCard(item: link)
+        }
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var video: some View {
+        let youTube = track.source == .youtube
+        MenuButton("fullscreen", "Full video", why: youTube ? "Use the button in the corner of the video to fill the screen." : "This song comes without a video.")
+        MenuButton("slow_motion_video", "Wrong video?", why: youTube ? nil : "This song doesn't come from a video.") {
+            leave {
+                player.expanded = false
+                router.tab = .search
+                router.paths[.search] = []
+                search.text = "\(track.title) \(track.artist)"
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var sound: some View {
+        VolumeCard()
+        MenuButton("cast", "Change device output") { page = .devices }
+        TimelineView(.periodic(from: .now, by: 1)) { now in
+            MenuButton("sleep_timer", "Sleep timer", detail: player.sleepAt.map { left($0.timeIntervalSince(now.date)) }) { page = .sleep }
+        }
+        MenuButton("lock_open", "Keep screen on", on: prefs.on(.keepAwake)) { prefs.set(.keepAwake, !Pref.keepAwake.on) }
+        MenuButton("lyrics", "Floating lyrics", on: false, why: "iPhone apps can't draw over other apps.")
+        MenuButton("speed", "Playback speed and tempo", detail: player.rate == 1 ? nil : "\(player.rate.formatted())×") { page = .speed }
+        MenuButton("equalizer", "Equalizer") { leave { player.expanded = false; router.jump(to: .equalizer) } }
+            .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var song: some View {
+        MenuButton(track.liked ? "favorite" : "heart", track.liked ? "Remove from liked" : "Add to liked") { library.toggleLike(track) }
+        keep
+        MenuButton("edit", "Edit song info") { page = .info }
+        taste
+    }
+
+    // MARK: From a list
+
+    @ViewBuilder private var listed: some View {
+        MenuPair {
+            MenuCard("download", "Download", why: noDownload)
+            MenuCard("playlist_play", "Play next") { player.playNext(track); done("Playing next") }
+        }
+        MenuButton("playlist_add", "Add to playlist") { page = .playlists }
+        ShareCard(item: link, card: false)
+        if let album = track.albumID, library.albums.contains(where: { $0.id == album }) {
+            MenuButton("album", "View album") { go(.album(album)) }
+        }
+        MenuButton("artist", "View artist") { go(track.artistRoute) }.padding(.bottom, 8)
+        MenuButton("radio", "Start radio") { radio() }
+        MenuButton("queue_music", "Add to queue") { player.enqueue(track); done("Added to the queue") }.padding(.bottom, 8)
+        if let playlist = target.playlist {
+            MenuButton("remove", "Remove from this playlist") {
+                library.edit(playlist) { $0.trackIDs.removeAll { $0 == track.id } }
+                dismiss()
+            }
+        }
+        listedEnd
+    }
+
+    @ViewBuilder private var listedEnd: some View {
+        keep
+        taste
+        MenuButton("info", "Details") { page = .details }
+        if library.track(track.id) != nil {
+            MenuButton("delete", "Delete from library", red: true) { confirmingDelete = true }.padding(.top, 8)
+        }
+    }
+
+    // MARK: Lines both have
+
+    @ViewBuilder private var keep: some View {
+        if track.source == .audius || track.source == .youtube {
+            MenuButton(track.saved ? "library_add_check" : "library_add", track.saved ? "Remove from library" : "Add to library") {
+                library.change(track) { $0.saved.toggle() }
             }
         }
     }
 
-    private func group(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(spacing: 0) { content() }
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+    @ViewBuilder private var taste: some View {
+        let ai = prefs.list(.aiArtists).contains(track.artist), blocked = prefs.list(.blockedArtists).contains(track.artist)
+        MenuButton("sparks", ai ? "This isn't AI music" : "This is AI music") {
+            prefs.toggle(.aiArtists, track.artist)
+            if !ai { prefs.set(.hideAI, true) }
+            router.say(ai ? "\(track.artist) can be recommended again" : "We'll keep \(track.artist) out of your recommendations")
+        }
+        MenuButton("block", blocked ? "Unblock \(track.artist)" : "Block \(track.artist)") {
+            prefs.toggle(.blockedArtists, track.artist)
+            router.say(blocked ? "\(track.artist) can be recommended again" : "\(track.artist) won't show up in your recommendations")
+        }
+        .padding(.bottom, 8)
     }
 
-    private func row(_ icon: String, _ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
-        Button(role: role) { Haptic.tap(); action() } label: { MenuRow(icon: icon, title: title, red: role == .destructive) }
-            .buttonStyle(RowPress(corner: 16, spill: 0))
+    // MARK: Doing
+
+    private var noDownload: String { track.source == .file ? "This song is already on your iPhone." : "Online songs are streamed, not saved." }
+
+    private func radio() {
+        let track = track, library = library, player = player
+        Task { await player.startRadio([track], name: track.title, library: library) }
+        dismiss()
+    }
+
+    private func left(_ seconds: TimeInterval) -> String {
+        let s = max(Int(seconds), 0)
+        return s >= 60 ? "\(s / 60)m \(s % 60)s" : "\(s)s"
     }
 
     private func done(_ text: String) {
@@ -117,70 +212,168 @@ struct SongMenu: View {
         router.say(text)
     }
 
-    private func go(_ route: Route) {
+    /// Closes the menu and goes on once it is gone.
+    private func leave(_ next: @escaping () -> Void) {
+        router.afterMenu = next
         dismiss()
-        player.expanded = false
-        router.open(route)
+    }
+
+    private func go(_ route: Route) {
+        leave { player.expanded = false; router.open(route) }
+    }
+
+    @ViewBuilder private func sheet(_ page: Page) -> some View {
+        switch page {
+        case .playlists: PlaylistPicker(tracks: [track]) { dismiss(); router.say("Added to \($0)") }
+        case .words: LyricsEditor(track: track)
+        case .offset: LyricsOffset(track: track)
+        case .sources: SettingsSheetView(sheet: .lyricsSources)
+        case .devices: DevicesSheet()
+        case .sleep: SleepSheet()
+        case .speed: SpeedSheet()
+        case .info: SongInfoEditor(track: track)
+        case .details: SongDetails(track: track, open: go)
+        }
     }
 }
 
-struct MenuRow: View {
-    let icon: String
-    let title: String
-    var detail: String?
-    var red = false
+/// iOS translates by itself from 17.4 on, on the phone.
+private struct SystemTranslation: ViewModifier {
+    let text: String
+    @Binding var shown: Bool
+
+    static var missing: String? { if #available(iOS 17.4, *) { nil } else { "Translation needs iOS 17.4 or later." } }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.4, *) { content.translationPresentation(isPresented: $shown, text: text) } else { content }
+    }
+}
+
+/// The menu of a whole list. Source: ui/menu/YouTubePlaylistMenu.kt.
+struct ListMenu: View {
+    let target: ListTarget
+    @Environment(Library.self) private var library
+    @Environment(PlayerModel.self) private var player
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @State private var link: URL?
+    @State private var choosing = false
+    @State private var renaming = false
+    @State private var deleting = false
+
+    /// The list as it is now: a playlist of the user's own, or the copy they made of an online one.
+    private var own: Playlist? { target.playlist.flatMap { library.playlist($0) } ?? library.playlists.first { $0.name == target.title && $0.trackIDs == target.tracks.map(\.id) } }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(width: 24)
-            Text(title).type(14, .semibold, em: -0.02)
-            Spacer()
-            if let detail { Text(detail).type(12, .medium, em: -0.02).foregroundStyle(Theme.secondary) }
+        let own = own, tracks = target.tracks
+        MenuSheet {
+            MenuHeader(cover: target.cover, title: own?.name ?? target.title, detail: tracks.count == 1 ? "1 song" : "\(tracks.count) songs", size: 60) {
+                if target.playlist == nil {
+                    MenuHeart(on: own != nil) { if let own { library.delete(own) } else { save() } }
+                }
+            }
+        } content: {
+            MenuPair {
+                MenuCard("shuffle", "Shuffle") { player.shufflePlay(tracks, title: target.title); dismiss() }
+                MenuCard("radio", "Start radio") {
+                    let library = library, player = player
+                    Task { await player.startRadio(tracks, name: target.title, library: library) }
+                    dismiss()
+                }
+            }
+            MenuButton("playlist_play", "Play next") { for track in tracks.reversed() { player.playNext(track) }; done("Playing next") }
+            MenuButton("queue_music", "Add to queue") { for track in tracks { player.enqueue(track) }; done("Added to the queue") }
+            MenuButton("playlist_add", "Add to playlist") { choosing = true }
+            if target.playlist == nil {
+                MenuButton("content_copy", "Import playlist", why: own == nil ? nil : "This one is already in your playlists.") { save(); done("Saved to your playlists") }
+            } else {
+                MenuButton("edit", "Edit playlist") { renaming = true }
+            }
+            MenuButton(own?.pinned == true ? "remove" : "add", own?.pinned == true ? "Unpin from library" : "Pin to library") {
+                let list = own ?? save()
+                library.edit(list) { $0.pinned.toggle() }
+            }
+            end
         }
-        .foregroundStyle(red ? Color(hex: 0xFF6B6B) : .white)
-        .padding(14)
-        .contentShape(Rectangle())
+        .task { if let id = target.online { link = await Audius.page(playlist: id) } }
+        .sheet(isPresented: $choosing) { PlaylistPicker(tracks: tracks) { dismiss(); router.say("Added to \($0)") } }
+        .playlistNameAlert("Edit playlist", isPresented: $renaming, start: own?.name ?? "") { name in if let own { library.edit(own) { $0.name = name } } }
+        .confirmationDialog("Delete “\(own?.name ?? "")”?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete playlist", role: .destructive) {
+                router.afterMenu = { if let own { router.close(); library.delete(own) } }
+                dismiss()
+            }
+        } message: { Text("The songs stay in your library.") }
+    }
+
+    @ViewBuilder private var end: some View {
+        MenuButton("download", "Download", why: "Online songs are streamed, not saved.")
+        if target.playlist == nil {
+            MenuButton("link", "Copy playlist link", why: link == nil ? "There is no link for this one." : nil) {
+                UIPasteboard.general.url = link
+                router.say("Link copied")
+            }
+            ShareCard(item: link, card: false)
+        } else {
+            MenuButton("delete", "Delete playlist", red: true) { deleting = true }.padding(.top, 8)
+        }
+    }
+
+    @discardableResult private func save() -> Playlist { library.createPlaylist(target.title, tracks: target.tracks) }
+
+    private func done(_ text: String) {
+        dismiss()
+        router.say(text)
     }
 }
 
 struct PlaylistPicker: View {
-    let track: Track
+    let tracks: [Track]
     let added: (String) -> Void
     @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
     @State private var naming = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 4) {
-                Button { naming = true } label: { MenuRow(icon: "plus", title: "New playlist") }
-                    .buttonStyle(RowPress(corner: 16, spill: 0))
-                ForEach(library.playlists) { playlist in
-                    Button {
-                        library.add(track, to: playlist)
-                        added(playlist.name)
-                    } label: {
-                        HStack(spacing: 14) {
-                            PlaylistCover(playlist: playlist).frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 10))
-                            Text(playlist.name).type(15, .semibold, em: -0.03)
-                            Spacer()
-                            if playlist.trackIDs.contains(track.id) { Text("Already added").type(12, .medium, em: -0.02).foregroundStyle(Theme.secondary) }
+        MenuSheet {
+            Text("Add to playlist").type(20, .bold).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+        } content: {
+            MenuButton("add", "New playlist") { naming = true }
+            ForEach(library.playlists) { playlist in
+                let new = tracks.filter { !playlist.trackIDs.contains($0.id) }
+                Button {
+                    Haptic.tap()
+                    new.forEach { library.add($0, to: playlist) }
+                    finish(playlist.name)
+                } label: {
+                    HStack(spacing: 12) {
+                        PlaylistCover(playlist: playlist).frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(playlist.name).type(14, .semibold, em: -0.02).lineLimit(1)
+                            Text(new.isEmpty ? "Already added" : playlist.trackIDs.count == 1 ? "1 song" : "\(playlist.trackIDs.count) songs")
+                                .type(12, .medium, em: -0.02).foregroundStyle(.white.opacity(0.55))
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        Spacer(minLength: 8)
+                        if new.isEmpty { Ic("check", 18) }
                     }
-                    .buttonStyle(RowPress(corner: 16, spill: 0))
-                    .disabled(playlist.trackIDs.contains(track.id))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(Theme.menuCard, in: RoundedRectangle(cornerRadius: 16))
                 }
+                .buttonStyle(PressBounce(scale: 0.98))
+                .disabled(new.isEmpty)
+                .opacity(new.isEmpty ? 0.5 : 1)
             }
-            .padding(20)
         }
-        .background(Theme.sheet)
-        .navigationTitle("Add to playlist")
-        .navigationBarTitleDisplayMode(.inline)
         .playlistNameAlert("New playlist", isPresented: $naming) { name in
-            library.createPlaylist(name, tracks: [track])
-            added(name)
+            library.createPlaylist(name, tracks: tracks)
+            finish(name)
         }
+    }
+
+    private func finish(_ name: String) {
+        dismiss()
+        added(name)
     }
 }
 

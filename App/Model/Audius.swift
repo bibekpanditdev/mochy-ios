@@ -65,6 +65,14 @@ enum Audius {
         try decode(UserReply.self, await get("users/\(id)", [:])).artist
     }
 
+    /// The page of a song or a playlist on audius.co, for sharing.
+    static func page(song: String? = nil, playlist: String? = nil) async -> URL? {
+        struct Page: Decodable { var permalink: String }
+        if let song, let data = try? await get("tracks/\(song)", [:]), let page = try? decode(Page.self, data) { return URL(string: "https://audius.co" + page.permalink) }
+        if let playlist, let data = try? await get("playlists/\(playlist)", [:]), let page = try? decode([Page].self, data).first { return URL(string: "https://audius.co" + page.permalink) }
+        return nil
+    }
+
     /// Where a song's sound is. Nil when the id could not have come from Audius.
     static func stream(_ id: String) -> URL? {
         guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
