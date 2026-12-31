@@ -59,6 +59,16 @@ struct LyricsPage: View {
     /// Set while the user scrolls, so the page stops following the song.
     @State private var browsing = false
     @State private var touches = 0
+    /// How far the page has followed the song in all.
+    @State private var travelled: CGFloat = 0
+    @State private var places = Places()
+    private static let top: CGFloat = 74
+
+    /// Where the lines stand, for working out how far the next scroll goes. Nothing on the page depends on it.
+    private final class Places {
+        var marks: [Int: CGFloat] = [:]
+        var scrolled: CGFloat = 0
+    }
 
     var body: some View {
         Group {
@@ -102,14 +112,17 @@ struct LyricsPage: View {
         let current = player.lyrics.current
         return GeometryReader { geo in ScrollViewReader { proxy in
             // The line being sung always starts this far down, with room for the last one above it.
-            let anchor = UnitPoint(x: 0.5, y: 74 / max(geo.size.height, 74))
+            let anchor = UnitPoint(x: 0.5, y: Self.top / max(geo.size.height, Self.top))
+            let style = LyricStyle(rawValue: Prefs.shared.text(.lyricsStyle)) ?? .motion
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
                         // Scrolling goes to these marks, because a line's own height would move it.
                         Color.clear.frame(height: 0).id(line.id)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("lyrics")).minY } action: { places.marks[line.id] = $0 }
                         LyricRow(line: line, next: lines.indices.contains(line.id + 1) ? lines[line.id + 1].time : player.duration,
                                  words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing, tint: Prefs.shared.on(.softLight) ? tint : nil)
+                            .modifier(Trails(row: style == .motion && !reduceMotion ? line.id - (current ?? -1) : 0, travelled: travelled))
                             .onTapGesture {
                                 browsing = false
                                 touches += 1
@@ -117,8 +130,10 @@ struct LyricsPage: View {
                             }
                     }
                 }
-                .padding(.top, 74).padding(.bottom, 420)
+                .padding(.top, Self.top).padding(.bottom, 420)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .coordinateSpace(name: "lyrics")
+                .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .scrollView).minY } action: { places.scrolled = $0 }
             }
             .scrollIndicators(.hidden)
             .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { _ in
@@ -148,9 +163,63 @@ struct LyricsPage: View {
     }
 
     private func follow(_ proxy: ScrollViewProxy, _ mark: Int, _ anchor: UnitPoint) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .timingCurve(0.5, 0.45, 0, 1, duration: 0.95)) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : Trailing.scroll) {
+            // On a jump to another part of the song all lines go together.
+            if let place = places.marks[mark], abs(place - Self.top - places.scrolled) < 700 { travelled += place - Self.top - places.scrolled }
             proxy.scrollTo(mark, anchor: anchor)
         }
+    }
+}
+
+/// Style 1: the lines below the one being sung hold back when the page scrolls, the further down the longer, and catch up on their own.
+private struct Trails: ViewModifier {
+    /// Rows below the line being sung. 0 and less go with the page.
+    let row: Int
+    let travelled: CGFloat
+
+    func body(content: Content) -> some View {
+        // The outer offset takes the page's scroll back, the inner one makes the same way at the row's own pace. At rest they cancel out.
+        content
+            .offset(y: -travelled)
+            .animation(row > 0 ? Animation(Trailing(row: row)) : Trailing.scroll, value: travelled)
+            .offset(y: travelled)
+    }
+}
+
+/// The page's scroll as a row behind it makes it: on a spring that chases the page. Source: LyricsStagger.kt.
+struct Trailing: CustomAnimation {
+    static let seconds = 0.95
+    static let scroll = Animation.timingCurve(0.5, 0.45, 0, 1, duration: seconds)
+    static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.5, y: 0.45), endControlPoint: UnitPoint(x: 0, y: 1))
+    let row: Int
+
+    private static let step = 1.0 / 120
+    /// How far each of the nine rows has come, 120 times a second.
+    private static let paths: [[Double]] = (1...9).map { row in
+        let omega = 1000 / (55 * Double(row)), fall = exp(-omega * step)
+        var path = [0.0], page = 0.0, lag = 0.0, speed = 0.0
+        while page < 1 || lag > 0.001 {
+            let time = Double(path.count) * step
+            let now = time < seconds ? curve.value(at: time / seconds) : 1
+            lag += now - page
+            page = now
+            let push = (speed + omega * lag) * step
+            lag = (lag + push) * fall
+            speed = (speed - omega * push) * fall
+            path.append(page - lag)
+        }
+        return path
+    }
+
+    /// 0 at the start, 1 there. Nil once the row has arrived.
+    func share(at time: TimeInterval) -> Double? {
+        let path = Self.paths[min(max(row, 1), 9) - 1], place = max(time, 0) / Self.step, i = Int(place)
+        guard i + 1 < path.count else { return nil }
+        return path[i] + (path[i + 1] - path[i]) * (place - Double(i))
+    }
+
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        share(at: time).map { value.scaled(by: $0) }
     }
 }
 
@@ -163,7 +232,7 @@ enum LyricStyle: String {
     var shaded: Bool { self == .motion || self == .wave }
 }
 
-/// shortcut: held notes don't swell and lines don't follow each other in a cascade, use a TextRenderer once the app needs iOS 18.
+/// shortcut: held notes don't swell, use a TextRenderer once the app needs iOS 18 and a source times single words.
 struct LyricRow: View {
     let line: LyricLine
     let next: TimeInterval

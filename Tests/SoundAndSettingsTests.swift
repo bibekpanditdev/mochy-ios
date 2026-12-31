@@ -177,6 +177,40 @@ final class SoundAndSettingsTests: XCTestCase {
         XCTAssertEqual(queue.title, "Radio")
     }
 
+    // MARK: Lyrics
+
+    func testLinesFollowOneAfterAnother() throws {
+        for time in stride(from: 0.1, to: 0.9, by: 0.1) {
+            let page = Trailing.curve.value(at: time / Trailing.seconds), near = try XCTUnwrap(Trailing(row: 1).share(at: time)), far = try XCTUnwrap(Trailing(row: 5).share(at: time))
+            XCTAssertGreaterThan(page, near); XCTAssertGreaterThan(near, far)
+        }
+        XCTAssertEqual(try XCTUnwrap(Trailing(row: 40).share(at: 0)), 0)
+        XCTAssertNil(Trailing(row: 9).share(at: 9), "It comes to rest")
+    }
+
+    /// The lines only stay together if the list scrolls along the curve it is given.
+    func testTheListScrollsAlongItsCurve() async throws {
+        let go = Go(), scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Lines(go: go).ignoresSafeArea())
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1))
+        func find(_ view: UIView) -> UIScrollView? { view as? UIScrollView ?? view.subviews.lazy.compactMap(find).first }
+        let list = try XCTUnwrap(find(window)), start = CACurrentMediaTime()
+        go.now = true
+        var worst = 0.0, seen: [String] = []
+        while CACurrentMediaTime() - start < 1.3 {
+            try await Task.sleep(for: .milliseconds(30))
+            let time = CACurrentMediaTime() - start
+            let at = Double(list.layer.presentation()?.bounds.minY ?? list.contentOffset.y) / 1000
+            let wanted = time < Trailing.seconds ? Trailing.curve.value(at: time / Trailing.seconds) : 1
+            worst = max(worst, abs(at - wanted))
+            seen.append(String(format: "%.2f: %.2f, wanted %.2f", time, at, wanted))
+        }
+        XCTAssertLessThan(worst, 0.2, seen.joined(separator: "; "))
+    }
+
     func testRomanisedLines() {
         XCTAssertEqual(Romanised.line("привет", japanese: false), "privet")
         XCTAssertEqual(Romanised.line("नमस्ते", japanese: false), "namaste")
@@ -191,5 +225,17 @@ final class SoundAndSettingsTests: XCTestCase {
         XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns")?.artist, "Mira Sol")
         XCTAssertEqual(ImportedMusic.named("Mira Sol - Paper Lanterns - Live")?.title, "Paper Lanterns - Live")
         XCTAssertNil(ImportedMusic.named("01 - Intro")); XCTAssertNil(ImportedMusic.named("Intro")); XCTAssertNil(ImportedMusic.named(" - Intro"))
+    }
+}
+
+@MainActor @Observable private final class Go { var now = false }
+
+private struct Lines: View {
+    let go: Go
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView { VStack(spacing: 0) { ForEach(0..<60, id: \.self) { Text("\($0)").frame(height: 50).id($0) } } }
+                .onChange(of: go.now) { withAnimation(Trailing.scroll) { proxy.scrollTo(20, anchor: .top) } }
+        }
     }
 }
