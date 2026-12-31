@@ -28,19 +28,22 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 
 - Written: every screen in PLAN.md, file and YouTube playback, queue, lyrics, playlists and likes.
 - Written: unit tests, a UI test that photographs every screen, the GitHub Actions workflow, README and INSTALL.
-- **Nothing has been compiled or run yet.** This PC has no Swift compiler; the first build happens on GitHub.
 - Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
-- Online music from Audius: Home, Search, genres, artists and playlists. Checked from the PC with real requests, not yet in the app.
+- Online music from Audius: Home, Search, genres, artists and playlists. `testStreamsAnOnlineSong` plays a real one.
 - Home's Random plays, Speed dial and account popup. Poster's sound bars listen to online songs too (`StreamTap.swift`).
 - Mochy's Timeline and Lyrics player styles (`SplitPlayer.swift`) and Edit home (`EditHome.swift`).
 
 ## Step 5: build
 
-- GitHub's macOS runners were delayed on the evening of 30 December (UTC). Runs waited for hours without starting.
-- Next: read the log of the newest run (`gh run list`), fix, push, until it is green. `testStreamsAnOnlineSong` and `testOnlineMusic` show whether online music really plays.
+- The app compiles with Xcode 16.4, all unit tests pass on an iPhone 16 Pro simulator (iOS 18.5), and the unsigned IPA is an artifact of each run.
+- Screen tests: the first run stopped early in three of seven (the tests, not the app). Fixed in `8521303`.
+- GitHub is short of arm64 Macs. It drops a job after 15 minutes without one; rerun it (`gh run rerun <id> --failed`). `macos-15-intel` has the same Xcode and simulator but takes over an hour.
+- A temporary branch `syntax-check` measures how busy the player keeps the processor. Delete it afterwards.
 
-- A temporary branch `syntax-check` runs Swift's parser on a Linux runner. Delete it once the iPhone build works.
+## Step 6: compare
+
+- Round 1 done, see docs/DIFF.md. Reference frames come from `docs/ui/android/walkthrough.mp4`, on the PC only.
 
 ## Then
 
-Step 6: three rounds against the recording, in docs/DIFF.md. Tick PLAN.md's checklist. Step 7: hand over.
+Two more rounds, tick PLAN.md's checklist, step 7: hand over.
