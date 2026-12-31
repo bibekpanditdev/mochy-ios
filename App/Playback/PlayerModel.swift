@@ -282,7 +282,7 @@ final class PlayerModel {
         case _ where Pref.sound.contains(pref): stream.soundChanged()
         case .notificationLyrics: nowPlaying.update(self)
         case .romanize, .romanizeMain: lyrics.load(current)
-        case .lrclib, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
+        case .lyricsPack, .offline: if lyrics.state == .none || lyrics.state == .failed { lyrics.load(current) }
         default: break
         }
     }

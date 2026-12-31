@@ -85,13 +85,14 @@ final class LibraryTests: XCTestCase {
         library.add([track])
         lyrics.load(track)
         for _ in 0..<50 where lyrics.state == .loading { try await Task.sleep(for: .milliseconds(500)) }
-        if lyrics.state == .failed { throw XCTSkip("LRCLIB can't be reached") }
+        if lyrics.state == .failed { throw XCTSkip("No lyrics service can be reached") }
         guard case .synced(let lines) = lyrics.state else { return XCTFail("No synced lyrics") }
         XCTAssertGreaterThan(lines.count, 10)
         lyrics.follow(100)
         XCTAssertNotNil(lyrics.current)
         // The next start reads them from the phone.
         XCTAssertNotNil(library.lyrics(for: track.id))
+        XCTAssertNotNil(lyrics.credit)
     }
 
     /// Plays a real song from the online catalogue. Skipped when the network or the catalogue is down.

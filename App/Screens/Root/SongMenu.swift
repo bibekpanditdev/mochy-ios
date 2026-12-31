@@ -235,7 +235,7 @@ struct SongMenu: View {
         case .playlists: PlaylistPicker(tracks: [track]) { dismiss(); router.say("Added to \($0)") }
         case .words: LyricsEditor(track: track)
         case .offset: LyricsOffset(track: track)
-        case .sources: SettingsSheetView(sheet: .lyricsSources)
+        case .sources: LyricsProviderSheet(track: track)
         case .devices: DevicesSheet()
         case .sleep: SleepSheet()
         case .speed: SpeedSheet()

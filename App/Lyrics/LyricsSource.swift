@@ -1,0 +1,234 @@
+import Foundation
+
+/// The lyrics services, in the order they are asked. Mochy uses them too. None needs a key.
+enum LyricsSource: String, CaseIterable, Identifiable {
+    case lrcRed = "lrc.red", better = "Better Lyrics", plus = "LyricsPlus", unison = "Unison", lrclib = "LRCLIB"
+    var id: String { rawValue }
+
+    /// Empty with the lyrics pack off or the app offline.
+    static var inUse: [LyricsSource] {
+        guard Pref.lyricsPack.on, !Pref.offline.on else { return [] }
+        let off = Pref.lyricsOff.list
+        return allCases.filter { !off.contains($0.rawValue) }
+    }
+
+    var site: String {
+        switch self {
+        case .lrcRed: "https://lrc.red"
+        case .better: "https://betterlyrics.org"
+        case .plus: "https://github.com/ibratabian17/LyricsPlus"
+        case .unison: "https://unison.betterlyrics.org"
+        case .lrclib: "https://lrclib.net"
+        }
+    }
+    /// The source code on GitHub, for its star button.
+    var project: String? {
+        switch self {
+        case .lrcRed: nil
+        case .better: "https://github.com/better-lyrics/api"
+        case .plus: "https://github.com/ibratabian17/LyricsPlus"
+        case .unison: "https://github.com/better-lyrics/unison"
+        case .lrclib: "https://github.com/tranxuanthang/lrclib"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .lrcRed: "A free catalogue of millions of songs, many timed word by word"
+        case .better: "Timed syllable by syllable. Has the songs its listeners played before"
+        case .plus: "An open source server that searches several places at once"
+        case .unison: "Written and voted on by its community"
+        case .lrclib: "Free, open lyrics written by its community, most of them timed line by line"
+        }
+    }
+
+    /// Asks one service after another and stops at the first lyrics with times. Without any, `sure` says that every service was there to answer.
+    static func lyrics(for track: Track) async throws -> (text: String?, sure: Bool) {
+        var plain: String?, problem: Error?, answers = 0
+        for source in inUse {
+            do {
+                let text = try await source.ask(track)
+                answers += 1
+                if let text, !LRC.parse(text).isEmpty { return (text, true) }
+                plain = plain ?? text
+            } catch {
+                if Task.isCancelled || (error as? URLError)?.code == .notConnectedToInternet { throw error }
+                problem = error
+            }
+        }
+        if answers == 0, let problem { throw problem }
+        return (plain, problem == nil)
+    }
+
+    /// LRC text with a credit in front, or nil when this service doesn't have the song.
+    func ask(_ track: Track) async throws -> String? {
+        let named = track.artist != "Unknown artist" && !track.artist.isEmpty
+        let length = String(Int(track.duration.rounded()))
+        var credit = LyricsCredit(source: rawValue, link: site)
+        var text: String?
+        switch self {
+        case .lrcRed:
+            guard named, let data = try await Self.fetch("https://lrc.red/search.json", [("q", "\(track.title) \(track.artist)")]),
+                  let hit = Self.best(try JSONDecoder().decode(Hits.self, from: data).hits, for: track) else { return nil }
+            credit.link = "https://lrc.red/s/\(hit.isrc)"
+            text = try await Self.fetch(credit.link + ".ttml").flatMap { TTML.lrc($0) }
+        case .better:
+            // Without a key it only has songs somebody asked for before. For others it says 401.
+            guard named, let data = try await Self.fetch("https://api.betterlyrics.org/getLyrics", [("s", track.title), ("a", track.artist), ("al", track.album), ("d", length)], missing: [401, 404]) else { return nil }
+            text = TTML.lrc(Data(try JSONDecoder().decode(Sheet.self, from: data).ttml.utf8))
+        case .plus:
+            guard named, let data = try await Self.fetch("https://lyricsplus.binimum.org/v1/ttml/get", [("title", track.title), ("artist", track.artist), ("album", track.album), ("duration", length)]) else { return nil }
+            text = TTML.lrc(Data(try JSONDecoder().decode(Sheet.self, from: data).ttml.utf8))
+        case .unison:
+            let first = track.artist.split(separator: ",").first.map(String.init) ?? track.artist
+            guard named || track.source == .youtube,
+                  let data = try await Self.fetch("https://unison.betterlyrics.org/lyrics", track.source == .youtube ? [("v", track.location)] : [("song", track.title), ("artist", first), ("duration", length)]) else { return nil }
+            let song = try JSONDecoder().decode(Community.self, from: data).data
+            text = song.format == "ttml" ? TTML.lrc(Data(song.lyrics.utf8)) : song.lyrics
+            // Unison asks every app to name and link the person who wrote the lyrics down.
+            if let video = song.videoId { credit.link = "https://unison.betterlyrics.org/song/\(video)" }
+            credit.by = song.submitter?.displayName ?? ""
+            credit.byLink = song.submitter.map { "https://unison.betterlyrics.org/curator/\($0.keyId)" } ?? ""
+        case .lrclib:
+            text = try await LRCLIB.lyrics(for: track)
+        }
+        guard let text, !text.isEmpty else { return nil }
+        return credit.line + "\n" + text
+    }
+
+    // MARK: Answers
+
+    struct Hit: Decodable { let isrc: String, title: String, artist: String, duration: Double? }
+    private struct Hits: Decodable { let hits: [Hit] }
+    private struct Sheet: Decodable { let ttml: String }
+    private struct Community: Decodable {
+        struct Person: Decodable { let keyId: String, displayName: String? }
+        struct Song: Decodable { let videoId: String?, lyrics: String, format: String, submitter: Person? }
+        let data: Song
+    }
+
+    /// The same song by the same artist, within 4 seconds of its length.
+    static func best(_ hits: [Hit], for track: Track) -> Hit? {
+        let title = bare(track.title), artist = bare(track.artist)
+        return hits.first { hit in
+            let other = bare(hit.artist)
+            return bare(hit.title) == title && !other.isEmpty && (other.contains(artist) || artist.contains(other))
+                && (track.duration <= 0 || hit.duration.map { abs($0 - track.duration) <= 4 } ?? false)
+                && hit.isrc.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }
+    }
+
+    /// Only the letters and digits, without "(Remastered 2011)" and accents.
+    private static func bare(_ name: String) -> String {
+        let short = name.replacing(/\s*[\(\[][^\)\]]*[\)\]]/, with: "")
+        return String((short.isEmpty ? name : short).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
+    }
+
+    /// Nil for the statuses that mean "not here".
+    static func fetch(_ address: String, _ query: [(String, String)] = [], missing: Set<Int> = [404]) async throws -> Data? {
+        guard var parts = URLComponents(string: address) else { throw URLError(.badURL) }
+        if !query.isEmpty { parts.queryItems = query.filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) } }
+        // URLComponents leaves "+" alone, and servers read it as a space.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = parts.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: Pref.wait)
+        request.setValue("MochyIOS/0.1", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if missing.contains(status) { return nil }
+        guard status == 200 else { throw URLError(.badServerResponse) }
+        return data
+    }
+}
+
+/// Where stored lyrics come from: their first line, "[source:name|link|person|link]". LRC readers skip it.
+struct LyricsCredit: Equatable {
+    var source: String
+    var link = "", by = "", byLink = ""
+
+    static let edited = "Your edit"
+    private static let start = "[source:"
+    private static let nothing = "none"
+
+    var line: String {
+        let parts = [source, link, by, byLink].map { $0.replacing(/[|\]\r\n]/, with: " ") }
+        return Self.start + parts.joined(separator: "|") + "]"
+    }
+
+    /// The credit, and the lyrics without it. No credit for lyrics that weren't found.
+    static func split(_ text: String) -> (credit: LyricsCredit?, words: String) {
+        guard text.hasPrefix(start) else { return (nil, text) }
+        let end = text.firstIndex(where: \.isNewline) ?? text.endIndex
+        let parts = text[..<end].dropFirst(start.count).dropLast().split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let words = end < text.endIndex ? String(text[text.index(after: end)...]) : ""
+        guard let source = parts.first, source != nothing else { return (nil, words) }
+        func part(_ i: Int) -> String { parts.indices.contains(i) ? parts[i] : "" }
+        return (LyricsCredit(source: source, link: part(1), by: part(2), byLink: part(3)), words)
+    }
+
+    /// Stored for a song no service has.
+    static func miss(_ now: Date = .now) -> String { "\(start)\(nothing)|\(Int(now.timeIntervalSince1970 / 86400))]" }
+
+    /// Whether to look again: nothing is known, or it wasn't found a week ago. Mochy waits as long.
+    static func isStale(_ text: String, _ now: Date = .now) -> Bool {
+        if text.isEmpty { return true }
+        guard text.hasPrefix(start + nothing), let day = Double(text.dropLast().split(separator: "|").last ?? "") else { return false }
+        return now.timeIntervalSince1970 / 86400 - day >= 7
+    }
+}
+
+/// Reads TTML, the format with a time for every syllable, and writes it as LRC.
+final class TTML: NSObject, XMLParserDelegate {
+    static func lrc(_ data: Data) -> String? {
+        let reader = TTML(), parser = XMLParser(data: data)
+        parser.delegate = reader
+        // A document that breaks off keeps the lines read so far.
+        parser.parse()
+        return reader.lines.isEmpty ? nil : reader.lines.joined(separator: "\n")
+    }
+
+    private var lines: [String] = []
+    /// The line being read. Nil outside of one, as in the list of translations.
+    private var line: String?
+    private var begin: TimeInterval?
+    /// When the last syllable ended.
+    private var end: TimeInterval?
+    /// How deep inside backing vocals, translations or readings. They are left out.
+    private var skipped = 0
+
+    private static func time(_ text: String?) -> TimeInterval? {
+        guard let parts = text?.trimmingCharacters(in: CharacterSet(charactersIn: "s ")).split(separator: ":").map({ Double($0) }), !parts.isEmpty, !parts.contains(nil) else { return nil }
+        return parts.reduce(0) { $0 * 60 + ($1 ?? 0) }
+    }
+    private static func stamp(_ time: TimeInterval) -> String {
+        String(format: "%02d:%06.3f", locale: Locale(identifier: "en_US_POSIX"), Int(time) / 60, time.truncatingRemainder(dividingBy: 60))
+    }
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+        if skipped > 0 { skipped += 1; return }
+        switch name {
+        case "p":
+            line = ""; begin = Self.time(attributes["begin"]); end = nil
+        case "span" where line != nil:
+            if attributes["ttm:role"]?.hasPrefix("x-") == true { skipped = 1; return }
+            guard let start = Self.time(attributes["begin"]) else { return }
+            // The singer took a breath.
+            if let end, start - end > 0.05 { line? += "<\(Self.stamp(end))>" }
+            line? += "<\(Self.stamp(start))>"
+            end = Self.time(attributes["end"])
+        case "br": line? += " "
+        default: break
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters text: String) {
+        if skipped == 0 { line? += text.replacing(/\s/, with: " ") }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        if skipped > 0 { skipped -= 1; return }
+        guard name == "p", let text = line?.trimmingCharacters(in: .whitespaces) else { return }
+        line = nil
+        guard !text.isEmpty else { return }
+        lines.append((begin.map { "[\(Self.stamp($0))]" } ?? "") + text + (end.map { "<\(Self.stamp($0))>" } ?? ""))
+    }
+}

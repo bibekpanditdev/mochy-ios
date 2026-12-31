@@ -124,9 +124,9 @@ struct LyricsEditor: View {
             Text("A time such as [01:23.45] in front of a line keeps it in step with the song.")
                 .type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
             SheetButton(title: "Look them up again") { save(nil) }
-            SheetButton(title: "Save", light: true) { save(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            SheetButton(title: "Save", light: true) { save(LyricsCredit(source: LyricsCredit.edited).line + "\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
-        .onAppear { text = library.lyrics(for: track.id) ?? "" }
+        .onAppear { text = LyricsCredit.split(library.lyrics(for: track.id) ?? "").words }
     }
 
     /// Nil forgets what is stored, so they are looked up again.
@@ -223,5 +223,73 @@ struct SongDetails: View {
             SheetButton(title: "Done") { dismiss() }.padding(.top, 14)
         }
         .sheet(isPresented: $stream) { StreamInfoSheet() }
+    }
+}
+
+// MARK: Lyrics provider
+
+/// Asks every service for this song at once and takes the one you tap. Source: LyricsProviderSheet in LyricsToolSheets.kt.
+struct LyricsProviderSheet: View {
+    let track: Track
+    @Environment(Library.self) private var library
+    @Environment(PlayerModel.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var answers: [LyricsSource: Answer] = [:]
+
+    private struct Answer {
+        /// Nil when the service doesn't have the song.
+        let text: String?
+        let status: String
+        init(_ text: String?) {
+            self.text = text
+            let lines = LRC.parse(text ?? "")
+            status = text == nil ? "Not found" : lines.isEmpty ? "Plain" : lines.contains { !$0.words.isEmpty } ? "Word synced" : "Line synced"
+        }
+    }
+
+    /// The ones with lyrics first, then those still looking.
+    private var rows: [LyricsSource] {
+        let asked = LyricsSource.inUse
+        func rank(_ source: LyricsSource) -> Int {
+            guard asked.contains(source) else { return 3 }
+            return answers[source].map { $0.text == nil ? 2 : 0 } ?? 1
+        }
+        return LyricsSource.allCases.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    var body: some View {
+        let used = LyricsCredit.split(library.lyrics(for: track.id) ?? "").credit?.source
+        MenuSheet {
+            Text("Lyrics Provider").type(15, .bold).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+        } content: {
+            ForEach(rows) { row($0, used: $0.rawValue == used) }
+        }
+        .task(id: track.id) {
+            answers = [:]
+            await withTaskGroup(of: (LyricsSource, Answer).self) { group in
+                for source in LyricsSource.inUse { group.addTask { (source, Answer(try? await source.ask(track))) } }
+                for await (source, answer) in group { withAnimation(Motion.fade) { answers[source] = answer } }
+            }
+        }
+    }
+
+    private func row(_ source: LyricsSource, used: Bool) -> some View {
+        let answer = answers[source], text = answer?.text
+        let status = used ? "In use" : answer?.status ?? (LyricsSource.inUse.contains(source) ? "Checking…" : "Off")
+        return Button {
+            guard let text else { return }
+            Haptic.tap()
+            player.lyrics.use(text, for: track)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Circle().fill(Color(hex: text != nil ? 0x4CD964 : answer != nil ? 0xFF5A5F : 0x6A6A6A)).frame(width: 8, height: 8)
+                Text(source.rawValue).type(14, .semibold).foregroundStyle(.white.opacity(text != nil ? 1 : 0.5)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(status).type(11, .semibold).foregroundStyle(used ? .white : Color(hex: 0x9A9A9A))
+            }
+            .padding(14).background(Theme.menuCard, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(PressBounce(scale: 0.98)).disabled(text == nil || used).accessibilityIdentifier("provider-" + source.rawValue)
     }
 }

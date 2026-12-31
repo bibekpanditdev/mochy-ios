@@ -243,6 +243,10 @@ final class Library {
         // Then the songs that sing these words. Three letters are in every song.
         guard text.count > 3 else { return named }
         let known = Set(named.map(\.id))
-        return named + tracks.filter { !known.contains($0.id) && lyrics(for: $0.id)?.localizedStandardContains(text) == true }
+        return named + tracks.filter { track in
+            guard !known.contains(track.id), let stored = lyrics(for: track.id) else { return false }
+            // The times between the words are only taken out of lyrics that have all the words.
+            return words.allSatisfy { stored.localizedStandardContains($0) } && LRC.text(stored).localizedStandardContains(text)
+        }
     }
 }

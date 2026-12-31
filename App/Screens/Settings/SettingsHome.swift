@@ -257,7 +257,7 @@ enum SettingsIndex {
         .customise: ["Icons", "Font", "Rounded corners", "Player styles", "Home styles", "Blur", "Blur strength", "Element blur", "Animation", "Swipe a page to close", "Lyrics animation", "Romanisation", "Gesture", "Hide Top Bar", "Hide Bottom Bar"],
         .storage: ["Set music cache limit", "Remove all music & cover cache", "Export user data", "Import user data"],
         .modules: ["Add modules", "Make your own module", "Looks", "Sources"],
-        .sources: ["Audius", "YouTube", "YouTube API key", "LRCLIB", "Your files"],
+        .sources: ["Audius", "YouTube", "YouTube API key", "Lyrics Pack", "Your files"],
         .integrations: ["YouTube Music", "Discord", "Last.fm", "Libre.fm", "ListenBrainz", "Backup"],
         .stats: [], .appManager: ["Nodes"], .devices: [], .store: [], .logs: [], .socials: [], .imports: ["Import from .csv", "Import songs"], .contributors: ["Licences", "Credits", "Version"],
         .support: [], .playground: [],

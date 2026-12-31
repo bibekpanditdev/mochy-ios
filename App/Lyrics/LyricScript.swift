@@ -10,7 +10,7 @@ struct TimedWord: Hashable {
 }
 
 /// When each line of the Poster player comes and goes.
-/// LRCLIB times whole lines, so a line's time is shared out over its words by length, as Mochy does for such lyrics.
+/// Lyrics timed by whole lines share out a line's time over its words by length, as Mochy does.
 struct LyricScript {
     struct Line: Identifiable {
         /// The same id as the `LyricLine` it was made from.
@@ -65,6 +65,7 @@ struct LyricScript {
     func visible(at time: TimeInterval) -> [Line] { lines.filter { $0.enter <= time && time < $0.gone } }
 
     private static func words(_ line: LyricLine, next: TimeInterval?) -> [TimedWord] {
+        if !line.words.isEmpty { return line.words }
         let words = line.text.split(separator: " ").map(String.init)
         let end = max(next ?? line.time + 4, line.time + 0.6)
         // The rest of the line's time is for breathing.

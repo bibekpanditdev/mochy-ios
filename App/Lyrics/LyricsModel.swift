@@ -10,6 +10,8 @@ final class LyricsModel {
     private(set) var state = State.none
     /// The synced lines with a time for every word.
     private(set) var script = LyricScript()
+    /// Where the lyrics come from. Nil for those of the demo songs.
+    private(set) var credit: LyricsCredit?
     var isSynced: Bool { if case .synced = state { true } else { false } }
     /// The line being sung.
     private(set) var current: Int?
@@ -26,18 +28,20 @@ final class LyricsModel {
         task?.cancel()
         self.track = track
         current = nil
+        credit = nil
         guard let track else { state = .none; return }
-        if let saved = library.lyrics(for: track.id) { return show(saved) }
-        guard track.source != .demo, Pref.lrclib.on, !Pref.offline.on else {
+        if let saved = library.lyrics(for: track.id), !LyricsCredit.isStale(saved) { return show(saved) }
+        guard track.source != .demo, !LyricsSource.inUse.isEmpty else {
             state = .none
             return
         }
         state = .loading
         task = Task { [weak self] in
             do {
-                let text = try await LRCLIB.lyrics(for: track)
+                let (text, sure) = try await LyricsSource.lyrics(for: track)
                 guard !Task.isCancelled, let self else { return }
-                self.library.setLyrics(text ?? "", for: track.id)
+                // A service that was down may have the song next time.
+                if text != nil || sure { self.library.setLyrics(text ?? LyricsCredit.miss(), for: track.id) }
                 self.show(text ?? "")
             } catch {
                 if !Task.isCancelled { self?.state = .failed }
@@ -50,12 +54,23 @@ final class LyricsModel {
 
     func retry() { load(track) }
 
-    private func show(_ text: String) {
+    /// Takes the lyrics picked by hand.
+    func use(_ text: String, for track: Track) {
+        library.add([track])
+        library.setLyrics(text, for: track.id)
+        if self.track?.id == track.id { load(track) }
+    }
+
+    private func show(_ stored: String) {
+        let (from, text) = LyricsCredit.split(stored)
+        credit = from
         let early = track.map { library.lyricsOffset(for: $0.id) } ?? 0
         let japanese = Romanised.isJapanese(text), first = Pref.romanizeMain.on
         let lines = LRC.parse(text).map { line in
             let latin = Pref.romanize.on ? Romanised.line(line.text, japanese: japanese) : nil
-            return LyricLine(id: line.id, time: line.time - early, text: first ? latin ?? line.text : line.text, under: latin.map { first ? line.text : $0 })
+            // The times belong to the words as written, not to their reading.
+            let words = first && latin != nil ? [] : line.words.map { TimedWord(text: $0.text, start: $0.start - early, end: $0.end - early) }
+            return LyricLine(id: line.id, time: line.time - early, text: first ? latin ?? line.text : line.text, under: latin.map { first ? line.text : $0 }, words: words)
         }
         script = LyricScript(lines)
         state = !lines.isEmpty ? .synced(lines) : text.isEmpty ? .none : .plain(text)

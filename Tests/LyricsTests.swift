@@ -10,6 +10,84 @@ final class LyricsTests: XCTestCase {
         XCTAssertTrue(LRC.parse("Just words\nand more words").isEmpty)
     }
 
+    func testReadsTheTimeOfEveryWord() {
+        let lines = LRC.parse("[00:01.00]<00:01.00>Boats <00:01.50>are <00:02.00>sleep<00:02.30>ing<00:03.00>\n[00:09.00]<00:09.00>Ropes<00:10.00>\n[00:11.00]No times I <3 you")
+        XCTAssertEqual(lines.map(\.text), ["Boats are sleeping", "", "Ropes", "No times I <3 you"], "six quiet seconds get an empty line")
+        XCTAssertEqual(lines[0].words.map(\.start), [1, 1.5, 2])
+        XCTAssertEqual(lines[0].words.last?.end, 3)
+        XCTAssertEqual(lines[1].time, 3)
+        XCTAssertTrue(lines[3].words.isEmpty)
+        XCTAssertEqual(LyricScript(lines).words(of: 0), lines[0].words)
+    }
+
+    func testTurnsTTMLIntoLRC() throws {
+        let ttml = """
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><head><metadata><ttm:title>Not a line</ttm:title></metadata></head><body><div>
+          <p begin="1:00.500" end="1:03.000"><span begin="1:00.500" end="1:01.000">Glass</span> <span begin="1:01.000" end="1:01.200">har</span><span begin="1:01.200" end="1:01.500">bor</span> <span begin="1:02.000" end="1:03.000">&amp; me</span><span ttm:role="x-bg"><span begin="1:02.500" end="1:03.000">(ooh)</span></span></p>
+          <p begin="00:01:05.000" end="00:01:06.000">A whole line</p>
+        </div></body></tt>
+        """
+        let lines = LRC.parse(try XCTUnwrap(TTML.lrc(Data(ttml.utf8))))
+        XCTAssertEqual(lines.map(\.text), ["Glass harbor & me", "A whole line"])
+        XCTAssertEqual(lines.map(\.time), [60.5, 65])
+        XCTAssertEqual(lines[0].words.map(\.text), ["Glass", "harbor", "&", "me"])
+        XCTAssertEqual(lines[0].words[1].end, 61.5, accuracy: 0.001, "a breath before the next word")
+        XCTAssertEqual(TTML.lrc(Data("<tt><body><p>No times</p><p>at all</p></body></tt>".utf8)), "No times\nat all")
+        XCTAssertNil(TTML.lrc(Data("nonsense".utf8)))
+    }
+
+    func testStoredLyricsKeepTheirCredit() {
+        let credit = LyricsCredit(source: "Unison", link: "https://unison.betterlyrics.org/song/x", by: "a|b]", byLink: "https://unison.betterlyrics.org/curator/y")
+        let (from, words) = LyricsCredit.split(credit.line + "\n[00:01.00]<00:01.00>Glass <00:02.00>harbor")
+        XCTAssertEqual(from?.source, "Unison")
+        XCTAssertEqual(from?.by, "a b ")
+        XCTAssertEqual(from?.byLink, credit.byLink)
+        XCTAssertEqual(LRC.text(credit.line + "\n" + words), "Glass harbor")
+        XCTAssertNil(LyricsCredit.split("[00:01.00]old lyrics").credit)
+        // A song without lyrics is looked up again after a week.
+        let now = Date(timeIntervalSince1970: 1_800_000_000), miss = LyricsCredit.miss(now)
+        XCTAssertEqual(LyricsCredit.split(miss).words, "")
+        XCTAssertNil(LyricsCredit.split(miss).credit)
+        XCTAssertFalse(LyricsCredit.isStale(miss, now.addingTimeInterval(6 * 86400)))
+        XCTAssertTrue(LyricsCredit.isStale(miss, now.addingTimeInterval(8 * 86400)))
+        XCTAssertTrue(LyricsCredit.isStale("", now))
+        XCTAssertFalse(LyricsCredit.isStale(credit.line + "\nwords", now))
+    }
+
+    func testPicksTheSameSongFromTheCatalogue() {
+        func hit(_ title: String, _ artist: String, _ length: Double) -> LyricsSource.Hit { .init(isrc: "AB1234567890", title: title, artist: artist, duration: length) }
+        var track = Track(id: "x", title: "Glass Harbor", artist: "Mira Sol, Someone", source: .audius)
+        track.duration = 200
+        let right = hit("Glass Harbor (Remastered 2011)", "Mira Sól", 202)
+        XCTAssertEqual(LyricsSource.best([hit("Glass Harbor", "Mira Sol", 90), hit("Glass Harbor", "Other", 200), hit("Glass", "Mira Sol", 200), right], for: track)?.duration, 202)
+        XCTAssertNil(LyricsSource.best([hit("Glass Harbor", "", 200)], for: track))
+    }
+
+    /// Asks each real service for a well known song. One that is down is only reported.
+    func testEveryLyricsServiceAnswers() async throws {
+        var track = Track(id: "x", title: "Blinding Lights", artist: "The Weeknd", source: .audius)
+        track.album = "After Hours"; track.duration = 200
+        let song = track
+        let answers = await withTaskGroup(of: (LyricsSource, Result<String?, Error>).self) { group in
+            for source in LyricsSource.allCases { group.addTask { do { return (source, .success(try await source.ask(song))) } catch { return (source, .failure(error)) } } }
+            return await group.reduce(into: [LyricsSource: Result<String?, Error>]()) { $0[$1.0] = $1.1 }
+        }
+        var found = 0
+        for (source, answer) in answers {
+            switch answer {
+            case .success(let text?):
+                let lines = LRC.parse(text)
+                print("LYRICS \(source.rawValue): \(lines.count) lines, \(lines.filter { !$0.words.isEmpty }.count) with timed words")
+                XCTAssertEqual(LyricsCredit.split(text).credit?.source, source.rawValue)
+                XCTAssertFalse(lines.contains { $0.text.contains("<0") }, "A time was left in the text")
+                found += 1
+            case .success(nil): print("LYRICS \(source.rawValue): doesn't have it")
+            case .failure(let error): print("LYRICS \(source.rawValue): \(error)")
+            }
+        }
+        if found == 0 { throw XCTSkip("No lyrics service can be reached") }
+    }
+
     func testFindsTheLineBeingSung() {
         let lines = LRC.parse("[00:05.00]a\n[00:10.00]b")
         XCTAssertNil(LRC.index(at: 0, in: lines))

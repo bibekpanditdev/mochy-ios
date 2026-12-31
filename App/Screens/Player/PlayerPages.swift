@@ -76,9 +76,12 @@ struct LyricsPage: View {
             case .synced(let lines): synced(lines)
             case .plain(let text):
                 ScrollView {
-                    Text(text).type(22, .bold, em: -0.03).lineSpacing(9).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 36).padding(.vertical, 24)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(text).type(22, .bold, em: -0.03).lineSpacing(9).foregroundStyle(.white)
+                        LyricsFooter()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 36).padding(.vertical, 24)
                 }
                 .contentMargins(.bottom, bottom + 60, for: .scrollContent)
                 .scrollIndicators(.hidden)
@@ -129,6 +132,7 @@ struct LyricsPage: View {
                                 player.seek(to: line.time)
                             }
                     }
+                    LyricsFooter().padding(.horizontal, 36)
                 }
                 .padding(.top, Self.top).padding(.bottom, 420)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,6 +172,47 @@ struct LyricsPage: View {
             if let place = places.marks[mark], abs(place - Self.top - places.scrolled) < 700 { travelled += place - Self.top - places.scrolled }
             proxy.scrollTo(mark, anchor: anchor)
         }
+    }
+}
+
+/// The end of the lyrics: where they come from, and a button for another source. Source: LyricsSourceFooter.kt.
+/// Unison asks for this line, with both links, from every app that shows its lyrics.
+private struct LyricsFooter: View {
+    @Environment(PlayerModel.self) private var player
+    @State private var picking = false
+
+    var body: some View {
+        if let credit = player.lyrics.credit {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    fact("Source", credit.source, credit.link)
+                    Button { Haptic.tap(); picking = true } label: { pill("arrow.up.arrow.down", "Switch", .white.opacity(0.55), .white.opacity(0.08), RoundedRectangle(cornerRadius: 8)) }
+                        .buttonStyle(PressBounce(scale: 0.94)).accessibilityIdentifier("lyrics-switch")
+                }
+                if !credit.by.isEmpty { fact("Submitted by", credit.by, credit.byLink) }
+                if let project = LyricsSource(rawValue: credit.source)?.project, let link = URL(string: project) {
+                    HStack(spacing: 10) {
+                        fact(credit.source, nil, "")
+                        Link(destination: link) { pill("star.fill", "Star on GitHub", .white.opacity(0.85), .white.opacity(0.12), Capsule()) }.buttonStyle(PressBounce(scale: 0.94))
+                    }
+                }
+            }
+            .padding(.top, 36)
+            .sheet(isPresented: $picking) { if let track = player.current { LyricsProviderSheet(track: track) } }
+        }
+    }
+
+    @ViewBuilder private func fact(_ label: String, _ value: String?, _ link: String) -> some View {
+        let text = Text(label).foregroundStyle(.white.opacity(0.55)).fontWeight(.bold) + Text(value.map { " " + $0 } ?? "").foregroundStyle(.white.opacity(0.38)).underline(!link.isEmpty)
+        if let url = URL(string: link) { Link(destination: url) { text.type(17, .regular, em: -0.01).lineLimit(1) } } else { text.type(17, .regular, em: -0.01).lineLimit(1) }
+    }
+
+    private func pill(_ icon: String, _ text: String, _ ink: Color, _ ground: Color, _ shape: some InsettableShape) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(icon == "star.fill" ? Color(hex: 0xFFD60A) : ink)
+            Text(text).type(13, .semibold).foregroundStyle(ink).fixedSize()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6).background(ground, in: shape)
     }
 }
 

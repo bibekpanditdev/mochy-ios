@@ -5,7 +5,7 @@ import Observation
 enum Pref: String, CaseIterable {
     // App behaviour
     case larp, larpLevel, preloadArt, haptics, strongHaptics, offline, dataSaver, dataSaverMobileOnly, albumsFromLikes, autoMetadata, pauseSearchHistory
-    case hideAI, aiArtists, blockedArtists, lrclib = "lyricsLookup", shareLinks
+    case hideAI, aiArtists, blockedArtists, lyricsPack = "lyricsLookup", lyricsOff, shareLinks
     // Playback
     case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout
     // Now playing
@@ -38,7 +38,7 @@ enum Pref: String, CaseIterable {
 
     /// What a new user starts with. Switches not named here start off.
     static let defaults: [Pref: Any] = [
-        .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lrclib: true, .larpLevel: 3,
+        .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lyricsPack: true, .larpLevel: 3,
         .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
         .eqOutput: 0.0, .eqAuto: true, .autoEqOn: true,

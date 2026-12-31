@@ -3,7 +3,7 @@ import SwiftUI
 /// Where songs, lyrics and song facts come from. Mochy calls them modules. These four are built in, iPhone lets nobody add code later.
 enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
     /// The raw values are also the names in the streaming order.
-    case files = "Your files", audius = "Audius", youTube = "YouTube", lrclib = "LRCLIB"
+    case files = "Your files", audius = "Audius", youTube = "YouTube", lyricsPack = "Lyrics Pack (5 sources)"
     var id: String { rawValue }
 
     /// Nil for your own files, which need no switch.
@@ -12,11 +12,11 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         case .files: nil
         case .audius: .nodeAudius
         case .youTube: .nodeYouTube
-        case .lrclib: .lrclib
+        case .lyricsPack: .lyricsPack
         }
     }
     @MainActor var on: Bool { pref.map { Prefs.shared.on($0) } ?? true }
-    var streams: Bool { self != .lrclib }
+    var streams: Bool { self != .lyricsPack }
     var color: Color { Color(hex: self == .files ? 0x1C1C1E : self == .audius ? 0x7E1BCC : self == .youTube ? 0xE5241B : 0xE0B84C) }
     var needs: String { self == .youTube ? "Needs your own key" : "No account needed" }
     var badges: [String] {
@@ -24,7 +24,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         case .files: ["AUDIO", "AS IMPORTED"]
         case .audius: ["AUTO", "MP3 320KBPS"]
         case .youTube: ["VIDEO", "YOUTUBE'S PLAYER"]
-        case .lrclib: ["LRC"]
+        case .lyricsPack: ["WORD BY WORD", "LRC"]
         }
     }
     var about: String {
@@ -32,7 +32,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         case .files: "The songs you imported from the Files app. They play without internet"
         case .audius: "An open catalogue where artists upload their own songs"
         case .youTube: "Search through YouTube's official API, played in YouTube's own player"
-        case .lrclib: "Open lyrics written by its community, most of them synced"
+        case .lyricsPack: LyricsSource.allCases.map(\.rawValue).joined(separator: ", ") + ". Many songs are timed word by word"
         }
     }
     var note: String {
@@ -40,11 +40,11 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
         case .files: "Your files are always there."
         case .audius: "Songs play from Audius when it has them, in the order set under Audio Quality. They also play in the background."
         case .youTube: "YouTube songs stop when you close the player, lock the iPhone or switch apps, because YouTube only allows its own visible player."
-        case .lrclib: "Sends a song's title, artist and length to lrclib.net to find its lyrics."
+        case .lyricsPack: "Sends a song's title, artist, album and length to these services, one after another, until one has its lyrics. Pick which ones under Now playing › Lyrics sources."
         }
     }
-    var site: String { self == .files ? "This iPhone" : self == .audius ? "audius.co" : self == .youTube ? "youtube.com" : "lrclib.net" }
-    var author: String { self == .files ? "You" : self == .audius ? "Audius and its artists" : self == .youTube ? "Google" : "tranxuanthang" }
+    var site: String { self == .files ? "This iPhone" : self == .audius ? "audius.co" : self == .youTube ? "youtube.com" : "\(LyricsSource.allCases.count) lyrics services" }
+    var author: String { self == .files ? "You" : self == .audius ? "Audius and its artists" : self == .youTube ? "Google" : "Their communities" }
 
     @MainActor @ViewBuilder func icon(_ size: CGFloat) -> some View {
         Group {
@@ -52,7 +52,7 @@ enum ModuleInfo: String, Hashable, CaseIterable, Identifiable {
             case .files: Image("mochyMark").resizable().scaledToFit().frame(width: size * 0.42)
             case .audius: Ic("graphic_eq", size * 0.52)
             case .youTube: Image(systemName: "play.fill").font(.system(size: size * 0.4))
-            case .lrclib: Ic("lyrics", size * 0.52)
+            case .lyricsPack: Ic("lyrics", size * 0.52)
             }
         }
         .foregroundStyle(.white).frame(width: size, height: size).background(color).clipShape(RoundedRectangle(cornerRadius: size * 0.24)).accessibilityHidden(true)
@@ -185,7 +185,7 @@ struct SourcesView: View {
     private let prefs = Prefs.shared
 
     private var shown: [ModuleInfo] {
-        let all = ModuleInfo.allCases.filter { kind == "All" || (kind == "Lyrics") == ($0 == .lrclib) }
+        let all = ModuleInfo.allCases.filter { kind == "All" || (kind == "Lyrics") == ($0 == .lyricsPack) }
         if sort == "Name" { return all.sorted { $0.rawValue < $1.rawValue } }
         let order = prefs.list(.sourceOrder)
         return all.sorted { (order.firstIndex(of: $0.rawValue) ?? 9) < (order.firstIndex(of: $1.rawValue) ?? 9) }
@@ -254,7 +254,7 @@ struct ModulePage: View {
                 }
                 Text("Built in").type(11, .semibold, em: -0.01).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 8).padding(.vertical, 3).background(.white.opacity(0.1), in: Capsule()).padding(.vertical, 8)
                 Text(module.about).type(15, .semibold, em: -0.03).foregroundStyle(.white)
-                chip(module == .lrclib ? "lyrics" : "music_note", module == .lrclib ? "Lyrics" : "Streaming").padding(.top, 14)
+                chip(module == .lyricsPack ? "lyrics" : "music_note", module == .lyricsPack ? "Lyrics" : "Streaming").padding(.top, 14)
                 Rectangle().fill(.white.opacity(0.3)).frame(height: 1).padding(.vertical, 20)
                 enable
                 info.padding(.top, 14)
@@ -373,7 +373,7 @@ private struct ModuleTest: View {
         case .files: track.source == .file
         case .audius: track.source == .audius
         case .youTube: track.source == .youtube
-        case .lrclib: track.source != .demo
+        case .lyricsPack: track.source != .demo
         }
     }
 
@@ -384,7 +384,7 @@ private struct ModuleTest: View {
         go {
             switch module {
             case .files: found = Array(library.search(text).filter(fits).prefix(5))
-            case .audius, .lrclib: found = Array(try await Audius.songs(text).prefix(5))
+            case .audius, .lyricsPack: found = Array(try await Audius.songs(text).prefix(5))
             case .youTube: found = Array(try await YouTubeSearch.songs(text).prefix(5))
             }
             if found.isEmpty { steps = [Step(text: "Nothing found for “\(text)”", ok: false, took: 0)]; tested = Track(id: "", title: text, artist: "", source: .demo) }
@@ -410,11 +410,18 @@ private struct ModuleTest: View {
                     if !(200...299).contains(status) { throw Audius.Failure(code: status) }
                 }
             case .youTube: try await step("Asked YouTube's API for the video") { _ = try await YouTubeSearch.songs(track.title) }
-            case .lrclib:
-                var words: String?
-                try await step("Asked lrclib.net") { words = try await LRCLIB.lyrics(for: track) }
-                let lines = LRC.parse(words ?? "").count
-                steps.append(Step(text: lines > 0 ? "\(lines) synced lines" : words?.isEmpty == false ? "Lyrics without times" : "No lyrics for this song", ok: words?.isEmpty == false, took: 0))
+            case .lyricsPack:
+                for source in LyricsSource.inUse {
+                    let start = Date()
+                    var text: String?, answer = "doesn't have this song"
+                    do { text = try await source.ask(track) } catch { answer = error.localizedDescription }
+                    try Task.checkCancellation()
+                    if let text {
+                        let lines = LRC.parse(text)
+                        answer = lines.isEmpty ? "lyrics without times" : "\(lines.count) lines, timed by \(lines.contains { !$0.words.isEmpty } ? "word" : "line")"
+                    }
+                    steps.append(Step(text: "\(source.rawValue): \(answer)", ok: text != nil, took: -start.timeIntervalSinceNow))
+                }
             }
         }
     }

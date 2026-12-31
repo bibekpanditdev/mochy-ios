@@ -28,7 +28,7 @@ struct AppManagerView: View {
         Slot(name: "Stream", detail: "Plays the song", icon: "play", color: Color(hex: 0xE3D16B), uses: [.files, .audius, .youTube]),
         Slot(name: "Search", detail: "Finds songs", icon: "searcb", color: Color(hex: 0x6BD98B), uses: [.files, .audius, .youTube]),
         Slot(name: "Home", detail: "Fills its shelves", icon: "sparks", color: Color(hex: 0x9B8CF0), uses: [.files, .audius]),
-        Slot(name: "Lyrics", detail: "Words in time", icon: "lyrics", color: Color(hex: 0xEE7FA5), uses: [.lrclib]),
+        Slot(name: "Lyrics", detail: "Words in time", icon: "lyrics", color: Color(hex: 0xEE7FA5), uses: [.lyricsPack]),
     ]
     private static let size = CGSize(width: 1290, height: 900)
     private static let chain = ["Equalizer", "Transition", "Normalisation", "Volume", "Speed", "DAC", "Out", "Song"]

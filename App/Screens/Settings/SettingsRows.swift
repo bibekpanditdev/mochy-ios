@@ -39,7 +39,7 @@ enum SettingsRows {
                     .link("Blocked artists", "block", names(.blockedArtists)) { router.sheet = .artists(.blockedArtists) },
                 ]),
                 RowSection(title: "Lyrics", rows: [
-                    .link("Lyrics sources", "lyrics", prefs.on(.lrclib) ? "LRCLIB" : "Off") { router.sheet = .lyricsSources },
+                    .link("Lyrics sources", "lyrics", prefs.on(.lyricsPack) ? "\(LyricsSource.allCases.count - prefs.list(.lyricsOff).count) of \(LyricsSource.allCases.count) on" : "Off") { router.sheet = .lyricsSources },
                 ]),
                 RowSection(title: "Streaming Link Resolver", rows: [
                     .toggle("Share to streaming apps", "link", .shareLinks, "Adds a row to the share sheet. Sends the track's link to the resolvers you pick below."),
@@ -236,8 +236,16 @@ struct SettingsSheetView: View {
             }
         case .lyricsSources:
             SheetFrame(title: "Lyrics sources") {
-                ChoiceRow(title: "LRCLIB", detail: "Free, open lyrics written by its community, most of them synced to the song", chosen: prefs.on(.lrclib)) { prefs.set(.lrclib, !Pref.lrclib.on) }
-                Text("With this off no song title leaves your iPhone. Lyrics you already have stay.")
+                ForEach(LyricsSource.allCases) { source in
+                    ChoiceRow(title: source.rawValue, detail: source.detail, chosen: prefs.on(.lyricsPack) && !prefs.list(.lyricsOff).contains(source.rawValue)) {
+                        // The first tap on a pack that is off brings back only that service.
+                        if prefs.on(.lyricsPack) { prefs.toggle(.lyricsOff, source.rawValue) } else {
+                            prefs.set(.lyricsOff, LyricsSource.allCases.filter { $0 != source }.map(\.rawValue))
+                            prefs.set(.lyricsPack, true)
+                        }
+                    }
+                }
+                Text("They are asked from top to bottom, until one has lyrics with times. Each gets the song's title, artist, album and length. With all of them off no song title leaves your iPhone. Lyrics you already have stay.")
                     .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
             }
         case .artists(let pref): ArtistsSheet(pref: pref)
