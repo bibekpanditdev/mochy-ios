@@ -43,7 +43,7 @@ struct ContributorsSheet: View {
             title("Credits")
             ForEach(Self.more, content: person)
             title("License")
-            licence("GNU General Public License v3.0", "This app, Mochy and the projects it comes from", "LICENSE")
+            licence("GNU General Public License v3.0", "This app, Mochy with its icons and drawings, and the projects it comes from", "LICENSE")
             licence("SIL Open Font License 1.1", "Inter · Copyright 2016 The Inter Project Authors", "OFL.txt")
             if let link = URL(string: "https://github.com/bibekpanditdev/mochy-ios") {
                 Link(destination: link) { Text("View on GitHub →").type(15, .semibold, em: -0.03).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50).background(.white.opacity(0.08), in: Capsule()) }.padding(.top, 8)
