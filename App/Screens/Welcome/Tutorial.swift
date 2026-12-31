@@ -272,10 +272,9 @@ private struct TutorialPlayer: View {
     private var coverHeight: CGFloat { h * 0.63 }
     /// The bottom of the transport buttons, and of the row with the title: TutorialPlayer.kt adds these up from below.
     private var transportBottom: CGFloat { h - 53 - (h * 0.19 + 4) / 2 }
+    private var rowMiddle: CGFloat { transportBottom - (h * 0.19 + 4) / 2 - 157 }
     /// What makes room for the lyrics.
     private func gone(_ speed: CGFloat) -> Double { Double(max(1 - lyrics * speed, 0)) }
-
-    private var rowMiddle: CGFloat { transportBottom - (h * 0.19 + 4) / 2 - 157 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
