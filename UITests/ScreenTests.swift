@@ -212,7 +212,7 @@ final class ScreenTests: ScreenCase {
 }
 
 /// Settings, page by page, and every look of the player.
-final class SettingsAndPlayerTests: ScreenCase {
+final class SettingsTests: ScreenCase {
     func testMochyTab() {
         launch("-demo")
         tap("tab-Settings"); shot("mochy")
@@ -250,7 +250,9 @@ final class SettingsAndPlayerTests: ScreenCase {
         XCTAssertTrue(element(id).waitForExistence(timeout: 5))
         XCTAssertEqual(element(id).value as? String, after, "The switch forgot what it was set to")
     }
+}
 
+final class PlayerTests: ScreenCase {
     func testPlayer() {
         launch("-demo")
         tap("tab-Library"); reveal("category-Albums")

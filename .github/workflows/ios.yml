@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ScreenTests, SettingsAndPlayerTests]
+        part: [ScreenTests, SettingsTests, PlayerTests]
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen && xcodegen generate
