@@ -196,7 +196,7 @@ struct StylesPicker: View {
         .buttonStyle(PressBounce(scale: 0.96))
     }
 
-    private func capsule(_ label: () -> some View) -> some View {
+    private func capsule(@ViewBuilder _ label: () -> some View) -> some View {
         label().frame(maxWidth: .infinity).frame(height: 40).background(.white.opacity(0.15), in: Capsule()).contentShape(Capsule())
     }
 

@@ -6,7 +6,6 @@ struct ImportsView: View {
     @Environment(Router.self) private var router
     @Environment(Library.self) private var library
     @State private var picking: UTType?
-    @State private var backup: Backup?
     private let job = PlaylistImport.shared
 
     var body: some View {
@@ -25,8 +24,7 @@ struct ImportsView: View {
             Text("Songs from a .csv are looked up on Audius, where artists upload their own music. Many chart songs are not there, and those are listed as not found.")
                 .type(12.5, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 6)
         }
-        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }), allowedContentTypes: picking == .json ? [.json] : [.commaSeparatedText, .plainText], onCompletion: read)
-        .restores($backup)
+        .readsMusicFile($picking)
     }
 
     private var progress: some View {
@@ -54,6 +52,22 @@ struct ImportsView: View {
     private func line(_ name: String, _ value: String) -> some View {
         HStack { Text(name); Spacer(); Text(value).foregroundStyle(.white.opacity(0.6)) }.type(14, .medium, em: -0.02)
     }
+}
+
+/// Picks a playlist .csv or a backup and starts bringing it in.
+private struct ReadsMusicFile: ViewModifier {
+    @Binding var picking: UTType?
+    let done: () -> Void
+    @Environment(Router.self) private var router
+    @Environment(Library.self) private var library
+    @State private var backup: Backup?
+    private let job = PlaylistImport.shared
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }), allowedContentTypes: picking == .json ? [.json] : [.commaSeparatedText, .plainText]) { read($0) }
+            .restores($backup, done: done)
+    }
 
     private func read(_ result: Result<URL, Error>) {
         do {
@@ -64,13 +78,16 @@ struct ImportsView: View {
             guard let wanted = SongList.read(String(decoding: data, as: UTF8.self), name: url.deletingPathExtension().lastPathComponent), !wanted.isEmpty else {
                 return library.problem = "This .csv has no column with song names."
             }
-            if job.running { router.say("An import is already running") } else { job.start(wanted, library: library) }
+            if job.running { return router.say("An import is already running") }
+            job.start(wanted, library: library)
+            done()
         } catch { library.problem = "This file could not be read. \(error.localizedDescription)" }
     }
 }
 
 private struct Restores: ViewModifier {
     @Binding var backup: Backup?
+    let done: () -> Void
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
@@ -78,11 +95,13 @@ private struct Restores: ViewModifier {
             Button("Import user data") {
                 let missing = data.restore(into: library)
                 router.say(missing == 0 ? "Your data is here" : "Your data is here. \(missing) of your own files must be imported again, a backup holds no songs.")
+                done()
             }
         } message: { Text("It adds \($0.songs.count) songs and \($0.playlists.count) playlists, and replaces your settings. Nothing you have here is deleted.") }
     }
 }
 
 extension View {
-    func restores(_ backup: Binding<Backup?>) -> some View { modifier(Restores(backup: backup)) }
+    func restores(_ backup: Binding<Backup?>, done: @escaping () -> Void = {}) -> some View { modifier(Restores(backup: backup, done: done)) }
+    func readsMusicFile(_ picking: Binding<UTType?>, done: @escaping () -> Void = {}) -> some View { modifier(ReadsMusicFile(picking: picking, done: done)) }
 }

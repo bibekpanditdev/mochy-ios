@@ -31,6 +31,7 @@ struct RootView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 if router.styles, player.current != nil { StylesPicker() }
+                if router.welcome { Welcome() }
                 message(screen)
                 if router.account { AccountPopup().transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity)) }
             }

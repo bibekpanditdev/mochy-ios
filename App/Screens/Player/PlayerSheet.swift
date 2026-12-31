@@ -177,6 +177,12 @@ struct PlayerSheet: View {
             .onTapGesture {
                 if progress < 0.5 { player.expanded = true } else if page != nil { show(nil) }
             }
+            // Mochy opens its styles when the cover is held.
+            .onLongPressGesture(minimumDuration: 0.5) {
+                guard progress == 1, page == nil else { return }
+                Haptic.tap()
+                router.styles = true
+            }
             .gesture(sheetDrag)
     }
 

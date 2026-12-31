@@ -72,6 +72,8 @@ final class Router {
     var highlight: String?
     var sheet: SettingsSheet?
     var styles = false
+    /// The first start's pages lie over everything.
+    var welcome = false
     private(set) var message: String?
     /// Goes up when the current tab is tapped at its root.
     private(set) var scrollToTop = 0

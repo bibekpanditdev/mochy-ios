@@ -46,6 +46,8 @@ final class AppModel {
         player = PlayerModel(library: library)
         search = SearchModel(online: !offline)
         discover = Discover(enabled: !offline)
+        // Someone who already has music here knows the app. Tests ask for the pages by name.
+        router.welcome = arguments.contains("-welcome") || (!library.inMemory && !Pref.welcomed.on && library.tracks.isEmpty)
         Log.start()
         Prefs.shared.changed = { [player, discover] pref in
             player.follow(pref)
