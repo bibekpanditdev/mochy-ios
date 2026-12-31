@@ -31,7 +31,7 @@ struct SungLine: ActivityAttributes {
     /// iOS leaves the island empty when its drawing takes longer than 10 seconds or weighs more than 2 MB. Every part and every line has a timer of its own,
     /// and on GitHub's slow Macs one takes up to 75 ms and 13 KB. shortcut: at most 100 of them, raise it when real iPhones turn out to have room.
     static func pack(_ parts: [Part], limit: Int) -> (words: Data, whole: Bool) {
-        for share in stride(from: 1.0, through: 0, by: -0.05) {
+        for share in stride(from: 1.0, through: 0, by: -0.02) {
             let count = Int(Double(parts.count) * share)
             var some = Array(parts.prefix(count))
             if count < parts.count { some.append(Part(at: parts[count].at, text: "", opens: true)) }
