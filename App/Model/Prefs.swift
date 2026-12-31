@@ -7,7 +7,7 @@ enum Pref: String, CaseIterable {
     case larp, larpLevel, preloadArt, haptics, strongHaptics, offline, dataSaver, dataSaverMobileOnly, albumsFromLikes, autoMetadata, pauseSearchHistory
     case hideAI, aiArtists, blockedArtists, lyricsPack = "lyricsLookup", lyricsOff, shareLinks
     // Playback
-    case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout
+    case queueMoods, mixWithOthers, resumeOnBluetooth, saveQueue, keepShuffle, skipSilence, pauseWhenMuted, preloadNext, preloadWhole, preloadSeconds, dontSkipOnFailure, skipTimeout, autoplayRadio
     // Now playing
     case formatBadge, sampleRate, softLight, bloom, romanizeMain, notificationLyrics, islandLyrics, noAutoplay, keepAwake
     case animatedCanvas, canvasWifiOnly, canvasSharpest, canvasKeep
@@ -31,7 +31,7 @@ enum Pref: String, CaseIterable {
     // Storage
     case cacheLimit
     // Audio Quality
-    case sourceOrder, downloadOrder, providerWait, monochromeQuality, monochromeAutoSwap
+    case sourceOrder, downloadOrder, providerWait, monochromeQuality, monochromeAutoSwap, ytStreamQuality, ytDownloadQuality
     // Logs
     case logPlayback, logApp
     // The nodes on App Manager & Modules
@@ -49,7 +49,7 @@ enum Pref: String, CaseIterable {
     /// What a new user starts with. Switches not named here start off.
     static let defaults: [Pref: Any] = [
         .preloadArt: true, .haptics: true, .dataSaverMobileOnly: true, .autoMetadata: true, .lyricsPack: true, .larpLevel: 3,
-        .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0,
+        .queueMoods: true, .saveQueue: true, .keepShuffle: true, .preloadNext: true, .skipTimeout: 15.0, .preloadWhole: "Wi-Fi", .preloadSeconds: 20.0, .autoplayRadio: true,
         .formatBadge: true, .sampleRate: true, .softLight: true, .bloom: true,
         .animatedCanvas: true, .canvasWifiOnly: false, .canvasSharpest: false, .canvasKeep: false,
         .floatingLyrics: false, .lockScreenStyle: "Flagship", .lockScreenAlwaysOn: false,
@@ -67,7 +67,7 @@ enum Pref: String, CaseIterable {
         .cacheLimit: 512.0,
         .sourceOrder: ["Your files", "YouTube", "Audius", "Monochrome"],
         .downloadOrder: ["YouTube", "Audius", "Monochrome"],
-        .monochromeQuality: "Lossless", .monochromeAutoSwap: false,
+        .monochromeQuality: "Lossless", .monochromeAutoSwap: false, .ytStreamQuality: "Auto", .ytDownloadQuality: "High",
         .innerTube: true, .providerWait: 8.0, .logPlayback: true, .logApp: true,
         .nodeAudius: true, .nodeYouTube: true, .nodeMonochrome: true,
         .discordEnabled: false, .discordClearOnPause: true, .discordTimestamps: true, .discordButtons: true,

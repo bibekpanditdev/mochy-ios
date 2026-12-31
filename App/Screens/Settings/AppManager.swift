@@ -25,13 +25,15 @@ struct AppManagerView: View {
     private struct Slot { let name: String, detail: String, icon: String, color: Color, uses: [ModuleInfo] }
 
     private static let slots = [
-        Slot(name: "Stream", detail: "Plays the song", icon: "play", color: Color(hex: 0xE3D16B), uses: [.files, .monochrome, .audius, .youTube]),
-        Slot(name: "Search", detail: "Finds songs", icon: "searcb", color: Color(hex: 0x6BD98B), uses: [.files, .monochrome, .audius, .youTube]),
-        Slot(name: "Home", detail: "Fills its shelves", icon: "sparks", color: Color(hex: 0x9B8CF0), uses: [.files, .audius]),
-        Slot(name: "Lyrics", detail: "Words in time", icon: "lyrics", color: Color(hex: 0xEE7FA5), uses: [.lyricsPack]),
+        Slot(name: "Search", detail: "Songs, artists, albums", icon: "searcb", color: Color(hex: 0x6BD98B), uses: [.youTube, .files, .monochrome, .audius]),
+        Slot(name: "Home & algorithm", detail: "Your picks + feed", icon: "sparks", color: Color(hex: 0x9B8CF0), uses: [.youTube, .files, .audius]),
+        Slot(name: "Up next", detail: "Radio & autoplay", icon: "queue_music", color: Color(hex: 0x56CCF2), uses: [.youTube, .files, .audius]),
+        Slot(name: "Stream", detail: "Plays the song", icon: "play", color: Color(hex: 0xE3D16B), uses: [.youTube, .files, .monochrome, .audius]),
+        Slot(name: "Download", detail: "Offline saves", icon: "download", color: Color(hex: 0xF2994A), uses: [.youTube, .monochrome, .audius]),
+        Slot(name: "Lyrics", detail: "9 providers", icon: "lyrics", color: Color(hex: 0xEE7FA5), uses: [.lyricsPack]),
     ]
-    private static let size = CGSize(width: 1290, height: 900)
-    private static let chain = ["Equalizer", "Transition", "Normalisation", "Volume", "Speed", "DAC", "Out", "Song"]
+    private static let size = CGSize(width: 1290, height: 1120)
+    private static let chain = ["Equalizer", "Sound Mixer", "3D Sims", "Transition", "Normalisation", "Volume", "Speed", "DAC", "Out", "Song"]
 
     private var nodes: [Node] {
         var all = [Node(id: "user", x: 24, y: 0, w: 256, h: 84), Node(id: "mode", x: 24, y: 142, w: 256, h: 98), Node(id: "pack", x: 24, y: 298, w: 256, h: 246)]
@@ -358,10 +360,12 @@ struct AppManagerView: View {
         let route = AudioRoute.now()
         switch id {
         case "Equalizer": effect(id, prefs.on(.equalizer) ? "On" : "Off", .equalizer)
+        case "Sound Mixer": effect(id, prefs.on(.mixerEnabled) ? "On" : "Off", on: prefs.on(.mixerEnabled)) { MixerStore.shared.setEnabled(!prefs.on(.mixerEnabled)) }
+        case "3D Sims": effect(id, prefs.on(.stageEnabled) ? "On" : "Off", on: prefs.on(.stageEnabled)) { StageStore.shared.setEnabled(!prefs.on(.stageEnabled)) }
         case "Transition":
             // A switch here goes between Auto and Off. The lengths are on the Transition page.
             let mode = prefs.text(.transition)
-            effect(id, mode == "Off" ? "Gapless" : mode == "Auto" ? "Auto Crossfade" : "Manual Crossfade", on: mode != "Off") { prefs.set(.transition, mode == "Off" ? "Auto" : "Off") }
+            effect(id, mode == "Off" ? "Gapless" : mode == "CrossMix" ? "CrossMix" : mode == "Auto" ? "Auto Crossfade" : "Manual Crossfade", on: mode != "Off") { prefs.set(.transition, mode == "Off" ? "Auto" : "Off") }
         case "Normalisation": effect(id, prefs.on(.normalize) ? "On" : "Off", .normalize)
         case "Volume": effect(id, prefs.on(.volumeCurve) ? "Exponential" : "Off", .volumeCurve)
         case "Speed":

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Opens the app with demo songs and saves pictures of its screens.
@@ -259,7 +260,15 @@ final class ScreenTests: ScreenCase {
         shot("island-app", after: 6)
         XCUIDevice.shared.press(.home)
         // The app sends nothing from here on, as on a real iPhone, so the lines have to change by themselves.
-        shot("island", after: 3); shot("island-later", after: 7); shot("island-last", after: 7)
+        func top() -> Data? {
+            let screen = XCUIScreen.main.screenshot().image
+            return screen.cgImage?.cropping(to: CGRect(x: 0, y: 0, width: screen.size.width * screen.scale, height: 60 * screen.scale)).flatMap { UIImage(cgImage: $0).pngData() }
+        }
+        shot("island", after: 3)
+        let before = top()
+        shot("island-later", after: 7)
+        XCTAssertNotEqual(top(), before, "The line on the island stands still, or the island is empty")
+        shot("island-last", after: 7)
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
         shot("island-open", after: 1)

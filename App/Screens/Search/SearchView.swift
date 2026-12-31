@@ -15,6 +15,9 @@ final class SearchModel {
         var songs: [Track] = []
         /// From installed custom HTTP / JS modules.
         var modules: [Track] = []
+        var ytArtists: [YouTubeMusic.YTMArtist] = []
+        var ytAlbums: [YouTubeMusic.YTMCollection] = []
+        var ytPlaylists: [YouTubeMusic.YTMCollection] = []
         var artists: [Audius.Artist] = []
         var playlists: [Audius.Playlist] = []
     }
@@ -54,20 +57,26 @@ final class SearchModel {
             guard !Task.isCancelled else { return }
             async let monochrome = try? Monochrome.songs(query)
             async let tube = try? YouTubeMusic.songs(query)
+            async let ytArtists = try? YouTubeMusic.artists(query)
+            async let ytAlbums = try? YouTubeMusic.albums(query)
+            async let ytPlaylists = try? YouTubeMusic.playlists(query)
             async let custom = CustomModules.shared.search(query)
-            async let songs = Audius.songs(query)
+            async let songs = try? Audius.songs(query)
             async let artists = try? Audius.artists(query)
             async let playlists = try? Audius.playlists(query)
-            do {
-                let answer = Found(monochrome: await monochrome ?? [], tube: await tube ?? [], songs: try await songs, modules: await custom, artists: await artists ?? [], playlists: await playlists ?? [])
-                guard !Task.isCancelled else { return }
-                found = answer
-            } catch {
-                let answer = Found(monochrome: await monochrome ?? [], tube: await tube ?? [], modules: await custom)
-                guard !Task.isCancelled else { return }
-                found = answer
-                if answer.tube.isEmpty && answer.monochrome.isEmpty && answer.modules.isEmpty { problem = error.localizedDescription }
-            }
+            let answer = Found(
+                monochrome: await monochrome ?? [],
+                tube: await tube ?? [],
+                songs: await songs ?? [],
+                modules: await custom,
+                ytArtists: await ytArtists ?? [],
+                ytAlbums: await ytAlbums ?? [],
+                ytPlaylists: await ytPlaylists ?? [],
+                artists: await artists ?? [],
+                playlists: await playlists ?? []
+            )
+            guard !Task.isCancelled else { return }
+            found = answer
             looking = false
         }
     }
@@ -183,14 +192,14 @@ struct SearchView: View {
         let known = Set(mine.map(\.id))
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
+        // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
         let places: [String] = {
-            var places = order.contains("Your files") ? order : ["Your files"] + order
-            // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
-            if !Monochrome.isReadyToPlay, let mcIdx = places.firstIndex(of: "Monochrome") {
-                places.remove(at: mcIdx)
-                places.append("Monochrome")
+            var list = order.contains("Your files") ? order : ["Your files"] + order
+            if !Monochrome.isReadyToPlay, let mcIdx = list.firstIndex(of: "Monochrome") {
+                list.remove(at: mcIdx)
+                list.append("Monochrome")
             }
-            return places
+            return list
         }()
         let orderedSongs = places.flatMap { name -> [Track] in
             switch name {
@@ -230,30 +239,39 @@ struct SearchView: View {
             }
             .padding(.top, 14)
         }
-        if shows(.artists), !artists.isEmpty || !model.found.artists.isEmpty {
+        if shows(.artists), !artists.isEmpty || !model.found.ytArtists.isEmpty || !model.found.artists.isEmpty {
             header("Artists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(artists) { artist in
                     CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.artist(artist.name)) }) { CoverImage(artist.cover) }
+                }
+                ForEach(model.found.ytArtists) { artist in
+                    CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.onlineArtist(id: artist.id, name: artist.name)) }) { CoverImage(artist.cover) }
                 }
                 ForEach(model.found.artists) { artist in
                     CoverCard(title: artist.name, subtitle: "", size: 104, round: true, action: { router.open(.onlineArtist(id: artist.id, name: artist.name)) }) { CoverImage(artist.cover) }
                 }
             }
         }
-        if shows(.albums), !albums.isEmpty {
+        if shows(.albums), !albums.isEmpty || !model.found.ytAlbums.isEmpty {
             header("Albums", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(albums) { album in
                     CoverCard(title: album.title, subtitle: album.artist, action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
                 }
+                ForEach(model.found.ytAlbums) { album in
+                    CoverCard(title: album.title, subtitle: album.subtitle, action: { router.open(.ytmCollection(album)) }) { CoverImage(album.cover) }
+                }
             }
         }
-        if shows(.playlists), !playlists.isEmpty || !model.found.playlists.isEmpty {
+        if shows(.playlists), !playlists.isEmpty || !model.found.ytPlaylists.isEmpty || !model.found.playlists.isEmpty {
             header("Playlists", rule: filter == .all)
             Shelf(inset: Theme.pageInset) {
                 ForEach(playlists) { playlist in
                     CoverCard(title: playlist.name, subtitle: "Playlist", action: { router.open(.playlist(playlist.id)) }) { PlaylistCover(playlist: playlist) }
+                }
+                ForEach(model.found.ytPlaylists) { list in
+                    CoverCard(title: list.title, subtitle: list.subtitle, action: { router.open(.ytmCollection(list)) }) { CoverImage(list.cover) }
                 }
                 ForEach(model.found.playlists) { list in
                     CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
@@ -263,7 +281,7 @@ struct SearchView: View {
         if official, shows(.youTube), order.first != "YouTube", order.contains("YouTube") {
             header("YouTube", rule: filter == .all && !songs.isEmpty)
             youTube
-        } else if !model.looking, model.problem == nil, isEmpty(songs.count, artists.count + model.found.artists.count, albums.count, playlists.count + model.found.playlists.count) {
+        } else if !model.looking, model.problem == nil, isEmpty(songs.count, artists.count + model.found.ytArtists.count + model.found.artists.count, albums.count + model.found.ytAlbums.count, playlists.count + model.found.ytPlaylists.count + model.found.playlists.count) {
             NothingToShow(text: "Nothing matches “\(model.text)”.")
         }
     }

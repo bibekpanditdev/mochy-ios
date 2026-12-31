@@ -11,6 +11,7 @@ struct ArtistPage: View {
     @State private var scrolled = false
     @State private var colors = CoverColors.fallback
     @State private var popular: [Track] = []
+    @State private var ytAlbums: [YouTubeMusic.YTMCollection] = []
     @State private var picture: Cover?
     @State private var problem: String?
     @State private var attempt = 0
@@ -30,11 +31,24 @@ struct ArtistPage: View {
         .task(id: "\(id ?? "")|\(attempt)") {
             guard let id, popular.isEmpty else { return }
             problem = nil
-            async let person = try? Audius.artist(id)
-            do { popular = try await Audius.songs(byArtist: id) } catch {
-                if !Task.isCancelled { problem = error.localizedDescription }
+            if id.hasPrefix("UC") && YouTubeMusic.allowed {
+                do {
+                    let detail = try await YouTubeMusic.artist(browseId: id)
+                    popular = detail.songs
+                    ytAlbums = detail.albums
+                    if let url = URL(string: detail.artwork), detail.artwork.hasPrefix("https://") {
+                        picture = .remote(url)
+                    }
+                } catch {
+                    if !Task.isCancelled { problem = error.localizedDescription }
+                }
+            } else {
+                async let person = try? Audius.artist(id)
+                do { popular = try await Audius.songs(byArtist: id) } catch {
+                    if !Task.isCancelled { problem = error.localizedDescription }
+                }
+                if let person = await person, !person.artwork.isEmpty { picture = person.cover }
             }
-            if let person = await person, !person.artwork.isEmpty { picture = person.cover }
         }
     }
 
@@ -63,11 +77,14 @@ struct ArtistPage: View {
                 banner(artist)
                 if let latest { latestCard(latest).padding(.horizontal, Theme.homeInset).padding(.top, -10) }
                 section("Top songs") { TrackGrid(tracks: Array(artist.tracks.prefix(12)), ranked: true, title: name) }
-                if !albums.isEmpty {
+                if !albums.isEmpty || !ytAlbums.isEmpty {
                     section("Albums") {
                         Shelf {
                             ForEach(albums) { album in
                                 CoverCard(title: album.title, subtitle: summary(album.tracks), action: { router.open(.album(album.id)) }) { CoverImage(album.cover) }
+                            }
+                            ForEach(ytAlbums) { album in
+                                CoverCard(title: album.title, subtitle: album.subtitle, action: { router.open(.ytmCollection(album)) }) { CoverImage(album.cover) }
                             }
                         }
                     }

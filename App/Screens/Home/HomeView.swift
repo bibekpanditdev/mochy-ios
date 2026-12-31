@@ -36,8 +36,12 @@ struct HomeView: View {
             .background(.black)
             .sheet(isPresented: $summoned) { SpeedDialSheet(items: dial) }
             .sheet(isPresented: $router.editingHome) { EditHomeSheet() }
-            .task(id: player.active) {
-                if player.active { await discover.load(favourite: library.mostPlayed.first { Audius.genres.contains($0.genre) }?.genre) }
+            .task(id: "\(player.active)|\(library.recent.first?.id ?? "")") {
+                if player.active {
+                    let seeds = Array(library.recent.prefix(2)) + Array(library.mostPlayed.prefix(2))
+                    let fav = library.mostPlayed.first { !$0.genre.isEmpty }?.genre
+                    await discover.load(favourite: fav, seeds: seeds)
+                }
             }
             .onChange(of: router.scrollToTop) {
                 if router.tab == .home { withAnimation(Motion.fade) { proxy.scrollTo("top", anchor: .top) } }
@@ -55,9 +59,9 @@ struct HomeView: View {
 
     /// Speed dial and Random plays follow the first card, as in Mochy.
     private func heroes(_ feed: HomeFeed, dial: Bool, random: Bool) -> [HomeFeed.Hero] {
-        // Someone who has not listened yet gets Mochy's empty card.
-        guard !feed.heroes.isEmpty else { return [] }
+        // Offline / empty test mode has neither library nor online heroes, so it shows Mochy's empty card.
         var cards = Array((feed.heroes + discover.heroes).prefix(6))
+        guard !cards.isEmpty else { return [] }
         if random { cards.insert(HomeFeed.Hero(kind: .random, id: "random", label: "", title: "Random plays", cover: .liked, tracks: [], route: nil), at: 1) }
         if dial { cards.insert(HomeFeed.Hero(kind: .speedDial, id: "dial", label: "", title: "Speed Dial", cover: .liked, tracks: [], route: nil), at: 1) }
         return cards
@@ -167,11 +171,31 @@ struct HomeView: View {
                 }
             }
         case .discover:
-            ForEach(Discover.shelves, id: \.1) { small, title, genre in
-                if let songs = discover.rows.first(where: { $0.title == title })?.tracks {
-                    section(part, small: small, title: title, action: { router.open(.onlineGenre(genre)) }) { Shelf { ForEach(songs) { track in songCard(track, in: songs, title) } } }
-                } else if discover.loading {
-                    section(part, small: small, title: title) { boneShelf }
+            if !discover.picks.isEmpty {
+                section(part, small: "Based on what you listen to", title: "Quick picks") {
+                    TrackGrid(tracks: Array(discover.picks.prefix(16)), title: "Quick picks")
+                }
+            }
+            if !discover.ytShelves.isEmpty {
+                ForEach(discover.ytShelves) { shelf in
+                    section(part, small: "YouTube Music", title: shelf.title) {
+                        Shelf {
+                            ForEach(shelf.collections) { col in
+                                CoverCard(title: col.title, subtitle: col.subtitle, action: { router.open(.ytmCollection(col)) }) { CoverImage(col.cover) }
+                            }
+                            ForEach(shelf.tracks) { track in
+                                songCard(track, in: shelf.tracks, shelf.title)
+                            }
+                        }
+                    }
+                }
+            } else {
+                ForEach(Discover.shelves, id: \.1) { small, title, genre in
+                    if let songs = discover.rows.first(where: { $0.title == title })?.tracks {
+                        section(part, small: small, title: title, action: { router.open(.onlineGenre(genre)) }) { Shelf { ForEach(songs) { track in songCard(track, in: songs, title) } } }
+                    } else if discover.loading {
+                        section(part, small: small, title: title) { boneShelf }
+                    }
                 }
             }
         case .trending:
@@ -179,7 +203,16 @@ struct HomeView: View {
                 section(part) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: part.title) }
             }
         case .popular:
-            if !discover.playlists.isEmpty {
+            if !discover.ytPlaylists.isEmpty {
+                section(part) {
+                    Shelf {
+                        ForEach(discover.ytPlaylists) { col in
+                            CoverCard(title: col.title, subtitle: col.subtitle, action: { router.open(.ytmCollection(col)) }) { CoverImage(col.cover) }
+                                .accessibilityIdentifier("online-list")
+                        }
+                    }
+                }
+            } else if !discover.playlists.isEmpty {
                 section(part) {
                     Shelf {
                         ForEach(discover.playlists) { list in

@@ -54,7 +54,8 @@ enum SettingsRows {
         case .playback:
             return [
                 RowSection(title: "While you listen", rows: [
-                    .link("Up next from", "queue_music", prefs.on(.nodeAudius) ? "Audius" : "Your library") { router.open(.setting(.appManager)) },
+                    .link("Up next from", "queue_music", YouTubeMusic.allowed ? "YouTube Music + Library" : prefs.on(.nodeAudius) ? "Audius" : "Your library") { router.open(.setting(.appManager)) },
+                    .toggle("Autoplay Up Next radio", "radio", .autoplayRadio, "Automatically queue similar YouTube Music songs when your queue ends"),
                     .blocked("Keep playing even when closed", "clear_all", "iPhone stops every app you swipe away. Music does keep playing when you leave Mochy or lock the phone."),
                     .toggle("Play alongside other apps", "volume_up", .mixWithOthers),
                     .toggle("Resume on Bluetooth connection", "bluetooth", .resumeOnBluetooth),

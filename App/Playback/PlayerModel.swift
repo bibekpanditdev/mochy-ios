@@ -391,7 +391,21 @@ final class PlayerModel {
             if let current { library.setDuration(seconds, for: current) }
         case .ended:
             isPlaying = false
-            if queue.advance(ended: true) { start() } else { noteListening() }
+            if queue.advance(ended: true) {
+                start()
+            } else {
+                let finished = current
+                noteListening()
+                if let finished, queue.repeatMode == .off, Pref.autoplayRadio.on, !Pref.offline.on, finished.source != .demo {
+                    let lib = library
+                    Task { [weak self] in
+                        guard let self else { return }
+                        if await self.autoQueueUpNext(after: finished, library: lib), self.current?.id != finished.id {
+                            self.start()
+                        }
+                    }
+                }
+            }
         case .soon:
             if Pref.preloadNext.on { stream.prepare(upcoming) }
         case .nearEnd:

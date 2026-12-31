@@ -71,7 +71,7 @@ final class Downloads {
             guard try await Audius.about(song: track.location).download, let address = Audius.download(track.location) else { return nil }
             return try await downloadFile(from: address, headers: [:], trackID: track.id, fallbackExtension: "mp3")
         case .tube, .youtube:
-            let sound = try await YouTubeMusic.sound(track.location)
+            let sound = try await YouTubeMusic.sound(track.location, quality: Pref.ytDownloadQuality.text)
             return try await downloadFile(from: sound.url, headers: [:], trackID: track.id, fallbackExtension: "m4a")
         case .monochrome:
             do {

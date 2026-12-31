@@ -11,17 +11,18 @@ struct IslandBundle: WidgetBundle {
 struct SungLineWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SungLine.self) { context in
-            Whole(state: context.state, stale: context.isStale)
+            // iOS's own music display stands beside this one and says the line, so the song is enough here.
+            Whole(state: context.state, still: true)
                 .padding(16)
                 .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.bottom) { Whole(state: context.state, stale: context.isStale).padding(.horizontal, 6).padding(.bottom, 4) }
+                DynamicIslandExpandedRegion(.bottom) { Whole(state: context.state, still: context.isStale).padding(.horizontal, 6).padding(.bottom, 4) }
             } compactLeading: {
                 SmallCover(data: context.state.cover, side: 24)
             } compactTrailing: {
-                Small(state: context.state, stale: context.isStale)
+                Small(state: context.state, still: context.isStale)
             } minimal: {
                 SmallCover(data: context.state.cover, side: 24)
             }
@@ -55,10 +56,12 @@ private struct Reveal: ViewModifier {
 /// The part of the line being sung, beside the camera.
 private struct Small: View {
     let state: SungLine.ContentState
-    let stale: Bool
+    let still: Bool
+    /// The dimmed screen hides the seconds of a timer, so no line could show there. Leaving them out halves what iOS has to keep.
+    @Environment(\.isLuminanceReduced) private var dim
 
     var body: some View {
-        let parts = stale ? [] : SungLine.unpack(state.words)
+        let parts = still || dim ? [] : SungLine.unpack(state.words)
         ZStack(alignment: .trailing) {
             Text(state.title)
             ForEach(parts.indices, id: \.self) { i in
@@ -75,11 +78,12 @@ private struct Small: View {
 
 private struct Whole: View {
     let state: SungLine.ContentState
-    /// The song is over or the app was closed, so no line fits any more.
-    let stale: Bool
+    /// Only the song. Once it is over, or the app was closed, no line fits any more.
+    let still: Bool
+    @Environment(\.isLuminanceReduced) private var dim
 
     var body: some View {
-        let lines = stale ? [] : SungLine.lines(SungLine.unpack(state.words))
+        let lines = still || dim ? [] : SungLine.lines(SungLine.unpack(state.words))
         let song = state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)"
         HStack(spacing: 14) {
             if state.style == "Turntable" {
