@@ -20,6 +20,7 @@ Pick one tool. On Windows they need different versions of iTunes, so don't set u
 2. Install [Sideloadly](https://sideloadly.io).
 3. Connect the iPhone, unlock it and tap **Trust**.
 4. Drag the IPA into Sideloadly, enter your Apple ID and press **Start**. You sign in yourself. Nobody else needs your password.
+   The app has a small second part that draws the lyrics on the Dynamic Island. If Sideloadly or AltStore offers to remove app extensions, say no. That part counts as one more of the 10 app IDs a free Apple ID may use in 7 days.
 
 ### AltStore
 
