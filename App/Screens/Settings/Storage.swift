@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Bytes Mochy uses, by kind.
 struct Usage {
@@ -45,17 +46,19 @@ struct StorageView: View {
     @State private var use: Usage?
     @State private var asking: Ask?
     @State private var export: Backup?
+    @State private var folder: SongFolder?
     @State private var picking = false
     @State private var backup: Backup?
     private let prefs = Prefs.shared
     private static let limits: [Double] = [0, 256, 512, 1024, 2048, 4096, 8192, -1]
 
     private enum Ask: String, Identifiable {
-        case music = "Delete all imported music?", covers = "Clear the covers of your own songs?"
+        case music = "Remove all downloads?", covers = "Clear the covers of your own songs?"
         var id: String { rawValue }
     }
 
     private func bytes(_ n: Int64) -> String { n.storageSize }
+    private let downloads = Downloads.shared
     private var own: [Track] { library.tracks.filter { $0.source == .file } }
 
     var body: some View {
@@ -69,19 +72,27 @@ struct StorageView: View {
             }
             limit
             VStack(spacing: 10) {
-                button("Remove all downloads", red: true, off: own.isEmpty) { asking = .music }
+                button("Remove all downloads", red: true, off: own.isEmpty && downloads.files.isEmpty) { asking = .music }
                 button("Remove all music & cover cache", red: true) { clearCache() }
                 button("Clear local song covers", detail: use.map { "\(bytes($0.covers)) of pictures saved from your music files" }, red: true, off: !own.contains { !$0.artwork.isEmpty }) { asking = .covers }
                 button("Clear Canvas GIFs", detail: "No GIFs saved", red: true, off: true) {}
                 button("Clear animated covers", detail: "Nothing kept", red: true, off: true) {}
-                button("Manage downloads", off: own.isEmpty) { router.open(.songs) }
+                button("Manage downloads", off: own.isEmpty && downloads.files.isEmpty) { router.open(.songs) }
             }
             .padding(.top, 10)
             sentence("Or", top: 26)
             VStack(spacing: 10) {
                 button("Choose where downloads are saved", blocked: "iPhone gives every app one folder of its own, so there is nothing to choose.") {}
                 button("Choose where the cache is saved", blocked: "iPhone gives every app one folder of its own, so there is nothing to choose.") {}
-                button("Export downloaded songs as a folder", blocked: "Your originals are still in the Files app, where you imported them from.") {}
+                button("Export downloaded songs as a folder", blocked: downloads.files.isEmpty ? "Nothing is downloaded yet. The songs you imported are still in the Files app." : nil) {
+                    folder = SongFolder(library.tracks.compactMap { track in downloads.files[track.id].map { (name: "\(track.artist) - \(track.title)", file: $0) } })
+                }
+                .fileExporter(isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }), document: folder, contentType: .folder, defaultFilename: "Mochy songs") { result in
+                    switch result {
+                    case .success: router.say("Songs exported")
+                    case .failure(let error): library.problem = "The songs could not be exported. \(error.localizedDescription)"
+                    }
+                }
             }
             sentence("Moving to a new phone? Take everything with you", top: 26)
             VStack(spacing: 10) {
@@ -91,8 +102,11 @@ struct StorageView: View {
         }
         .task { await measure() }
         .confirmationDialog(asking?.rawValue ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { ask in
-            Button(ask == .music ? "Delete imported music" : "Clear covers", role: .destructive) { ask == .music ? deleteMusic() : clearCovers() }
-        } message: { Text($0 == .music ? "The songs also leave your playlists and liked songs. This can't be undone. The originals in Files stay." : "They come back when you import the songs again.") }
+            if ask == .covers { Button("Clear covers", role: .destructive) { clearCovers() } } else {
+                if !downloads.files.isEmpty { Button("Remove downloads", role: .destructive) { for id in downloads.files.keys { downloads.remove(id) }; Task { await measure() } } }
+                if !own.isEmpty { Button("Delete imported music", role: .destructive) { deleteMusic() } }
+            }
+        } message: { Text($0 == .music ? "Downloaded songs stay in your library and stream again. Imported songs also leave your playlists and liked songs, and that can't be undone. The originals in Files stay." : "They come back when you import the songs again.") }
         .fileExporter(isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }), document: export, contentType: .json, defaultFilename: "Mochy backup") { result in
             switch result {
             case .success: router.say("Backup saved. It has no song files in it.")
@@ -238,6 +252,25 @@ extension Int64 {
         var value = Double(Swift.max(self, 0)), unit = 0
         while value >= 1000, unit < 4 { value /= 1000; unit += 1 }
         return (value >= 10 || unit == 0 ? "\(Int(value.rounded()))" : String(format: "%.1f", value)) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+    }
+}
+
+/// The downloaded songs under their own names, for the Files app.
+private struct SongFolder: FileDocument {
+    static let readableContentTypes: [UTType] = [.folder]
+    let songs: [(name: String, file: URL)]
+
+    init(_ songs: [(name: String, file: URL)]) { self.songs = songs }
+    init(configuration: ReadConfiguration) { songs = [] }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let folder = FileWrapper(directoryWithFileWrappers: [:])
+        for song in songs {
+            let wrapper = try FileWrapper(url: song.file)
+            wrapper.preferredFilename = song.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") + "." + song.file.pathExtension
+            folder.addFileWrapper(wrapper)
+        }
+        return folder
     }
 }
 

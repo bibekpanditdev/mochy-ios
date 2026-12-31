@@ -3,12 +3,13 @@ import UIKit
 
 /// What swiping a song does. Source: utils/SongSwipeAction.kt.
 enum SwipeAction: String, CaseIterable, Identifiable {
-    case library = "Add or remove from library", queue = "Add to queue", next = "Play next", playlist = "Add to playlist", details = "View details"
+    case library = "Add or remove from library", queue = "Add to queue", download = "Download", next = "Play next", playlist = "Add to playlist", details = "View details"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .library: "library_add"
         case .queue: "swipe_play_last"
+        case .download: "download"
         case .next: "swipe_play_next"
         case .playlist: "playlist_add"
         case .details: "info"
@@ -18,6 +19,7 @@ enum SwipeAction: String, CaseIterable, Identifiable {
         switch self {
         case .library: Color(hex: 0x34C759)
         case .queue: Color(hex: 0xF09A4A)
+        case .download: Color(hex: 0x3B8EF7)
         case .next: Color(hex: 0x6E7BFA)
         case .playlist: Color(hex: 0xFF375F)
         case .details: Color(hex: 0x5AC8FA)
@@ -33,11 +35,18 @@ enum SwipeAction: String, CaseIterable, Identifiable {
             library.toggleLike(track)
             router.say(had ? "Removed from liked" : "Added to liked")
         case .queue: player.enqueue(track); router.say("Added to the queue")
+        case .download: download([track], library, router)
         case .next: player.playNext(track); router.say("Playing next")
         case .playlist: router.menu = MenuTarget(track: track, choosingPlaylist: true)
         case .details: router.menu = MenuTarget(track: track)
         }
     }
+}
+
+/// Saves the songs that may be saved and says how it went.
+@MainActor func download(_ tracks: [Track], _ library: Library, _ router: Router) {
+    if tracks.contains(where: { Downloads.never($0) == nil && Downloads.shared.files[$0.id] == nil }) { router.say("Downloading") }
+    Task { router.say(await Downloads.shared.save(tracks, in: library)) }
 }
 
 /// Lets a song be swiped: right shows two buttons, left one, and going all the way does the first.

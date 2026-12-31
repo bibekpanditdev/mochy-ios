@@ -126,7 +126,7 @@ final class ScreenTests: ScreenCase {
         XCTAssertTrue(element("tutorial-note").waitForExistence(timeout: 5)); shot("tutorial-note")
         XCTAssertFalse(element("tutorial-next").isEnabled, "The task comes first")
         ready("tutorial-cover"); shot("tutorial-editor")
-        element("tutorial-cover").press(forDuration: 1); shot("tutorial-editor-done", after: 5); tap("tutorial-next")
+        spot("tutorial-cover")?.press(forDuration: 1); shot("tutorial-editor-done", after: 5); tap("tutorial-next")
         ready("tutorial-cover"); pull("tutorial-cover", CGVector(dx: -160, dy: 0))
         ready("tutorial-card"); shot("tutorial-card"); pull("tutorial-card", CGVector(dx: 0, dy: 50))
         ready("tutorial-lyrics"); shot("tutorial-gestures"); pull("tutorial-lyrics", CGVector(dx: 0, dy: -170))
@@ -147,8 +147,14 @@ final class ScreenTests: ScreenCase {
     }
 
     private func pull(_ id: String, _ way: CGVector) {
-        let from = element(id).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        guard let from = spot(id) else { return }
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(way))
+    }
+
+    /// A place on the screen, because XCUITest's own press gives up on the tutorial's light spot, which never rests.
+    private func spot(_ id: String) -> XCUICoordinate? {
+        guard let place = place(of: id) else { XCTFail("No \(id) on screen"); return nil }
+        return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y))
     }
 
     func testEmptyApp() {

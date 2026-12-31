@@ -11,6 +11,8 @@ struct SongMenu: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: Page?
     @State private var link: URL?
+    /// Whether the artist offers the song as a download. Nil until Audius has answered.
+    @State private var offered: Bool?
     @State private var translating = false
     @State private var confirmingDelete = false
     private let prefs = Prefs.shared
@@ -32,7 +34,7 @@ struct SongMenu: View {
         }
         .task {
             switch track.source {
-            case .audius: link = await Audius.page(song: track.location)
+            case .audius: if let about = try? await Audius.about(song: track.location) { link = about.page; offered = about.download }
             case .youtube: link = URL(string: "https://www.youtube.com/watch?v=\(track.location)")
             case .tube: link = URL(string: "https://music.youtube.com/watch?v=\(track.location)")
             case .file: link = ImportedMusic.folder.appending(path: track.location)
@@ -96,7 +98,7 @@ struct SongMenu: View {
             MenuCard("playlist_add", "Add to playlist") { page = .playlists }
         }
         MenuPair {
-            MenuCard("download", "Download", why: noDownload)
+            keeping
             ShareCard(item: link)
         }
         elsewhere.padding(.bottom, 8)
@@ -147,7 +149,7 @@ struct SongMenu: View {
 
     @ViewBuilder private var listed: some View {
         MenuPair {
-            MenuCard("download", "Download", why: noDownload)
+            keeping
             MenuCard("playlist_play", "Play next") { player.playNext(track); done("Playing next") }
         }
         MenuButton("playlist_add", "Add to playlist") { page = .playlists }
@@ -203,7 +205,20 @@ struct SongMenu: View {
 
     // MARK: Doing
 
-    private var noDownload: String { track.source == .file ? "This song is already on your iPhone." : "Online songs are streamed, not saved." }
+    @ViewBuilder private var keeping: some View {
+        let downloads = Downloads.shared
+        if downloads.files[track.id] != nil {
+            MenuCard("offline", "Remove download") { downloads.remove(track.id); done("Download removed") }
+        } else {
+            MenuCard("download", downloads.busy.contains(track.id) ? "Downloading" : "Download", why: noDownload) { download([track], library, router); dismiss() }
+        }
+    }
+
+    private var noDownload: String? {
+        if let never = Downloads.never(track) { return never }
+        if Downloads.shared.busy.contains(track.id) { return "This song is downloading." }
+        return offered == false ? "The artist doesn't offer this song as a download." : nil
+    }
 
     private func radio() {
         let track = track, library = library, player = player
@@ -316,7 +331,15 @@ struct ListMenu: View {
     }
 
     @ViewBuilder private var end: some View {
-        MenuButton("download", "Download", why: "Online songs are streamed, not saved.")
+        let songs = target.tracks, downloads = Downloads.shared
+        if !songs.isEmpty, songs.allSatisfy({ downloads.files[$0.id] != nil }) {
+            MenuButton("offline", "Remove download") { songs.forEach { downloads.remove($0.id) }; done("Downloads removed") }
+        } else {
+            MenuButton("download", "Download", why: songs.contains { Downloads.never($0) == nil } ? nil : songs.first.flatMap(Downloads.never) ?? "This list is empty.") {
+                download(songs, library, router)
+                dismiss()
+            }
+        }
         if target.playlist == nil {
             MenuButton("link", "Copy playlist link", why: link == nil ? "There is no link for this one." : nil) {
                 UIPasteboard.general.url = link

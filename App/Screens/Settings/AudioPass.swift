@@ -157,8 +157,9 @@ struct SignalScore: View {
 
 /// What the format badge on the player says.
 enum StreamInfo {
-    static func format(_ track: Track?) -> String {
+    @MainActor static func format(_ track: Track?) -> String {
         guard let track else { return "" }
+        if let file = Downloads.shared.files[track.id] { return file.pathExtension.uppercased() }
         switch track.source {
         case .audius: return "MP3"
         case .youtube: return "YOUTUBE"
@@ -196,7 +197,7 @@ struct StreamInfoSheet: View {
 
     private var from: String {
         switch player.current?.source {
-        case .audius: "Audius"
+        case .audius: Downloads.shared.files[player.current?.id ?? ""] == nil ? "Audius" : "Audius, downloaded"
         case .youtube: "YouTube's own player"
         case .tube: "YouTube Music"
         case .file: "Your files"

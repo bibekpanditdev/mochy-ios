@@ -603,7 +603,7 @@ private struct TutorialEditor: View {
 
     private func card(_ player: TutorialPlayer, _ scale: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: open ? 34 / scale : 0)
-        return player.clipShape(shape).overlay { shape.strokeBorder(.white.opacity(open ? 0.16 : 0), lineWidth: 1 / scale) }.scaleEffect(scale)
+        return player.clipShape(shape).overlay { shape.strokeBorder(.white.opacity(open ? 0.16 : 0), lineWidth: 1 / scale).allowsHitTesting(false) }.scaleEffect(scale)
     }
 
     private var header: some View {

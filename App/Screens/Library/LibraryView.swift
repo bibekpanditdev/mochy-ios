@@ -25,21 +25,23 @@ struct LibraryView: View {
                 switch part {
                 case .all: all
                 case .local: local
-                case .offline: TrackList(tracks: files, title: "Offline", empty: "Nothing saved for offline yet")
+                case .offline: TrackList(tracks: library.tracks.filter(isOffline), title: "Offline", empty: "Nothing saved for offline yet")
                 case .history: history
                 case .genres: genres
                 case .imported: imported
                 }
             } else {
-                let found = library.search(text).filter { (part != .local && part != .offline) || isLocal($0) }
+                let found = library.search(text).filter { part == .local ? isLocal($0) : part != .offline || isOffline($0) }
                 TrackList(tracks: found, title: "Library", empty: "Nothing in your library matches “\(text)”")
             }
         }
     }
 
-    /// Songs on this iPhone. They are also the ones that play without a connection.
+    /// Songs from the user's own files.
     private var files: [Track] { library.tracks.filter(isLocal) }
     private func isLocal(_ track: Track) -> Bool { track.source == .file || track.source == .demo }
+    /// These play without a connection.
+    private func isOffline(_ track: Track) -> Bool { isLocal(track) || Downloads.shared.files[track.id] != nil }
 
     // MARK: All
 

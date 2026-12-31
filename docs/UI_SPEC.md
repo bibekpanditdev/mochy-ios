@@ -185,7 +185,7 @@ Sheet springs ζ.90 s320 and ζ1 s420. The Lyrics and Queue pages open with ζ.9
 - **Lists** (songs, albums, artists, playlists): the Home track row with a 54pt cover, grouped under 22 bold letter headers.
 - **Empty states:** "Nothing to show" centred, 14 medium `#9A9AA0`.
 
-The iOS app has no downloads, so it leaves out **Offline**. It also leaves out **Imported**, which is about other music services.
+In the iOS app **Offline** holds your own files and the songs downloaded from Audius.
 
 ## 9. Playlist, album and artist
 

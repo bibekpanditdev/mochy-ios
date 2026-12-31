@@ -11,7 +11,7 @@ An iPhone app that recreates the interface of [Mochy Music](https://github.com/r
 | Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
 | YouTube videos, when InnerTubeX is switched off or YouTube refuses a song | YouTube's official embedded player, always visible | No |
 
-Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers.
+Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers. Some artists offer their song as a download, often as the lossless WAV they uploaded. **Download** in the song menu saves it, and it then plays without internet.
 
 Like Mochy, the app plays the sound of YouTube Music's songs without the video, and so without ads. YouTube has no official way to do that and its terms don't allow it, so it can stop working any day. The app doesn't download these songs, sign in, unscramble addresses or answer robot checks. When YouTube asks for one of those, the song opens in YouTube's own player. The switch is under **Sources > YouTube**. Playlists, likes and lyrics are stored on the iPhone.
 
@@ -33,7 +33,7 @@ SimpMusic's lyrics service only answers SimpMusic's own app, so it isn't used.
 
 Mochy's welcome pages, Home, Search, Library, playlists and artists, the full player in nine styles, lyrics, the queue, both song menus, listening stats, and the whole of Settings: Audio Lab with equalizer, effects and transitions, Audio Quality, Customize, Now playing, App Manager, modules, storage and security.
 
-Settings an iPhone can't do, and settings that need downloading, are shown dimmed as in Mochy. A tap on one says why.
+Settings an iPhone can't do are shown dimmed as in Mochy. A tap on one says why.
 
 ## Build
 

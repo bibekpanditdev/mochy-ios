@@ -241,7 +241,7 @@ private final class Deck {
         let url: URL? = switch track.source {
         case .file: ImportedMusic.folder.appending(path: track.location)
         case .tube: nil
-        default: Audius.stream(track.location)
+        default: Downloads.shared.files[track.id] ?? Audius.stream(track.location)
         }
         guard url != nil || track.source == .tube else { return nil }
         self.track = track

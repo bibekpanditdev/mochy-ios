@@ -75,18 +75,33 @@ enum Audius {
         try decode(UserReply.self, await get("users/\(id)", [:])).artist
     }
 
-    /// The page of a song or a playlist on audius.co, for sharing.
-    static func page(song: String? = nil, playlist: String? = nil) async -> URL? {
-        struct Page: Decodable { var permalink: String }
-        if let song, let data = try? await get("tracks/\(song)", [:]), let page = try? decode(Page.self, data) { return URL(string: "https://audius.co" + page.permalink) }
-        if let playlist, let data = try? await get("playlists/\(playlist)", [:]), let page = try? decode([Page].self, data).first { return URL(string: "https://audius.co" + page.permalink) }
-        return nil
+    private struct Page: Decodable { var permalink: String }
+
+    /// The page of a playlist on audius.co, for sharing.
+    static func page(playlist: String) async -> URL? {
+        guard let data = try? await get("playlists/\(playlist)", [:]), let page = try? decode([Page].self, data).first else { return nil }
+        return URL(string: "https://audius.co" + page.permalink)
+    }
+
+    /// The page of a song, and whether its artist offers it as a download.
+    static func about(song id: String) async throws -> (page: URL?, download: Bool) {
+        let data = try await get("tracks/\(id)", [:])
+        return (URL(string: "https://audius.co" + (try decode(Page.self, data)).permalink), try offered(data))
+    }
+
+    static func offered(_ data: Data) throws -> Bool {
+        let song = try decode(SongReply.self, data)
+        // Some may only be downloaded by followers or buyers.
+        return song.isDownloadable == true && song.access?.download == true && song.isDownloadGated != true
     }
 
     /// Where a song's sound is. Nil when the id could not have come from Audius.
-    static func stream(_ id: String) -> URL? {
+    static func stream(_ id: String) -> URL? { address(id, "stream") }
+    static func download(_ id: String) -> URL? { address(id, "download") }
+
+    private static func address(_ id: String, _ what: String) -> URL? {
         guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
-        return URL(string: "https://api.audius.co/v1/tracks/\(id)/stream")
+        return URL(string: "https://api.audius.co/v1/tracks/\(id)/\(what)")
     }
 
     // MARK: Reading
@@ -120,7 +135,7 @@ enum Audius {
     }
 
     private struct SongReply: Decodable {
-        struct Access: Decodable { var stream: Bool? }
+        struct Access: Decodable { var stream: Bool?; var download: Bool? }
         var id: String
         var title: String
         var duration: Double?
@@ -128,6 +143,8 @@ enum Audius {
         var playCount: Int?
         var isStreamable: Bool?
         var isDelete: Bool?
+        var isDownloadable: Bool?
+        var isDownloadGated: Bool?
         var access: Access?
         var artwork: Art?
         var user: UserReply

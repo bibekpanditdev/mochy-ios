@@ -110,6 +110,7 @@ final class Library {
     func delete(_ track: Track) {
         guard let stored = storedTracks.removeValue(forKey: track.id) else { return }
         context.delete(stored)
+        Downloads.shared.remove(track.id)
         tracks.removeAll { $0.id == track.id }
         for playlist in playlists where playlist.trackIDs.contains(track.id) {
             edit(playlist) { $0.trackIDs.removeAll { $0 == track.id } }

@@ -8,7 +8,7 @@ These show dimmed, with the reason, where Mochy has them.
 
 | In Mochy | Here |
 | --- | --- |
-| Downloads | Not built. Songs you import from Files are on the iPhone already and fill the Offline tab. |
+| Downloads | Only Audius songs whose artist offers the file. YouTube songs are streamed, not saved. |
 | Signing in to Spotify, Apple Music, Tidal, Discord, Last.fm | Not built. A playlist comes in as a .csv file, and listens can go to ListenBrainz. |
 | 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Drawn, dimmed. They need Mochy's own sound engine or Android's USB access. The first choice under Transition is Auto Crossfade, not CrossMix. |
 | Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |

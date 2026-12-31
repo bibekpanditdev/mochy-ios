@@ -879,7 +879,6 @@ private struct ActionPicker: View {
                             prefs.set(pref, choice.rawValue)
                         } label: { if choice == action { Label(choice.rawValue, systemImage: "checkmark") } else { Text(choice.rawValue) } }
                     }
-                    Button("Download") { router.say("This app doesn't download songs. Import your own files instead.") }
                 } label: {
                     HStack {
                         Text(action.rawValue).type(15, .semibold, em: -0.03).lineLimit(1).minimumScaleFactor(0.8)

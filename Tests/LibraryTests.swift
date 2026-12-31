@@ -128,6 +128,41 @@ final class LibraryTests: XCTestCase {
         XCTAssertNil(Audius.stream("../users"))
     }
 
+    func testDownloadsOnlyWhatArtistsOffer() throws {
+        func offered(_ flags: String) throws -> Bool {
+            try Audius.offered(Data(#"{"data":{"id":"a1","title":"Song","user":{"id":"u","name":"Ada"},\#(flags)}}"#.utf8))
+        }
+        XCTAssertTrue(try offered(#""is_downloadable":true,"access":{"stream":true,"download":true}"#))
+        XCTAssertFalse(try offered(#""is_downloadable":false,"access":{"stream":true,"download":true}"#))
+        XCTAssertFalse(try offered(#""is_downloadable":true,"access":{"stream":true,"download":false}"#))
+        XCTAssertFalse(try offered(#""is_downloadable":true,"is_download_gated":true,"access":{"stream":true,"download":true}"#))
+        XCTAssertNotNil(Downloads.never(Track(id: "ytm-1", title: "Song", artist: "Ada", source: .tube, location: "1")), "YouTube's songs are never saved")
+        XCTAssertNil(Downloads.never(Track(id: "au-1", title: "Song", artist: "Ada", source: .audius, location: "1")))
+    }
+
+    /// Saves a real song and plays it with Offline mode on. Skipped when Audius is down or the artist took the offer back.
+    func testPlaysADownloadedSongOffline() async throws {
+        let library = Library(inMemory: true), downloads = Downloads.shared
+        let song = Track(id: "au-8E16qXp", title: "A short one", artist: "Ada", duration: 29, source: .audius, location: "8E16qXp")
+        downloads.remove(song.id)
+        let answer = await downloads.save([song], in: library)
+        guard let file = downloads.files[song.id] else { throw XCTSkip("Not saved: \(answer)") }
+        XCTAssertEqual(answer, "Downloaded")
+        XCTAssertEqual(library.kept.map(\.id), [song.id], "it joins the library")
+        Prefs.shared.set(.offline, true)
+        defer { Prefs.shared.set(.offline, false) }
+        let player = PlayerModel(library: library)
+        player.play([song], title: "Offline")
+        for _ in 0..<40 where player.time < 1 && player.problem == nil { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertNil(player.problem)
+        XCTAssertGreaterThan(player.time, 0.9)
+        XCTAssertEqual(StreamInfo.format(song), "MP3")
+        player.forget(song)
+        library.delete(song)
+        XCTAssertNil(downloads.files[song.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testOnlineSongsJoinTheLibraryOnlyWhenKept() {
         let library = Library(inMemory: true)
         let online = Track(id: "au-1", title: "Passing by", artist: "Ada", source: .audius, location: "1", artistID: "7")

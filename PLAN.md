@@ -82,4 +82,4 @@ Rule for switches: a switch that can work on an iPhone works. One that can't is 
 - [ ] Song, player and playlist menus
 - [ ] Library: Offline, Imported and the import banner. Search: moods. Home: genre rows
 
-Not copied: album covers in Mochy's tutorial (their licence isn't Mochy's to give), and downloads. Playing YouTube Music's sound was ruled out at first. The owner asked for it later, after Mochy's InnerTubeX.
+Not copied: album covers in Mochy's tutorial (their licence isn't Mochy's to give), and downloads from YouTube or Monochrome. Songs whose artists offer them on Audius can be downloaded, on the owner's request of 2026-12-31. Playing YouTube Music's sound was ruled out at first. The owner asked for it later, after Mochy's InnerTubeX.

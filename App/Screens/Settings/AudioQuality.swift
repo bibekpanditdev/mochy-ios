@@ -10,7 +10,7 @@ struct AudioQualityView: View {
         SettingsPage(title: "Audio Quality", searchable: true) { query in
             let options = RowSection(title: "Streaming options", rows: [
                 .blocked("Use only studio version", "music_note", "Search finds the studio version of a song already, not its video."),
-                .blocked("Play low quality first to replace loading lossless file", "cached", "No source here has lossless songs, so there is nothing to swap."),
+                .blocked("Play low quality first to replace loading lossless file", "cached", "No source here streams lossless songs, so there is nothing to swap."),
                 .slider("Provider wait", "timer", .providerWait, 3...20, label: { "\(Int($0)) s" }),
             ])
             if options.rows.contains(where: { $0.matches(query) }) { RowGroup(section: options, query: query) }
@@ -22,8 +22,7 @@ struct AudioQualityView: View {
                 heading("Download Order", "order if unavailable") {
                     Button { Haptic.tap(); router.say(Self.noDownloads) } label: { plus }.buttonStyle(PressBounce()).accessibilityLabel("Add to the download order")
                 }
-                .opacity(0.38)
-                Text("Nothing here: this app plays songs without downloading them. Your own files are already on this iPhone.")
+                Text("Audius is the only source with downloads. You get the file the artist uploaded, often without any loss, when the artist offers it.")
                     .type(13, .medium, em: -0.02).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
                     .padding(24).frame(maxWidth: .infinity).background { Board() }.id("Download order")
             }
@@ -31,7 +30,7 @@ struct AudioQualityView: View {
         .sheet(item: $open) { QualitySheet(module: $0) }
     }
 
-    private static let noDownloads = "This app doesn't download songs. Import your own files instead."
+    private static let noDownloads = "Audius is the only source with downloads."
     private var plus: some View { Ic("add", 18).foregroundStyle(.white).frame(width: 34, height: 34).background(Color(hex: 0x2C2C2E), in: Circle()) }
 
     private var add: some View {
