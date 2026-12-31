@@ -37,11 +37,11 @@ struct EqPreset: Codable {
     ]
 
     /// The ones the user saved.
-    static var own: [EqPreset] {
+    @MainActor static var own: [EqPreset] {
         get { UserDefaults.standard.data(forKey: Pref.eqPresets.rawValue).flatMap { try? JSONDecoder().decode([EqPreset].self, from: $0) } ?? [] }
         set { Prefs.shared.set(.eqPresets, try? JSONEncoder().encode(newValue)) }
     }
-    static func name(of bands: [Band]) -> String { (own + all).first { $0.bands == bands }?.name ?? "Custom" }
+    @MainActor static func name(of bands: [Band]) -> String { (own + all).first { $0.bands == bands }?.name ?? "Custom" }
 
     /// The line under the switch.
     @MainActor static func status() -> String {
