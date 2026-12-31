@@ -26,8 +26,8 @@ struct SettingsHome: View {
         }
         .clearsBars()
         .scrollDismissesKeyboard(.immediately)
-        .ignoresSafeArea(edges: .top)
         .overlay(alignment: .top) { SettingsHomeHeader(fold: fold, query: $query) }
+        .ignoresSafeArea(edges: .top)
         .background(.black)
     }
 

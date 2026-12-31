@@ -65,7 +65,7 @@ struct ImportBanner: View {
             .fixedSize()
             .offset(x: still ? 22 : -lap * CGFloat(turn))
         }
-        .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 56, maxHeight: 56, alignment: .leading)
         .clipped()
     }
 

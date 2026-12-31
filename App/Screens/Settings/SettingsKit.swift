@@ -290,8 +290,8 @@ struct SettingsPage<Content: View>: View {
             }
             .clearsBars()
             .scrollDismissesKeyboard(.immediately)
-            .ignoresSafeArea(edges: .top)
             .overlay(alignment: .top) { SettingsHeader(title: title, searchable: searchable, fold: fold, query: $query) }
+            .ignoresSafeArea(edges: .top)
             .background(.black)
             .task {
                 guard let wanted = router.highlight else { return }

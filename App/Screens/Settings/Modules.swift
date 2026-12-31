@@ -264,8 +264,9 @@ struct ModulePage: View {
             }
             .padding(.horizontal, 20)
         }
-        .clearsBars().scrollDismissesKeyboard(.immediately).ignoresSafeArea(edges: .top)
-        .overlay(alignment: .topLeading) { RoundIcon(icon: "arrow_back_ios", label: "Back") { router.close() }.accessibilityIdentifier("back").padding(.leading, 20).padding(.top, screen.top + 12).ignoresSafeArea() }
+        .clearsBars().scrollDismissesKeyboard(.immediately)
+        .overlay(alignment: .topLeading) { RoundIcon(icon: "arrow_back_ios", label: "Back") { router.close() }.accessibilityIdentifier("back").padding(.leading, 20).padding(.top, screen.top + 12) }
+        .ignoresSafeArea(edges: .top)
         .background(.black)
     }
 

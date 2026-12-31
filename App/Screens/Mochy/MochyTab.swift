@@ -34,9 +34,9 @@ struct MochyTab: View {
                 }
             }
             .clearsBars()
+            .overlay(alignment: .top) { MochyTopBar(fold: fold, text: "\(hello), \(name.isEmpty ? "there" : name)!") }
             .ignoresSafeArea(edges: .top)
             .background { VStack(spacing: 0) { Color(hex: 0x0A0A0A); Color.black }.ignoresSafeArea() }
-            .overlay(alignment: .top) { MochyTopBar(fold: fold, text: "\(hello), \(name.isEmpty ? "there" : name)!") }
             .overlay { if scratching { ScratchCard(name: name, width: cardWidth, top: screen.top + 34) { scratching = false }.ignoresSafeArea() } }
             .onChange(of: router.scrollToTop) {
                 if router.tab == .settings { withAnimation(Motion.fade) { proxy.scrollTo("top", anchor: .top) } }
@@ -239,7 +239,6 @@ private struct MochyTopBar: View {
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                 .opacity(Double(p))
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(p < 0.5)
     }
