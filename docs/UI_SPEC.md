@@ -328,3 +328,20 @@ A 2:39 walk through Mochy 10.6.7, kept on the PC only. The numbers come from the
 - Songs, Playlists, Albums and Artists 78 high, then Recently added and Liked across the full width, 104 high, all with a count.
 - History is grouped by day. Genres is a list with 54 pt covers and "n songs".
 - Settings tab: 170-high ID card with an 82 pt avatar and the word MOCHY down its right side. Below it "What you want to do?" and "mochy stuff".
+
+## 19. From the full tour
+
+A 5:49 recording of a first start and every page of Settings, kept on the PC only. Sources are under `ui/`.
+
+| Page | What it looks like | Source |
+| --- | --- | --- |
+| Page change | A tapped card or tile grows into its page. Going back shrinks it again. | `component/ContainerTransform.kt` |
+| Welcome | Nine sheets on `#1C1C1C`, corner 32: hello, terms, two questions, import, profile with an ID card, style packs, permissions. Then three lessons on the real player. | `screens/setup/onboarding/` |
+| Mochy tab | ID card on dots. Pulled down it turns over and can be scratched. The bar then reads "Hello again, name!". | `screens/settings/ProfileScreen.kt` |
+| Settings | Mark, title 34, search field 48. Folds into a search field beside the picture. Tiles or a list, chosen at the end. | `screens/settings/MochySettingsScreen.kt`, `SettingsGridView.kt` |
+| Every page below | Round back button 40 at 20, title 28 that shrinks to 18 beside it, search field 52 that folds into a round button. | `component/SubSettingsScaffold.kt` |
+| Audio Lab | Title 44 on dots over a sheet of corner 32. Equalizer with a draggable curve, Audio FX cards, Transition with its two curves, Audio Pass as a chain of boxes. | `screens/audiolab/`, `screens/equalizer/` |
+| Customize | Cards with a live preview each: icons, font, corners, player, playlist and home styles, blur, animation, lyrics, gestures. | `screens/gesture/GestureScreen.kt` and its neighbours |
+| App Manager | A map of boxes and lines to drag and zoom. A box switches its part of the app off. | `screens/settings/appmanager/` |
+| Listening stats | Ruler of months, then cards that open. | `screens/recap/StatsScreen.kt`, `StatsRuler.kt`, `StatsCharts.kt` |
+| Styles picker | The player shrinks to a card in a row of styles, with the name above and "Use" below. | `player/studio/PlayerSelector.kt` |
