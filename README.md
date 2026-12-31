@@ -27,7 +27,7 @@
 
 It is not in the App Store. You put it on your iPhone yourself with a computer, and a free Apple ID is enough.
 
-1. Open [Actions](https://github.com/bibekpanditdev/mochy-ios/actions/workflows/ios.yml), pick the newest green run and download **MochyIOS-unsigned** under **Artifacts**. You need to be signed in to GitHub.
+1. Download **`MochyIOS-unsigned.ipa`** from the [latest Release](https://github.com/bibekpanditdev/mochy-ios/releases/latest) (or grab the newest artifact from [Actions](https://github.com/bibekpanditdev/mochy-ios/actions/workflows/ios.yml)).
 2. Put it on your iPhone with Sideloadly or AltStore. [INSTALL.md](INSTALL.md) shows every step.
 3. Open Mochy. The app walks you through the rest.
 
