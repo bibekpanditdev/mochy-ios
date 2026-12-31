@@ -49,6 +49,12 @@ final class ScreenTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap()
     }
 
+    /// Seconds into the song, from the seek bar's "1:23 of 3:45".
+    private var position: Int {
+        let clock = (element("seek-bar").value as? String ?? "").prefix { $0 != " " }
+        return clock.split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }
+    }
+
     private func drag(_ from: CGVector, _ to: CGVector) {
         app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
     }
@@ -184,6 +190,14 @@ final class ScreenTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.tap()
         tap("mini-player"); shot("online-player", after: 6)
         XCTAssertEqual(element("play-pause").label, "Pause")
+
+        // The song has to go on while the app is in the background.
+        let before = position
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 20)
+        app.activate()
+        XCTAssertGreaterThan(position - before, 15, "The song stopped in the background")
+
         tap("player-menu"); tap("menu-Other menu")
         app.buttons["View artist"].firstMatch.tap(); shot("online-artist", after: 5)
     }
