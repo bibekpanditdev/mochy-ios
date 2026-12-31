@@ -54,19 +54,21 @@ Hardware/OS features iOS forbids (USB bit-perfect DAC passthrough, Android `.apk
 | Source | How it plays | In the background |
 |---|---|---|
 | Your own audio files, imported from the Files app | AVFoundation | Yes, with lock screen controls |
+| Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it (1 MB chunked streaming + optional YouTube Music account sign-in) | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
+| Plain AAC up to 320 kbps from JioSaavn (no account or API key needed; also acts as automatic fallback) | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
 | Lossless FLAC songs via Monochrome (official & custom servers) | Streamed & cached with AVFoundation | Yes, with lock screen controls |
+| Self-hosted Navidrome / OpenSubsonic servers (Subsonic API v1.16.1, Raw lossless or transcoded) | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
 | Full songs from [Audius](https://audius.co), an open catalogue. No key or account needed | Streamed with AVFoundation | Yes, with lock screen controls |
-| Songs from YouTube Music, found and played the way [InnerTubeX](https://github.com/MetrolistGroup/innertubex) does it. No key or account needed | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
 | Custom HTTP Web Modules & sandboxed JavaScriptCore (`.js`) modules | Streamed & downloadable with AVFoundation | Yes, with lock screen controls |
 | YouTube videos, when InnerTubeX is switched off or YouTube refuses a song | YouTube's official embedded player, always visible | No |
 
-Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers. **Download** in the song menu saves songs from YouTube Music (when InnerTubeX is on), Monochrome (lossless FLAC), custom web/script modules, and artist-offered Audius tracks so they play offline.
+Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers. **Download** in the song menu saves songs from YouTube Music (when InnerTubeX is on), JioSaavn, Monochrome (lossless FLAC), Navidrome, custom web/script modules, and artist-offered Audius tracks so they play offline.
 
-Monochrome searches and streams lossless FLAC via Conductor v2 / Relay servers (plus custom self-hosted servers). When the default Monochrome server asks for a browser verification check, Mochy presents a visible web sheet for you to finish and save the session in Keychain. TIDAL playlists and favorites can be imported directly from **Settings > Imports** via TIDAL sign-in or Bearer token.
+Monochrome searches and streams lossless FLAC via Conductor v2 / Relay servers (plus custom self-hosted servers). When the default Monochrome server asks for a browser verification check, Mochy presents a visible web sheet for you to finish and save the session in Keychain. Playlists and favorites can be imported directly from **Settings > Imports** or **Settings > Integrations** via YouTube Music, Spotify, Apple Music, TIDAL, Navidrome, or CSV files.
 
 ## Lyrics
 
-The app asks these services one after another, until one has the song with times. None needs a key, and each can be switched off. Custom modules can also supply lyrics as a fallback.
+The app asks nine lyrics services one after another, until one has the song with times. None needs a key, and each can be switched off. Custom modules can also supply lyrics as a fallback.
 
 | Service | By |
 | --- | --- |
@@ -76,6 +78,9 @@ The app asks these services one after another, until one has the song with times
 | [LyricsPlus](https://github.com/ibratabian17/LyricsPlus) | Ibra Al Tabian |
 | [Unison Lyrics](https://github.com/better-lyrics/unison) | Boidushya and its community |
 | [LRCLIB](https://lrclib.net) | tranxuanthang and its community |
+| YouTube Music | Built-in InnerTube lyrics |
+| NetEase Cloud Music | Synced LRC lyrics |
+| KuGou | Synced KRC/LRC lyrics |
 
 ## FAQ
 
