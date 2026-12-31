@@ -236,9 +236,13 @@ final class Library {
     func search(_ text: String) -> [Track] {
         let words = text.split(separator: " ")
         guard !words.isEmpty else { return [] }
-        return tracks.filter { track in
+        let named = tracks.filter { track in
             let haystack = "\(track.title) \(track.artist) \(track.album)"
             return words.allSatisfy { haystack.localizedStandardContains($0) }
         }
+        // Then the songs that sing these words. Three letters are in every song.
+        guard text.count > 3 else { return named }
+        let known = Set(named.map(\.id))
+        return named + tracks.filter { !known.contains($0.id) && lyrics(for: $0.id)?.localizedStandardContains(text) == true }
     }
 }

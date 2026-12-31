@@ -25,6 +25,16 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.playlist(playlist.id)?.trackIDs, ["b"])
     }
 
+    func testFindsSongsByTheirLyrics() {
+        let library = Library(inMemory: true)
+        let named = Track(id: "1", title: "Paper boats", artist: "A", duration: 1, source: .file, location: "1"), sings = Track(id: "2", title: "Harbour", artist: "B", duration: 1, source: .file, location: "2")
+        library.add([sings, named])
+        library.setLyrics("[00:01.00]We fold our paper boats\n[00:04.00]and let them go", for: "2")
+        XCTAssertEqual(library.search("paper boats").map(\.id), ["1", "2"], "Titles come first")
+        XCTAssertEqual(library.search("let them go").map(\.id), ["2"])
+        XCTAssertEqual(library.search("let").map(\.id), [], "Too short to look through lyrics")
+    }
+
     func testReadsYouTubeReplies() throws {
         let found = Data("""
         {"items":[{"id":{"videoId":"aqz-KE-bpKQ"},"snippet":{"title":"Ada &amp; Bo - It&#39;s Us (Official Audio)","channelTitle":"Ada"}},

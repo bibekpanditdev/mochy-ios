@@ -104,7 +104,7 @@ struct SearchView: View {
     var body: some View {
         @Bindable var model = model
         CollapsingPage(title: "Search", compact: focused, tab: .search) {
-            SearchField(prompt: "Search for tracks, albums, artists…", text: $model.text, focused: $focused, submit: { model.submit() },
+            SearchField(prompt: "Search for tracks, albums, lyrics…", text: $model.text, focused: $focused, submit: { model.submit() },
                         back: focused || !model.text.isEmpty ? { model.text = ""; focused = false } : nil)
         } content: {
             if !model.text.isEmpty {
