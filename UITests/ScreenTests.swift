@@ -222,7 +222,8 @@ final class SettingsTests: ScreenCase {
         launch("-demo")
         tap("tab-Settings"); shot("mochy")
         app.swipeUp(); shot("mochy-scrolled"); app.swipeUp(); shot("mochy-end")
-        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
+        tap("tab-Settings"); Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(element("scratch-field").exists, "The card opened without a pull")
         reveal("tile-Open settings"); shot("settings")
         app.swipeUp(); shot("settings-scrolled"); app.swipeUp(); shot("settings-end")
         tap("List view"); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); shot("settings-list")
@@ -327,6 +328,16 @@ final class PlayerTests: ScreenCase {
             tap("tab-Library"); reveal("category-Albums"); reveal("row-Paper Lanterns"); tap("play-all"); tap("mini-player")
             tap("card-deck"); shot("lyrics-" + style.lowercased(), after: 8)
         }
+    }
+
+    /// The end of the lyrics says where they come from, and Switch asks every service for the song.
+    func testLyricsProvider() {
+        openPlayer("Flagship")
+        tap("card-deck"); Thread.sleep(forTimeInterval: 2)
+        for _ in 0..<12 where place(of: "lyrics-switch") == nil { app.swipeUp(velocity: .fast) }
+        shot("lyrics-source", after: 0.5)
+        tap("lyrics-switch"); shot("lyrics-provider", after: 6)
+        XCTAssertTrue(element("provider-LRCLIB").exists)
     }
 
     func testStylesPicker() {

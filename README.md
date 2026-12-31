@@ -12,7 +12,21 @@ An iPhone app that recreates the interface of [Mochy Music](https://github.com/r
 
 Audius holds songs that artists share there themselves, so many chart and film songs are missing or exist only as covers.
 
-Mochy itself takes the sound out of YouTube. This app doesn't: it does not extract, download or cache YouTube streams, and it does not block ads. Lyrics come from [LRCLIB](https://lrclib.net). Playlists, likes and lyrics are stored on the iPhone.
+Mochy itself takes the sound out of YouTube. This app doesn't: it does not extract, download or cache YouTube streams, and it does not block ads. Playlists, likes and lyrics are stored on the iPhone.
+
+## Lyrics
+
+The app asks these services one after another, until one has the song with times. None needs a key, and each can be switched off. The first four time many songs word by word.
+
+| Service | By |
+| --- | --- |
+| [lrc.red](https://lrc.red) | w4v |
+| [Better Lyrics API](https://github.com/better-lyrics/api) | Boidushya |
+| [LyricsPlus](https://github.com/ibratabian17/LyricsPlus) | Ibra Al Tabian |
+| [Unison Lyrics](https://github.com/better-lyrics/unison) | Boidushya and its community |
+| [LRCLIB](https://lrclib.net) | tranxuanthang and its community |
+
+SimpMusic's lyrics service only answers SimpMusic's own app, so it isn't used.
 
 ## What is in it
 
@@ -56,7 +70,9 @@ The design, the logo, the icons and the drawings of Mochy's characters come from
 - [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori
 - [Tryptify](https://github.com/tryptz/Tryptify) by tryptz
 
-The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Lyrics come from LRCLIB. Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
+Mochy also thanks Monochrome, InnerTubeX, [Kurl](https://github.com/johnshields/kurl) and [Redomi](https://github.com/acszo/Redomi). This app has no code from them: the first two take songs out of Tidal and YouTube, and links to other music apps come from [song.link](https://song.link), as in Redomi.
+
+The Inter typeface is copyright 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](App/Resources/Fonts/OFL.txt). Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, under the MIT licence. Online music comes from Audius and belongs to the artists who share it there. Listens can be sent to ListenBrainz, if you turn that on with your own token. The demo songs, artists, lyrics and covers are invented.
 
 ## Licence
 

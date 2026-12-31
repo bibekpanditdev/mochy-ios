@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Whether a finger holds the page, so that a page bouncing after a quick flick isn't taken for a pull.
+/// shortcut: iOS 17 can't tell, so a hard flick opens the card there. Remove with iOS 17.
+private struct FingerOnPage: ViewModifier {
+    @Binding var held: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollPhaseChange { _, phase in held = phase == .interacting }
+        } else { content }
+    }
+}
+
 /// The fourth tab: the user's card on a dotted page, and a sheet of tiles that slides over it. Source: ProfileScreen.kt.
 struct MochyTab: View {
     @Environment(Router.self) private var router
@@ -8,6 +19,7 @@ struct MochyTab: View {
     @Environment(\.scenePhase) private var phase
     @State private var fold = Fold()
     @State private var scratching = false
+    @State private var held = true
     @State private var editing = false
     @State private var hello = Self.hellos[0]
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.44, dampingFraction: 0.42))) private var tilt = CGSize.zero
@@ -30,9 +42,10 @@ struct MochyTab: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { y in
                     fold.amount = ((-y - (headerHeight - screen.top - 64) * 0.42) / ((headerHeight - screen.top - 64) * 0.58)).clamped
-                    if y > 92, !scratching, router.tab == .settings { open() }
+                    if y > 92, held, !scratching, router.tab == .settings { open() }
                 }
             }
+            .modifier(FingerOnPage(held: $held))
             .clearsBars()
             .overlay(alignment: .top) { MochyTopBar(fold: fold, text: "\(hello), \(name.isEmpty ? "there" : name)!") }
             .ignoresSafeArea(edges: .top)

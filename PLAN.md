@@ -15,7 +15,7 @@ An iPhone app in SwiftUI that recreates Mochy's UI and plays the user's own file
 | `App/Design` | Colours, type, motion, glass, buttons, cover images and their colours, ambient shader |
 | `App/Model` | `Track`, `Playlist`, `Library` (SwiftData behind it), file import, the Audius catalogue, demo data |
 | `App/Playback` | `MusicSource` protocol, `LocalFileSource`, `StreamSource` (Audius), `YouTubeSource`, `DemoSource`, `PlayQueue`, `PlayerModel`, lock screen controls |
-| `App/Lyrics` | LRC parser, LRCLIB client, `LyricsModel` |
+| `App/Lyrics` | LRC and TTML readers, the five lyrics services, `LyricsModel` |
 | `App/Screens` | One folder per area: root, player, home, search, library, detail, settings |
 | `Tests` | Queue, LRC, title clean-up, library storage, YouTube reply parsing |
 | `UITests` | Walks the app by tapping and saves a screenshot of every screen |
@@ -59,7 +59,7 @@ Rules that shape the code:
 | Simulator can't prove background audio, lock screen or real speakers | List them as untested until tried on the iPhone |
 | YouTube refuses some embeds, and the key has a daily quota | Clear error with Skip; search only when Search is pressed |
 | Audius is down or lacks a song | Home and Search say so with a retry; own files keep working |
-| LRCLIB has no match, or a wrong one | Match on duration; show "No lyrics found" |
+| A lyrics service is down, or has no match or a wrong one | Ask the next one; match on title, artist and duration; let the user switch; look again after a week |
 | Free signing lasts 7 days | Say so in INSTALL.md |
 | GPL-3.0 and Apple's App Store terms conflict | Sideload only; publish the source |
 

@@ -28,7 +28,7 @@ Mochy is based on ViviMusic and Metrolist. Those credits stay in the README and 
 
 - Written: every screen in PLAN.md, file and YouTube playback, queue, lyrics, playlists and likes.
 - Written: unit tests, a UI test that photographs every screen, the GitHub Actions workflow, README and INSTALL.
-- Checked by hand: LRCLIB's search and its "not found" answer, and the links in the credits.
+- Checked by hand: the lyrics services' answers with three songs, and the links in the credits.
 - Online music from Audius: Home, Search, genres, artists and playlists. `testStreamsAnOnlineSong` plays a real one.
 - Home's Random plays, Speed dial and account popup. Poster's sound bars listen to online songs too (`StreamTap.swift`).
 - Mochy's Timeline and Lyrics player styles (`SplitPlayer.swift`) and Edit home (`EditHome.swift`).
@@ -59,7 +59,7 @@ The owner's second recording shows every page of Mochy 10.6.7. Section 19 of UI_
 | --- | --- |
 | An online song streams, and goes on for 20 seconds in the background | `testStreamsAnOnlineSong`, `testOnlineMusic` |
 | An audio file is imported and plays | Unit test with a real file |
-| Synced lyrics from the real LRCLIB | `testFindsRealLyrics` |
+| Synced lyrics from the real services, each on its own | `testFindsRealLyrics`, `testEveryLyricsServiceAnswers` |
 | Queue, shuffle, repeat, playlists, likes, lyrics timing | Unit tests with a store in memory |
 | Every screen opens and looks right | Screen tests and the pictures |
 

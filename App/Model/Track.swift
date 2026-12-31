@@ -84,7 +84,7 @@ final class StoredTrack {
     var plays = 0
     var lastPlayed: Date?
     var added = Date()
-    /// From LRCLIB. Nil until looked up; empty when there are none.
+    /// Their first line says where they come from, see `LyricsCredit`. Nil until looked up.
     var lyrics: String?
     /// How many seconds earlier the lyrics are shown than they are timed.
     var lyricsOffset = 0.0

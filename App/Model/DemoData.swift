@@ -52,7 +52,7 @@ enum DemoData {
                             artwork: "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
                             added: now.addingTimeInterval(-900_000)))
         library.add(tracks)
-        library.setLyrics(lyrics, for: "demo-0-0")
+        library.setLyrics(LyricsCredit(source: "Demo").line + "\n" + lyrics, for: "demo-0-0")
 
         func pick(_ step: Int, _ from: Int) -> [Track] { stride(from: from, to: tracks.count - 1, by: step).map { tracks[$0] } }
         library.createPlaylist("Rainy window", tracks: pick(5, 2))

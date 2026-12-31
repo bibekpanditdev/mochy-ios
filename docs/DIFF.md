@@ -13,7 +13,7 @@ These show dimmed, with the reason, where Mochy has them.
 | 3D Sims, Sound Mixer, CrossMix, Audio Pass's USB modes | Drawn, dimmed. They need Mochy's own sound engine or Android's USB access. The first choice under Transition is Auto Crossfade, not CrossMix. |
 | Animated covers, music videos with their own sound | Not possible without taking them out of YouTube or Spotify. |
 | Floating lyrics, own lock screen, transparent icons, app language | An iPhone app can't draw over other apps or replace the lock screen. The app is in English. |
-| Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, LRCLIB and ListenBrainz are built in as modules. |
+| Modules from others, scripts | iPhone apps may not run code from outside. Audius, YouTube, five lyrics services and ListenBrainz are built in as modules. |
 | Translated lyrics | The iPhone's own translation opens from the song menu. |
 
 ## Differences inside the screens that exist
@@ -21,7 +21,9 @@ These show dimmed, with the reason, where Mochy has them.
 | Screen | Difference |
 | --- | --- |
 | Home, Search | Rows, moods and genres come from Audius, so they differ from YouTube Music's. |
-| Poster and lyrics | LRCLIB times lines, not words. The words light up at an estimated pace. |
+| Poster and lyrics | Words light up when they are sung if the service timed them. With line times only, at an estimated pace. |
+| Lyrics | Five services instead of ten: those Mochy's README names, without SimpMusic's, which only answers SimpMusic's own app. |
+| Lyrics | Backing vocals and translations that come with the timed lyrics are left out. |
 | Poster | Words light up as a whole from left to right. Mochy moves single letters. |
 | Lyrics | Style 1 lifts the words but doesn't swell held notes. That needs iOS 18. |
 | Player | YouTube songs use Flagship or Full video, because the video needs a clear rectangle. |

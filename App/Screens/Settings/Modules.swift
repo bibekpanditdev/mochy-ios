@@ -460,7 +460,7 @@ struct StoreSheet: View {
         ("What the store would take", "Mochy's store asks Discord for your user ID, your name and your picture, whether you're in Mochy's Bar, and which roles you have there."),
         ("On your iPhone", "This app never signs you in to Discord and sends nothing to it. The store answers only the official Android app, so its modules can't be opened or added here."),
         ("Why modules can't be added", "Modules are small programs. iPhone apps may not load code from outside, so everything this app can use is already built in."),
-        ("What works instead", "Audius, YouTube's own player, LRCLIB and your own files. You'll find them under Module Manager › Sources."),
+        ("What works instead", "Audius, YouTube's own player, five lyrics services and your own files. You'll find them under Module Manager › Sources."),
     ]
 
     var body: some View {

@@ -10,7 +10,7 @@ final class LyricsModel {
     private(set) var state = State.none
     /// The synced lines with a time for every word.
     private(set) var script = LyricScript()
-    /// Where the lyrics come from. Nil for those of the demo songs.
+    /// Where the lyrics come from. Nil for those saved before the app wrote it down.
     private(set) var credit: LyricsCredit?
     var isSynced: Bool { if case .synced = state { true } else { false } }
     /// The line being sung.
