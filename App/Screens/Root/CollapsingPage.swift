@@ -19,7 +19,7 @@ struct CollapsingPage<Field: View, Content: View>: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.top, screen.top + 18 + (compact ? 0 : titleHeight) + 48 + 20)
+                    .padding(.top, screen.top + 18 + (compact ? 0 : titleHeight) + 48 + 32)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id("top")
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < -24 } action: { past in
@@ -73,11 +73,18 @@ struct SearchField: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     var submit: () -> Void = {}
+    /// Shows a back arrow while a search is on.
+    var back: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
-            Image("tabSearch").resizable().scaledToFit().frame(width: 16, height: 16).foregroundStyle(Theme.secondary)
-                .accessibilityHidden(true)
+            if let back {
+                Button(action: back) {
+                    Image(systemName: "arrow.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        .frame(width: 26, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Back")
+            }
             TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Theme.placeholder))
                 .type(15, .medium, em: -0.02)
                 .foregroundStyle(.white)
@@ -88,7 +95,7 @@ struct SearchField: View {
                 .accessibilityIdentifier("search-field")
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary).frame(width: 30, height: 44).contentShape(Rectangle())
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.secondary).frame(width: 30, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Clear")
             }

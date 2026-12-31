@@ -8,7 +8,7 @@ struct PageHeader: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(track.title).type(18, .bold).lineLimit(1)
                 Text(track.artist).type(14, .semibold, em: -0.03).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
             }
@@ -52,6 +52,7 @@ struct PageButtons: View {
 
 struct LyricsPage: View {
     @Binding var controlsHidden: Bool
+    let tint: SIMD3<Double>
     let bottom: CGFloat
     @Environment(PlayerModel.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -104,7 +105,7 @@ struct LyricsPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
                         LyricRow(line: line, next: lines.indices.contains(line.id + 1) ? lines[line.id + 1].time : player.duration,
-                                 words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing)
+                                 words: player.lyrics.script.words(of: line.id), distance: line.id - (current ?? -1), sharp: browsing, tint: tint)
                             .id(line.id)
                             .onTapGesture {
                                 browsing = false
@@ -153,6 +154,8 @@ struct LyricRow: View {
     /// 0 is the line being sung, 1 the one after it.
     let distance: Int
     let sharp: Bool
+    /// Mochy sets waiting lines in soft light. This is what white looks like in it.
+    let tint: SIMD3<Double>
     @Environment(PlayerModel.self) private var player
 
     var body: some View {
@@ -166,19 +169,19 @@ struct LyricRow: View {
                         // The words light up one after the other.
                         TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { _ in lit(at: player.now) }
                     } else {
-                        Text(line.text)
+                        Text(line.text).foregroundStyle(Color(tint))
                     }
                 }
                 .type(32, .bold, em: -0.045)
                 .lineSpacing(1)
-                .padding(.vertical, 10)
+                .padding(.vertical, 16)
             }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(opacity)
         .scaleEffect(scale, anchor: .leading)
-        .blur(radius: sharp ? 0 : [0, 1.7, 4][min(abs(distance), 2)])
+        .blur(radius: sharp ? 0 : [0, 1.2, 2.7][min(abs(distance), 2)])
         .padding(.horizontal, 36)
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.42), value: distance)
@@ -190,11 +193,14 @@ struct LyricRow: View {
     private func lit(at time: TimeInterval) -> Text {
         words.enumerated().reduce(Text("")) { text, item in
             let word = Text((item.offset == 0 ? "" : " ") + item.element.text)
-            return text + word.foregroundStyle(.white.opacity(0.36 + 0.64 * item.element.sung(time)))
+            // Words still to come are the tint with a little white in it.
+            let light = 0.22 + 0.78 * item.element.sung(time)
+            let ink: SIMD3<Double> = tint + (SIMD3<Double>(repeating: 1) - tint) * light
+            return text + word.foregroundStyle(Color(ink))
         }
     }
 
-    private var opacity: Double { distance == 0 ? 1 : distance == 1 ? 0.5 : distance < 0 ? 0.24 : 0.38 }
+    private var opacity: Double { distance == 0 ? 1 : distance == 1 ? 0.6 : distance < 0 ? 0.29 : 0.46 }
     private var scale: CGFloat { distance == 0 ? 1.06 : distance == 1 ? 0.98 : distance < 0 ? 0.93 : 0.95 }
 }
 
@@ -203,13 +209,15 @@ struct InterludeDots: View {
     let line: LyricLine
     let next: TimeInterval
     let active: Bool
+    /// Poster has bigger ones.
+    var size: CGFloat = 12
     @Environment(PlayerModel.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: size * 0.58) {
             ForEach(0..<3, id: \.self) { i in
-                Circle().frame(width: 12, height: 12).opacity(fill(i)).offset(y: bob(i))
+                Circle().frame(width: size, height: size).opacity(fill(i)).offset(y: bob(i))
             }
         }
         .frame(height: active ? 56 : 20)

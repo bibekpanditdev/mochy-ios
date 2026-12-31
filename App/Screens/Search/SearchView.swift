@@ -103,8 +103,9 @@ struct SearchView: View {
 
     var body: some View {
         @Bindable var model = model
-        CollapsingPage(title: "Search", compact: focused || !model.text.isEmpty, tab: .search) {
-            SearchField(prompt: "Songs, artists, albums", text: $model.text, focused: $focused) { model.submit() }
+        CollapsingPage(title: "Search", compact: focused, tab: .search) {
+            SearchField(prompt: "Search for tracks, albums, artists…", text: $model.text, focused: $focused, submit: { model.submit() },
+                        back: focused || !model.text.isEmpty ? { model.text = ""; focused = false } : nil)
         } content: {
             if !model.text.isEmpty {
                 results
@@ -121,12 +122,12 @@ struct SearchView: View {
 
     @ViewBuilder private var browse: some View {
         if model.online {
-            header("Moods & genres", rule: false)
+            header("Genres", rule: false, under: true)
             GenreTiles(online: true)
         } else if library.genres.isEmpty {
             EmptyState(icon: "square.grid.2x2", title: "Nothing to browse yet", message: "Genres of the songs you import show up here.")
         } else {
-            header("Browse", rule: false)
+            header("Genres", rule: false, under: true)
             GenreTiles()
         }
     }
@@ -254,7 +255,7 @@ struct SearchView: View {
         }
         .contentMargins(.horizontal, Theme.pageInset, for: .scrollContent)
         .scrollIndicators(.hidden)
-        .padding(.top, -4).padding(.bottom, 30)
+        .padding(.top, -16).padding(.bottom, 28)
     }
 
     private func rows(_ tracks: [Track], title: String) -> some View {
@@ -296,13 +297,14 @@ struct SearchView: View {
         Text(text).type(14, .medium, em: -0.02).foregroundStyle(Theme.secondary).padding(.horizontal, Theme.pageInset)
     }
 
-    private func header(_ title: String, rule: Bool = true) -> some View {
+    private func header(_ title: String, rule: Bool = true, under: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             if rule { Theme.divider.frame(height: 1).padding(.top, 22) }
             Text(title).type(22, .bold).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+            if under { Theme.divider.frame(height: 1).padding(.top, -6) }
         }
         .padding(.horizontal, Theme.pageInset)
-        .padding(.bottom, 16)
+        .padding(.bottom, under ? 20 : 16)
     }
 }
 
@@ -324,7 +326,8 @@ struct MoodTile: View {
                     .frame(width: 84)
                 }
                 .overlay(alignment: .leading) {
-                    Text(title).type(15, .semibold, em: -0.04).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
+                    // A name like Hip-Hop/Rap may break after its slash.
+                    Text(title.replacingOccurrences(of: "/", with: "/\u{200B}")).type(15, .semibold, em: -0.04).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
                         .shadow(color: .black.opacity(0.35), radius: 6)
                         .padding(.leading, 14).padding(.trailing, 70)
                 }

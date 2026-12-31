@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(Discover.self) private var discover
     @Environment(\.screen) private var screen
     @State private var summoned = false
+    @State private var scroll = HomeScroll()
     @AppStorage(HomeOrder.key) private var order = HomeOrder()
 
     var body: some View {
@@ -14,23 +15,25 @@ struct HomeView: View {
         let feed = HomeFeed(library)
         let dial = fullDial(from: feed.dial)
         let pool = library.tracks.filter { $0.source != .youtube } + discover.trending
-        let heroes = cards(feed, dial: !dial.isEmpty, random: pool.count >= 4)
+        let cards = screen.size.height * 0.6
+        let heroes = heroes(feed, dial: !dial.isEmpty, random: pool.count >= 4)
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: 4) {
                     if heroes.isEmpty {
                         if discover.enabled, discover.problem == nil { bones } else { empty }
                     } else {
                         // Starts over when the online songs arrive, because the pages are counted from the middle.
                         HeroCarousel(items: heroes, dial: dial, pool: pool) { summoned = true }.id(heroes.count)
-                        ForEach(order.shown) { row($0, feed) }
+                        VStack(alignment: .leading, spacing: 38) { ForEach(order.shown) { row($0, feed) } }
                     }
                 }
                 .id("top")
+                .onGeometryChange(for: CGFloat.self) { min(max(-$0.frame(in: .scrollView).minY / cards, 0), 1) } action: { scroll.progress = $0 }
             }
             .clearsBars()
             .ignoresSafeArea(edges: .top)
-            .overlay(alignment: .top) { topBar }
+            .overlay(alignment: .top) { HomeTopBar(scroll: scroll) }
             .background(.black)
             .sheet(isPresented: $summoned) { SpeedDialSheet(items: dial) }
             .sheet(isPresented: $router.editingHome) { EditHomeSheet() }
@@ -52,31 +55,12 @@ struct HomeView: View {
     }
 
     /// Speed dial and Random plays follow the first card, as in Mochy.
-    private func cards(_ feed: HomeFeed, dial: Bool, random: Bool) -> [HomeFeed.Hero] {
+    private func heroes(_ feed: HomeFeed, dial: Bool, random: Bool) -> [HomeFeed.Hero] {
         var cards = Array((feed.heroes + discover.heroes).prefix(6))
         guard !cards.isEmpty else { return [] }
         if random { cards.insert(HomeFeed.Hero(kind: .random, id: "random", label: "", title: "Random plays", cover: .liked, tracks: [], route: nil), at: 1) }
         if dial { cards.insert(HomeFeed.Hero(kind: .speedDial, id: "dial", label: "", title: "Speed Dial", cover: .liked, tracks: [], route: nil), at: 1) }
         return cards
-    }
-
-    private var topBar: some View {
-        HStack {
-            Image("mochyMark").resizable().scaledToFit().frame(width: 31, height: 34)
-                .foregroundStyle(.white)
-                .accessibilityLabel("Mochy")
-            Spacer()
-            ProfileButton()
-        }
-        .padding(.leading, Theme.homeInset).padding(.trailing, 30)
-        .frame(height: 44)
-        .padding(.top, 14)
-        .background(alignment: .top) {
-            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: screen.top + 90)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-        }
     }
 
     private var empty: some View {
@@ -104,7 +88,7 @@ struct HomeView: View {
         switch part {
         case .recent:
             if !feed.recent.isEmpty {
-                section(part) { Shelf { ForEach(feed.recent) { track in songCard(track, in: feed.recent, part.title) } } }
+                section(part, action: { router.open(.recentlyPlayed) }) { Shelf { ForEach(feed.recent) { track in songCard(track, in: feed.recent, part.title) } } }
             }
         case .pinned:
             if !feed.pinned.isEmpty {
@@ -180,7 +164,7 @@ struct HomeView: View {
     }
 
     private func section(_ part: HomePart, title: String? = nil, action: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: title ?? part.title, action: action)
             content()
         }
@@ -213,6 +197,51 @@ struct HomeView: View {
             .frame(width: 236)
         }
         .buttonStyle(RowPress(corner: 31, spill: 7))
+    }
+}
+
+/// How far the big cards have scrolled away, 0 to 1. A class, so that scrolling redraws only the bar.
+@MainActor @Observable
+final class HomeScroll {
+    var progress: CGFloat = 0
+}
+
+/// Mochy's mark over the cards. Once they scroll away it turns into the word Home, on glass.
+private struct HomeTopBar: View {
+    let scroll: HomeScroll
+    @Environment(\.screen) private var screen
+
+    var body: some View {
+        let away = scroll.progress > 0.5
+        HStack {
+            ZStack(alignment: .leading) {
+                Image("mochyMark").resizable().scaledToFit().frame(width: 31, height: 34)
+                    .scaleEffect(away ? 0.75 : 1, anchor: .leading).blur(radius: away ? 5 : 0).opacity(away ? 0 : 1)
+                Text("Home").type(32, .bold, em: -0.06)
+                    .blur(radius: away ? 0 : 5).opacity(away ? 1 : 0)
+            }
+            .foregroundStyle(.white)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Mochy, Home")
+            .accessibilityAddTraits(.isHeader)
+            Spacer()
+            ProfileButton().scaleEffect(away ? 0.9 : 1, anchor: .trailing)
+        }
+        .animation(Motion.bars, value: away)
+        .padding(.leading, Theme.homeInset).padding(.trailing, 30)
+        .frame(height: 44)
+        .padding(.top, 14)
+        .background(alignment: .top) {
+            LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0), .init(color: .black.opacity(0.6), location: 0.3),
+                                   .init(color: .black.opacity(0.3), location: 0.6), .init(color: .clear, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .background(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .frame(height: screen.top + 74)
+                .opacity(scroll.progress)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
 }
 

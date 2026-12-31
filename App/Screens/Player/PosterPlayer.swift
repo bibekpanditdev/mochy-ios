@@ -218,7 +218,7 @@ struct PosterWords: View {
         if shown.isEmpty, let next = script.lines.first(where: { $0.enter > time }) {
             let start = script.lines.last { $0.enter <= time }?.exit ?? 0
             if next.enter - start >= 3 {
-                InterludeDots(line: LyricLine(id: -1, time: start, text: ""), next: next.enter, active: true).foregroundStyle(.white)
+                InterludeDots(line: LyricLine(id: -1, time: start, text: ""), next: next.enter, active: true, size: 19).foregroundStyle(.white)
             }
         }
     }

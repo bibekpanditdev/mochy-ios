@@ -103,7 +103,7 @@ struct Transport: View {
             HoldButton(label: "Previous song", hint: "Hold to play at half speed", tap: { backTaps += 1; player.previous() }, hold: { player.setBoost($0 ? 0.5 : nil) }) {
                 SkipGlyph(unit: metrics.unit, trigger: backTaps).scaleEffect(x: -1)
             }
-            .position(x: w * 0.215, y: 38)
+            .position(x: w * metrics.skipCentre, y: 38)
             Button { Haptic.tap(); player.toggle() } label: {
                 PlayPauseGlyph(playing: player.isPlaying, height: 131 * metrics.unit)
                     .frame(width: 76, height: 76).contentShape(Rectangle())
@@ -116,7 +116,7 @@ struct Transport: View {
                 SkipGlyph(unit: metrics.unit, trigger: nextTaps)
             }
             .opacity(hasNext ? 1 : 0.36)
-            .position(x: w * 0.785, y: 38)
+            .position(x: w * (1 - metrics.skipCentre), y: 38)
         }
         .frame(width: w, height: 76)
         .overlay(alignment: .top) {
@@ -264,6 +264,7 @@ struct CardDeck: View {
             card(1 - flip) { lyric }.zIndex(flip < 0.5 ? 1 : 0)
             card(flip) { next }.zIndex(flip < 0.5 ? 0 : 1)
         }
+        .padding(.horizontal, 26)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .contentShape(Rectangle())
         .onTapGesture { Haptic.tap(); open(front) }

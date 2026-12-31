@@ -112,7 +112,7 @@ struct SectionTitle: View {
 
     var body: some View {
         Button { action?() } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Text(title).type(16, .bold, em: -0.06).foregroundStyle(.white.opacity(0.69))
                 if action != nil {
                     Image(systemName: "chevron.right")

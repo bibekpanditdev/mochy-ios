@@ -250,7 +250,7 @@ struct PlayerSheet: View {
                 .padding(.bottom, 10)
                 .padding(.top, metrics.pageHeaderBottom - 70)
             switch shownPage {
-            case .lyrics: LyricsPage(controlsHidden: $controlsHidden, bottom: screen.size.height - metrics.pageSeekTop)
+            case .lyrics: LyricsPage(controlsHidden: $controlsHidden, tint: colors.lyric, bottom: screen.size.height - metrics.pageSeekTop)
             case .queue: QueuePage(controlsHidden: $controlsHidden, bottom: screen.size.height - metrics.pageSeekTop)
             }
         }

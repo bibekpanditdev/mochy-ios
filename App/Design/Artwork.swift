@@ -21,11 +21,13 @@ struct CoverColors: Hashable {
     /// The halves of the Timeline and Lyrics players.
     var played: Color
     var remaining: Color
+    /// What white in soft light looks like on the lyrics page. One tint for the whole page.
+    var lyric: SIMD3<Double>
 
     static let fallback = CoverColors(
         grid: (0..<16).map { Color(white: 0.35 - Double($0 / 4) * 0.09) },
         page: Color(hex: 0x1A1A1A), light: Color(hex: 0xDEA0AC), deep: Color(hex: 0x7C82B4),
-        played: Color(hex: 0x7A6C6C), remaining: Color(hex: 0x514848))
+        played: Color(hex: 0x7A6C6C), remaining: Color(hex: 0x514848), lyric: SIMD3(repeating: 0.36))
 }
 
 enum Artwork {
@@ -114,27 +116,56 @@ enum Artwork {
         guard drawn else { return .fallback }
 
         var grid: [Color] = []
+        var sum = SIMD3<Double>()
         var best = (score: CGFloat(-1), hue: CGFloat(0), saturation: CGFloat(0), brightness: CGFloat(0))
         for i in 0..<(n * n) {
             let color = UIColor(red: CGFloat(bytes[i * 4]) / 255, green: CGFloat(bytes[i * 4 + 1]) / 255,
                                 blue: CGFloat(bytes[i * 4 + 2]) / 255, alpha: 1)
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0
             color.getHue(&h, saturation: &s, brightness: &b, alpha: nil)
-            // White text has to stay readable on every cell.
-            grid.append(Color(hue: h, saturation: s, brightness: min(b, 0.62)))
+            let cell = vivid(hue: h, saturation: s, brightness: b)
+            grid.append(Color(cell))
+            sum += cell
             if s * b > best.score { best = (s * b, h, s, b) }
         }
         // Mochy works these two out in HSL: 42 % of the cover's saturation, lightness 0.45 and 0.30.
-        let light = best.brightness * (1 - best.saturation / 2)
-        let vivid = (best.brightness - light) / max(min(light, 1 - light), 0.001)
-        let quiet = min(max(vivid * 0.42, 0.06), 0.24)
-        func tone(_ lightness: CGFloat) -> Color {
-            Color(hue: best.hue, saturation: 2 * (1 - 1 / (1 + quiet)), brightness: lightness * (1 + quiet))
-        }
+        let quiet = min(max(lightness(best.saturation, best.brightness).saturation * 0.42, 0.06), 0.24)
+        func tone(_ light: Double) -> Color { Color(hsl(best.hue, quiet, light)) }
         return CoverColors(grid: grid, page: Color(hue: best.hue, saturation: min(best.saturation, 0.7), brightness: 0.24),
                            light: Color(hue: best.hue, saturation: min(best.saturation, 0.8), brightness: 0.85),
                            deep: Color(hue: best.hue, saturation: min(best.saturation, 0.85), brightness: 0.4),
-                           played: tone(0.45), remaining: tone(0.3))
+                           played: tone(0.45), remaining: tone(0.3),
+                           lyric: softLight(sum / Double(n * n) * 0.6))
+    }
+
+    /// Mochy's version of a cover colour for the player's background: darker and stronger, so white text stays readable. Source: AmbientColors.kt.
+    static func vivid(hue: Double, saturation: Double, brightness: Double) -> SIMD3<Double> {
+        let (s, l) = lightness(saturation, brightness)
+        let colourful = min(max((s - 0.06) / 0.2, 0), 1)
+        let color = hsl(hue, min(s * (1 + 0.45 * colourful) + 0.08 * colourful, 0.9), 0.1 + 0.42 * l)
+        let seen = 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
+        return color * min(1, 0.6 / max(seen, 0.001))
+    }
+
+    /// HSB to HSL, without the hue, which is the same.
+    private static func lightness(_ saturation: Double, _ brightness: Double) -> (saturation: Double, light: Double) {
+        let light = brightness * (1 - saturation / 2)
+        return ((brightness - light) / max(min(light, 1 - light), 0.001), light)
+    }
+
+    static func hsl(_ hue: Double, _ saturation: Double, _ light: Double) -> SIMD3<Double> {
+        let spread = saturation * min(light, 1 - light)
+        func channel(_ n: Double) -> Double {
+            let k = (n + hue * 12).truncatingRemainder(dividingBy: 12)
+            return light - spread * max(-1, min(k - 3, 9 - k, 1))
+        }
+        return SIMD3(channel(0), channel(8), channel(4))
+    }
+
+    /// White over a colour in soft light, as the W3C compositing rules define it.
+    static func softLight(_ under: SIMD3<Double>) -> SIMD3<Double> {
+        func one(_ c: Double) -> Double { c <= 0.25 ? ((16 * c - 12) * c + 4) * c : c.squareRoot() }
+        return SIMD3(one(under.x), one(under.y), one(under.z))
     }
 }
 

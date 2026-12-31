@@ -8,6 +8,8 @@ extension Color {
                   blue: Double(hex & 0xFF) / 255,
                   opacity: opacity)
     }
+
+    init(_ rgb: SIMD3<Double>) { self.init(.sRGB, red: rgb.x, green: rgb.y, blue: rgb.z) }
 }
 
 /// Mochy's colours and sizes. Sources are listed in docs/UI_SPEC.md, section 2.

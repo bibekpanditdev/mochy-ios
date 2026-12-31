@@ -174,7 +174,7 @@ struct CollectionPage: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, track in
                     TrackRow(track: track, style: .page, playlist: playlist) { player.play(shown, at: i, title: title) }
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 6.5)
                 }
             }
             .padding(.horizontal, Theme.homeInset)

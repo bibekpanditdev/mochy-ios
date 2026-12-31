@@ -26,7 +26,7 @@ enum AppTab: Int, CaseIterable, Identifiable {
 
 enum Route: Hashable {
     case album(String), artist(String), playlist(UUID), genre(String)
-    case liked, recentlyAdded, songs, albums, artists, playlists
+    case liked, recentlyAdded, recentlyPlayed, songs, albums, artists, playlists
     case onlineArtist(id: String, name: String), onlinePlaylist(Audius.Playlist), onlineGenre(String)
     case preferences, about
     /// A licence shipped with the app, by file name.

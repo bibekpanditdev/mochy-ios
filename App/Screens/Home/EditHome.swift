@@ -7,9 +7,9 @@ enum HomePart: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .recent: "Recently played"
+        case .recent: "Recently Played"
         case .pinned: "Pinned"
-        case .mostPlayed: "Most played"
+        case .mostPlayed: "Most played songs"
         case .added: "Recently added"
         case .artists: "Artists"
         case .playlists: "Your playlists"

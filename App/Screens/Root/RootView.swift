@@ -90,6 +90,7 @@ struct RootView: View {
         case .genre(let name): GenrePage(name: name)
         case .liked: LikedPage()
         case .recentlyAdded: RecentlyAddedPage()
+        case .recentlyPlayed: RecentlyPlayedPage()
         case .songs, .albums, .artists, .playlists: LibraryListPage(route: route)
         case .preferences: PreferencesView()
         case .about: AboutView()

@@ -21,7 +21,7 @@ struct LibraryView: View {
             if text.isEmpty {
                 PartPicker(selection: $part)
                     .padding(.horizontal, Theme.pageInset)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 14)
                 switch part {
                 case .all: all
                 case .local: TrackList(tracks: library.tracks.filter { $0.source == .file || $0.source == .demo }, title: "Local", empty: "Import songs from the Files app to see them here.")
@@ -77,11 +77,11 @@ struct LibraryView: View {
 
     private func category(_ title: String, _ count: Int, _ covers: [Cover], _ route: Route, wide: Bool = false) -> some View {
         Button { Haptic.tap(); router.open(route) } label: {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title).type(15, .bold, em: -0.04).foregroundStyle(.white)
                 Text("\(count)").type(32, .bold).foregroundStyle(Theme.secondary)
             }
-            .padding(.leading, 14)
+            .padding(.leading, 14).padding(.top, 12)
             .frame(maxWidth: .infinity, minHeight: wide ? 104 : 78, maxHeight: wide ? 104 : 78, alignment: .leading)
             .overlay(alignment: .bottomTrailing) { FannedCovers(covers: covers, size: wide ? 60 : 46).offset(x: 6, y: 12) }
             .background(Theme.tile)
@@ -154,7 +154,7 @@ struct PartPicker: View {
             ForEach(LibraryView.Part.allCases) { part in
                 Button { Haptic.tick(); withAnimation(Motion.tabs) { selection = part } } label: {
                     Text(part.rawValue).type(13, .semibold, em: -0.03)
-                        .foregroundStyle(.white.opacity(part == selection ? 1 : 0.6))
+                        .foregroundStyle(.white.opacity(part == selection ? 1 : 0.72))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 32)
                         .background {
@@ -162,6 +162,7 @@ struct PartPicker: View {
                                 Capsule().fill(Theme.chipSelected).matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
+                        .background(Theme.chip, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressBounce(scale: 0.95))
@@ -319,6 +320,13 @@ struct RecentlyAddedPage: View {
     @Environment(Library.self) private var library
     var body: some View {
         PlainPage(title: "Recently added") { TrackList(tracks: library.kept, title: "Recently added") }
+    }
+}
+
+struct RecentlyPlayedPage: View {
+    @Environment(Library.self) private var library
+    var body: some View {
+        PlainPage(title: "Recently Played") { TrackList(tracks: library.recent, title: "Recently Played") }
     }
 }
 

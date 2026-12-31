@@ -91,6 +91,15 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
     }
 
+    func testBackgroundColoursAreMochys() {
+        XCTAssertEqual(Artwork.hsl(0, 1, 0.5), SIMD3(1, 0, 0))
+        XCTAssertEqual(Artwork.hsl(1 / 3, 1, 0.5).y, 1, accuracy: 0.001)
+        // White turns into a mid grey, black never gets fully black.
+        XCTAssertEqual(Artwork.vivid(hue: 0, saturation: 0, brightness: 1).x, 0.52, accuracy: 0.001)
+        XCTAssertEqual(Artwork.vivid(hue: 0, saturation: 0, brightness: 0).x, 0.1, accuracy: 0.001)
+        XCTAssertEqual(Artwork.softLight(SIMD3(repeating: 0.25)).x, 0.5, accuracy: 0.001)
+    }
+
     func testHomeOrderSurvivesHidingAndNewRows() {
         var order = HomeOrder()
         order.hide(.pinned)

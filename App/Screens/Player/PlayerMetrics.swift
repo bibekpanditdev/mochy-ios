@@ -41,8 +41,10 @@ struct PlayerMetrics {
     var deckHeight: CGFloat { 53 + screen.bottom * 0.6 }
     var pageHeaderBottom: CGFloat { video ? videoFrame.maxY + 76 : pageCover.maxY + 10 }
 
-    /// Mochy's unit for the transport buttons.
-    var unit: CGFloat { min(max(w / 1172, 0.18), 0.42) }
+    /// Mochy's unit for the transport buttons. The other styles have a smaller, tighter row on their pages.
+    var unit: CGFloat { min(max(w / (style == .flagship ? 1172 : 1290), 0.18), 0.42) }
+    /// The middle of the back button, as a part of the width. The next button mirrors it.
+    var skipCentre: CGFloat { style == .flagship ? 0.215 : 0.249 }
 
     /// The cover's place: `open` runs from mini to full, `page` from full to the page header.
     func cover(open: CGFloat, page: CGFloat) -> CGRect {
