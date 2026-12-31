@@ -28,27 +28,27 @@ Rules that shape the code:
 
 ## Screen checklist
 
-| Screen | UI | Real data | Screenshot |
+| Screen | UI | Reads the real library and sources | Simulator screenshot |
 |---|---|---|---|
-| Tab bar and mini player | [ ] | [ ] | [ ] |
-| Full player | [ ] | [ ] | [ ] |
-| Player menu | [ ] | [ ] | [ ] |
-| Home | [ ] | [ ] | [ ] |
-| Home, empty library | [ ] | [ ] | [ ] |
-| Search | [ ] | [ ] | [ ] |
-| Search results | [ ] | [ ] | [ ] |
-| Library | [ ] | [ ] | [ ] |
-| Library lists | [ ] | [ ] | [ ] |
-| Playlist | [ ] | [ ] | [ ] |
-| Album | [ ] | [ ] | [ ] |
-| Artist | [ ] | [ ] | [ ] |
-| Lyrics | [ ] | [ ] | [ ] |
-| Queue | [ ] | [ ] | [ ] |
-| Settings tab and pages | [ ] | [ ] | [ ] |
-| About | [ ] | [ ] | [ ] |
-| Song menu | [ ] | [ ] | [ ] |
-| Home's speed dial, Random plays and account popup | [ ] | [ ] | [ ] |
-| Online playlist, genre and artist | [ ] | [ ] | [ ] |
+| Tab bar and mini player | [x] | [x] | [x] |
+| Full player | [x] | [x] | [x] |
+| Player menu | [x] | [x] | [x] |
+| Home | [x] | [x] | [x] |
+| Home, empty library | [x] | [x] | [x] |
+| Search | [x] | [x] | [x] |
+| Search results | [x] | [x] | [x] |
+| Library | [x] | [x] | [x] |
+| Library lists | [x] | [x] | [x] |
+| Playlist | [x] | [x] | [x] |
+| Album | [x] | [x] | [x] |
+| Artist | [x] | [x] | [x] |
+| Lyrics | [x] | [x] | [x] |
+| Queue | [x] | [x] | [x] |
+| Settings tab and pages | [x] | [x] | [x] |
+| About | [x] | [x] | [x] |
+| Song menu | [x] | [x] | [x] |
+| Home's speed dial, Random plays and account popup | [x] | [x] | [x] |
+| Online playlist, genre and artist | [x] | [x] | [x] |
 
 ## Risks
 

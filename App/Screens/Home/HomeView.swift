@@ -146,6 +146,7 @@ struct HomeView: View {
                     Shelf {
                         ForEach(discover.playlists) { list in
                             CoverCard(title: list.title, subtitle: list.by, action: { router.open(.onlinePlaylist(list)) }) { CoverImage(list.cover) }
+                                .accessibilityIdentifier("online-list")
                         }
                     }
                 }

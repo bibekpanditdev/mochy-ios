@@ -335,6 +335,7 @@ struct MoodTile: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(PressBounce(scale: 0.96))
+        .accessibilityIdentifier("genre-\(title)")
     }
 
     private func layer(_ cover: Cover, _ size: CGFloat, _ angle: Double) -> some View {
