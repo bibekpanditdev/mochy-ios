@@ -111,7 +111,7 @@ enum ModuleKind: String, Hashable, CaseIterable, Identifiable {
         }
     }
     var color: Color { self == .looks ? Color(hex: 0xE9E04A) : self == .special ? Color(hex: 0x8FB8F2) : .white }
-    var count: Int {
+    @MainActor var count: Int {
         switch self {
         case .sources: ModuleInfo.allCases.count + CustomModules.shared.modules.count
         case .packs: 1

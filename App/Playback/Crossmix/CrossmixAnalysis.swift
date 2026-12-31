@@ -894,7 +894,11 @@ final class StreamingTrackAnalyzer {
             quiet[s] = level < peakRms * 0.03 ? 0 : 1
         }
         let lN = normalized(leadDb), sN = normalized(shareMean), tN = normalized(tonalMean)
-        let raw = (0..<seconds).map { (0.45 * lN[$0] + 0.35 * sN[$0] + 0.2 * tN[$0]) * quiet[$0] }
+        var raw = [Float](repeating: 0, count: seconds)
+        for s in 0..<seconds {
+            let mix: Float = 0.45 * lN[s] + 0.35 * sN[s] + 0.2 * tN[s]
+            raw[s] = mix * quiet[s]
+        }
         return (0..<seconds).map { s in
             let a = raw[max(0, s - 1)], b = raw[s], c = raw[min(seconds - 1, s + 1)]
             return min(max((a + 2 * b + c) / 4, 0), 1)

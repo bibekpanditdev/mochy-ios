@@ -1,6 +1,8 @@
 #include "MochyAudioBridge.h"
 #include "stage/engine.h"
 
+static_assert(MOCHY_STAGE_PARAM_COUNT == stage::ParamCount, "MOCHY_STAGE_PARAM_COUNT must match stage::ParamCount");
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

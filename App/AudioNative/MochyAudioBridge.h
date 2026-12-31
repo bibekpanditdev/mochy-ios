@@ -15,7 +15,7 @@ extern "C" {
 #define MOCHY_STAGE_COPIES 4
 #define MOCHY_STAGE_OBJ_STRIDE 5
 #define MOCHY_STAGE_PARAM_OBJECTS 13
-#define MOCHY_STAGE_PARAM_COUNT (MOCHY_STAGE_PARAM_OBJECTS + MOCHY_STAGE_KIND_COUNT * MOCHY_STAGE_COPIES * MOCHY_STAGE_OBJ_STRIDE)
+#define MOCHY_STAGE_PARAM_COUNT 133
 
 bool mochy_stage_load_hrtf(const uint8_t* data, size_t size);
 void* mochy_stage_create(int sample_rate, int channels);

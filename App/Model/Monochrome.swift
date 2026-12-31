@@ -438,7 +438,7 @@ enum Monochrome {
                   let title = row["title"] as? String, !title.isEmpty else { return nil }
             let rawArtist = (row["artist"] as? String) ?? ""
             // Split bare '&' between artists without breaking "Simon & Garfunkel".
-            let artist = rawArtist.replacing(/(?<! )&(?! )/, with: ", ")
+            let artist = rawArtist.replacingOccurrences(of: "(?<! )&(?! )", with: ", ", options: .regularExpression)
             let album = (row["album"] as? String) ?? ""
             let rawDur = (row["duration"] as? NSNumber)?.doubleValue ?? 0
             let seconds = rawDur > 10_000 ? rawDur / 1000.0 : rawDur

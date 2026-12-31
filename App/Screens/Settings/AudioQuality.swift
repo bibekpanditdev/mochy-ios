@@ -10,7 +10,7 @@ struct AudioQualityView: View {
         SettingsPage(title: "Audio Quality", searchable: true) { query in
             let options = RowSection(title: "Streaming options", rows: [
                 .blocked("Use only studio version", "music_note", "Search finds the studio version of a song already, not its video."),
-                .toggle("Upgrade YouTube songs to Monochrome FLAC", "cached", .monochromeAutoSwap, detail: "When Monochrome is first in Streaming or Download Order, look up the matching lossless FLAC automatically."),
+                .toggle("Upgrade YouTube songs to Monochrome FLAC", "cached", .monochromeAutoSwap, "When Monochrome is first in Streaming or Download Order, look up the matching lossless FLAC automatically."),
                 .slider("Provider wait", "timer", .providerWait, 3...20, label: { "\(Int($0)) s" }),
             ])
             if options.rows.contains(where: { $0.matches(query) }) { RowGroup(section: options, query: query) }

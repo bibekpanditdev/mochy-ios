@@ -17,14 +17,20 @@ final class FloatingLyrics: NSObject {
     private(set) var isSupported = AVPictureInPictureController.isPictureInPictureSupported()
     private(set) var lastProblem: String?
 
+    private final class PlaybackFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var playing = false
+        func set(_ value: Bool) { lock.lock(); playing = value; lock.unlock() }
+        func isPlaying() -> Bool { lock.lock(); defer { lock.unlock() }; return playing }
+    }
+
     @ObservationIgnored private weak var boundPlayer: PlayerModel?
     @ObservationIgnored private var pipController: AVPictureInPictureController?
     @ObservationIgnored private var displayLayer: AVSampleBufferDisplayLayer?
     @ObservationIgnored private var lastKey = ""
     @ObservationIgnored private var lastPush = Date.distantPast
     @ObservationIgnored private var coverCache: (trackID: String, image: UIImage?)?
-    @ObservationIgnored private let stateLock = NSLock()
-    @ObservationIgnored private var playingFlag = false
+    @ObservationIgnored private nonisolated let playbackFlag = PlaybackFlag()
 
     private static let frameSize = CGSize(width: 960, height: 320)
 
@@ -104,7 +110,7 @@ final class FloatingLyrics: NSObject {
 
     func update(_ player: PlayerModel) {
         boundPlayer = player
-        stateLock.lock(); playingFlag = player.isPlaying; stateLock.unlock()
+        playbackFlag.set(player.isPlaying)
         guard Pref.floatingLyrics.on || isActive else { return }
         pipController?.invalidatePlaybackState()
         render(player: player, force: false)
@@ -314,8 +320,7 @@ extension FloatingLyrics: AVPictureInPictureSampleBufferPlaybackDelegate {
     }
 
     nonisolated func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
-        stateLock.lock(); defer { stateLock.unlock() }
-        return !playingFlag
+        !playbackFlag.isPlaying()
     }
 
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {

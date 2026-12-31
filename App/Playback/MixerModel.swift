@@ -120,7 +120,7 @@ struct FXPluginDescriptor: Decodable, Identifiable {
 @MainActor @Observable
 final class MixerStore {
     static let shared = MixerStore()
-    static let liveprogKind = "mochy.liveprog"
+    nonisolated static let liveprogKind = "mochy.liveprog"
 
     var state: MixerState
     let catalog: [FXPluginDescriptor]

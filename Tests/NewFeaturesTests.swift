@@ -60,7 +60,7 @@ final class NewFeaturesTests: XCTestCase {
             0x00, 0x00,
         ])
         let info = Monochrome.flacInfo(head)
-        XCTAssertEqual(info, Monochrome.FlacInfo(sampleRate: 44_100, bitDepth: 16))
+        XCTAssertEqual(info, Monochrome.FlacInfo(bitsPerSample: 16, sampleRate: 44_100))
         XCTAssertNil(Monochrome.flacInfo(Data("not flac".utf8)))
     }
 
@@ -70,7 +70,7 @@ final class NewFeaturesTests: XCTestCase {
         """.utf8)
         let tracks = Monochrome.parseConductorTracks(conductor)
         XCTAssertEqual(tracks.count, 1)
-        XCTAssertEqual(tracks[0].id, "mono-9981")
+        XCTAssertEqual(tracks[0].id, "mc-9981")
         XCTAssertEqual(tracks[0].source, .monochrome)
         XCTAssertEqual(tracks[0].format, "FLAC")
 
