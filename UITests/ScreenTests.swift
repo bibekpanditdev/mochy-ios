@@ -123,18 +123,32 @@ final class ScreenTests: ScreenCase {
         XCTAssertTrue(element("welcome-no, continue").waitForExistence(timeout: 10)); shot("welcome-warning"); tap("welcome-no, continue")
         shot("welcome-pack", after: 2); tap("welcome-Continue")
         shot("welcome-essentials", after: 2); tap("welcome-Continue")
-        shot("tutorial-editor", after: 3)
-        element("tutorial-cover").press(forDuration: 1); shot("tutorial-editor-done", after: 2); tap("welcome-Next")
-        Thread.sleep(forTimeInterval: 3)
-        element("tutorial-cover").swipeLeft(); Thread.sleep(forTimeInterval: 3)
-        shot("tutorial-gestures"); element("tutorial-card").swipeUp(); Thread.sleep(forTimeInterval: 1); tap("welcome-Next")
-        Thread.sleep(forTimeInterval: 3)
-        let arrow = place(of: "tutorial-menu"); tap("tutorial-menu"); shot("tutorial-menu", after: 3)
-        XCTAssertTrue(element("tutorial-other").waitForExistence(timeout: 5), "The arrow was touched at \(String(describing: arrow)), on screen: \(app.debugDescription.split(separator: "\n").filter { $0.contains("tutorial-") || $0.contains("Menu") }.joined(separator: " | "))")
-        tap("tutorial-other"); shot("tutorial-menu-done", after: 2); tap("welcome-Finish")
+        XCTAssertTrue(element("tutorial-note").waitForExistence(timeout: 5)); shot("tutorial-note")
+        XCTAssertFalse(element("tutorial-next").isEnabled, "The task comes first")
+        ready("tutorial-cover"); shot("tutorial-editor")
+        element("tutorial-cover").press(forDuration: 1); shot("tutorial-editor-done", after: 5); tap("tutorial-next")
+        ready("tutorial-cover"); pull("tutorial-cover", CGVector(dx: -160, dy: 0))
+        ready("tutorial-card"); shot("tutorial-card"); pull("tutorial-card", CGVector(dx: 0, dy: 50))
+        ready("tutorial-lyrics"); shot("tutorial-gestures"); pull("tutorial-lyrics", CGVector(dx: 0, dy: -170))
+        ready("tutorial-close"); shot("tutorial-lyrics"); tap("tutorial-close")
+        shot("tutorial-gestures-done", after: 5); tap("tutorial-next")
+        ready("tutorial-menu"); shot("tutorial-arrow"); tap("tutorial-menu")
+        ready("tutorial-other"); shot("tutorial-menu"); tap("tutorial-other")
+        shot("tutorial-menu-done", after: 5); tap("tutorial-next")
         shot("welcome-done", after: 1.5)
         XCTAssertTrue(element("tab-Home").waitForExistence(timeout: 12))
         XCTAssertTrue(element("nothing-yet").waitForExistence(timeout: 5)); shot("home-new-user", after: 8)
+    }
+
+    /// Waits until the tutorial has said what to do and the phone has slid to the right place.
+    private func ready(_ id: String) {
+        XCTAssertTrue(element(id).waitForExistence(timeout: 12), "No \(id)")
+        Thread.sleep(forTimeInterval: 1.2)
+    }
+
+    private func pull(_ id: String, _ way: CGVector) {
+        let from = element(id).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(way))
     }
 
     func testEmptyApp() {

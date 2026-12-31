@@ -60,9 +60,9 @@ struct IdCard: View {
                     HStack(spacing: 16 * u) {
                         Avatar(size: 84 * u)
                         VStack(alignment: .leading, spacing: 2 * u) {
-                            if silver { Text("ID card of").font(.system(size: 9.5 * u, design: .monospaced)).foregroundStyle(muted) }
+                            if silver { Text("ID CARD OF").font(.system(size: 9.5 * u, design: .monospaced)).foregroundStyle(muted) }
                             Text(name.isEmpty ? "{username}" : name).type(26 * u, .bold, em: -0.025).foregroundStyle(Color(hex: silver ? 0x111114 : 0xE0E0E0)).lineLimit(1)
-                            Text(joined.formatted(.dateTime.month(.twoDigits).day(.twoDigits).year(.twoDigits))).type(11 * u, .medium, em: 0).foregroundStyle(muted)
+                            Text("joined at \(joined.formatted(.dateTime.month(.abbreviated).day().year()))").type(11 * u, .medium, em: 0).foregroundStyle(muted)
                         }
                     }
                     Spacer(minLength: 0)

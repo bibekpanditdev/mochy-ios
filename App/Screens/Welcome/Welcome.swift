@@ -20,8 +20,7 @@ struct Welcome: View {
             Color.black
             ZStack {
                 page.id(step)
-                    .transition(.asymmetric(insertion: .modifier(active: PageMove(away: forward ? 1 : -1), identity: PageMove(away: 0)),
-                                            removal: .modifier(active: PageMove(away: forward ? -0.6 : 0.6), identity: PageMove(away: 0))))
+                    .transition(.page(forward: forward))
                 if wipe > 0 { WipeCurtain(progress: wipe) }
             }
             .frame(width: screen.size.width, height: screen.size.height - screen.top)
@@ -41,8 +40,8 @@ struct Welcome: View {
         case .hello: HelloPage { afterHello() }
         case .terms: TermsPage { go(.before) }
         case .before:
-            PaperPage(icon: "artist", title: "Before that…") {
-                BigChoice(icon: "sparks", title: "I'm new to Mochy", detail: "We'll guide you through setting up and show you the features worth knowing.") { go(.importing) }
+            PaperPage(icon: "person", title: "Before that…") {
+                BigChoice(icon: "sparks", title: "I'm new to Mochy", detail: "We'll guide you through setting up and show you the features worth knowing.") { go(.importing) }.padding(.bottom, 4)
                 BigChoice(icon: "history", title: "I've used Mochy before", detail: "Bring your data back from a file on this phone.") { go(.back) }
             }
         case .back: ImportPage(title: "Welcome back", subtitle: "Get back in by", services: false, next: { go(.profile) }, back: { go(.before, forward: false) })
@@ -64,7 +63,7 @@ struct Welcome: View {
                     Image("mochyMark").resizable().scaledToFit().frame(width: 18).frame(width: 40, height: 40).background(Color(hex: 0x1C1C1C), in: RoundedRectangle(cornerRadius: 11))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Mochy Essentials Pack").type(16, .bold, em: -0.03)
-                        Text("Preinstalled").type(12, .medium, em: -0.02).foregroundStyle(Paper.muted)
+                        Text("Preinstalled").type(12).foregroundStyle(Paper.muted)
                         Text("Comes with Mochy. You can turn it off anytime in Settings → Modules.").type(12, .medium, em: -0.02).foregroundStyle(Paper.subtitle)
                     }
                     Spacer(minLength: 0)
@@ -113,6 +112,13 @@ private struct PageMove: ViewModifier {
     }
 }
 
+extension AnyTransition {
+    static func page(forward: Bool) -> AnyTransition {
+        .asymmetric(insertion: .modifier(active: PageMove(away: forward ? 1 : -1), identity: PageMove(away: 0)),
+                    removal: .modifier(active: PageMove(away: forward ? -0.6 : 0.6), identity: PageMove(away: 0)))
+    }
+}
+
 // MARK: Building blocks
 
 /// Colours and parts of these pages. Source: onboarding/OnboardingDesign.kt.
@@ -121,6 +127,7 @@ enum Paper {
 }
 
 struct PaperPage<Content: View, Footer: View>: View {
+    /// Nil puts the girl with the box there.
     let icon: String?
     let title: String
     var subtitle: String?
@@ -136,19 +143,37 @@ struct PaperPage<Content: View, Footer: View>: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let icon { PaperBadge(icon: icon).padding(.bottom, 22) }
-                    Text(title).type(34, .bold, em: -0.04).accessibilityAddTraits(.isHeader)
-                    if let subtitle { Text(subtitle).type(18, .bold, em: -0.035).foregroundStyle(Paper.subtitle).padding(.top, 10) }
-                    VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 22)
+                    Group { if let icon { PaperBadge(icon: icon) } else { PoppingGirl(name: "mochy/mochy_box", width: 128).offset(x: -14) } }.padding(.bottom, 22)
+                    // Text can't have lines closer than the font's own, so each line is a text.
+                    VStack(alignment: .leading, spacing: -3) { ForEach(title.split(separator: "\n"), id: \.self) { Text($0).type(34, .bold, em: -0.04) } }
+                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    if let subtitle { Text(subtitle).type(18, .bold, em: -0.035).lineSpacing(1.2).foregroundStyle(Paper.subtitle).padding(.top, 10) }
+                    VStack(alignment: .leading, spacing: 10) { content }.padding(.top, 22)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 28).padding(.top, 70).padding(.bottom, 16)
+                .padding(.horizontal, 28).padding(.top, icon == nil ? 58 : 70).padding(.bottom, 16)
             }
             .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            VStack(spacing: 10) { footer }.padding(.horizontal, 28).padding(.top, 6).padding(.bottom, max(screen.bottom, 18))
+            VStack(spacing: 10) { footer }.padding(.horizontal, 28).padding(.top, 6).padding(.bottom, screen.foot)
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// Mochy's girl rising into place, her lower end lost in the page. Source: PoppingMascot in onboarding/TermsPage.kt.
+private struct PoppingGirl: View {
+    let name: String
+    let width: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var up = false
+
+    var body: some View {
+        Image(name).resizable().scaledToFit().frame(width: width, height: width * 459 / 480)
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0.66), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .offset(y: up || still ? 0 : 34).opacity(up ? 1 : 0)
+            .onAppear { withAnimation(Motion.rise(0.64).delay(0.15)) { up = true } }
+            .accessibilityHidden(true)
     }
 }
 
@@ -167,7 +192,7 @@ struct PaperButton: View {
 
     var body: some View {
         Button { Haptic.tap(); action() } label: {
-            Text(title).type(15, .bold, em: -0.02).foregroundStyle(dark ? Paper.muted : .white)
+            Text(title).type(15, .bold).foregroundStyle(dark ? Paper.muted : .white)
                 .frame(maxWidth: .infinity, minHeight: 50).background(Color(hex: dark ? 0x353535 : 0x5E5E5E), in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(PressBounce(scale: 0.97))
@@ -181,13 +206,13 @@ private struct BigChoice: View {
     let action: () -> Void
     var body: some View {
         Button { Haptic.tap(); action() } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                PaperBadge(icon: icon, size: 44).padding(.bottom, 26)
-                Text(title).type(20, .bold, em: -0.035)
-                Text(detail).type(13, .semibold, em: -0.02).foregroundStyle(Paper.subtitle).multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: 4) {
+                PaperBadge(icon: icon, size: 44).padding(.bottom, 30)
+                Text(title).type(20, .bold, em: -0.04)
+                Text(detail).type(12).lineSpacing(1.6).foregroundStyle(Paper.subtitle).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20).background(Paper.card, in: RoundedRectangle(cornerRadius: 28))
+            .padding(.horizontal, 20).padding(.vertical, 22).background(Paper.card, in: RoundedRectangle(cornerRadius: 26))
         }
         .buttonStyle(PressBounce(scale: 0.985))
         .accessibilityElement(children: .combine)
@@ -218,10 +243,10 @@ private struct HelloPage: View {
                 Text("Welcome to").type(26, .semibold, em: -0.04).foregroundStyle(Paper.subtitle)
                 Text("Mochy").type(60, .bold, em: -0.05)
                 Spacer()
-                Text("Let's start listening!").type(23, .bold, em: -0.04)
-                Text("Tap anywhere to continue").type(15, .semibold, em: -0.03).foregroundStyle(Paper.subtitle)
+                Text("Let's start listening!").type(23, .bold, em: -0.04).foregroundStyle(Color(hex: 0xD0D0D0))
+                Text("Tap anywhere to continue").type(14).foregroundStyle(Paper.muted)
             }
-            .padding(.leading, 36).padding(.top, 74).padding(.bottom, max(screen.bottom, 24) + 4)
+            .padding(.leading, 36).padding(.top, 74).padding(.bottom, 30)
         }
         .frame(width: w, height: h - screen.top, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -242,17 +267,15 @@ private struct TermsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image("mochy/mochy_reading").resizable().scaledToFit().frame(height: 96)
-                .mask { LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-                .padding(.top, 70).accessibilityHidden(true)
-            Text("Terms of Use").type(28, .bold, em: -0.04).padding(.top, 8).accessibilityAddTraits(.isHeader)
+            PoppingGirl(name: "mochy/mochy_reading", width: 124).padding(.top, 56)
+            Text("Terms of Use").type(32, .bold, em: -0.04).padding(.top, 8).accessibilityAddTraits(.isHeader)
             GeometryReader { box in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Updated Nov 27, 2026").type(14, .bold, em: -0.03)
-                        Text(Self.text).type(15, .medium, em: -0.025).lineSpacing(6).foregroundStyle(Paper.subtitle)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Updated Nov 27, 2026").type(13, .bold)
+                        Text(Self.text).type(14, .regular).lineSpacing(5.4).foregroundStyle(Paper.subtitle.opacity(0.78))
                     }
-                    .padding(24).padding(.bottom, 40)
+                    .padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 150 + screen.foot)
                     .background { GeometryReader { text in Color.clear.preference(key: BottomKey.self, value: text.frame(in: .named("terms")).maxY) } }
                 }
                 .coordinateSpace(name: "terms")
@@ -260,27 +283,38 @@ private struct TermsPage: View {
                 .onPreferenceChange(BottomKey.self) { bottom in if bottom < box.size.height + 30 { read = true } }
                 .accessibilityIdentifier("terms")
             }
-            .background(Paper.card, in: UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34))
-            .overlay(alignment: .bottom) { LinearGradient(colors: [Paper.page.opacity(0), Paper.page], startPoint: .top, endPoint: .bottom).frame(height: 90).allowsHitTesting(false) }
-            .padding(.horizontal, 28).padding(.top, 20)
+            .background(Paper.card)
+            .overlay(alignment: .bottom) {
+                LinearGradient(stops: [.init(color: Paper.page.opacity(0), location: 0), .init(color: Paper.page.opacity(0.92), location: 0.45), .init(color: Paper.page, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 190 + screen.foot).allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) { agreement }
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34))
+            .padding(.top, 28)
+        }
+        .padding(.horizontal, 28)
+        .animation(.easeOut(duration: 0.32), value: read)
+    }
+
+    private var agreement: some View {
+        VStack(spacing: 10) {
             if read {
-                Button { Haptic.tick(); agreed.toggle() } label: {
+                Button { Haptic.tick(); withAnimation(Motion.spring(0.5, 520)) { agreed.toggle() } } label: {
                     HStack(spacing: 12) {
-                        Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.4).background(Circle().fill(.white.opacity(agreed ? 1 : 0)))
-                            .overlay { if agreed { Ic("check", 13).foregroundStyle(.black) } }.frame(width: 23, height: 23)
-                        Text("I've read all of this and I agree").type(14, .semibold, em: -0.03)
+                        Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1.6).background(Circle().fill(.white.opacity(agreed ? 1 : 0)))
+                            .overlay { Ic("check", 16).foregroundStyle(.black).scaleEffect(agreed ? 1 : 0.4).opacity(agreed ? 1 : 0) }.frame(width: 24, height: 24)
+                        Text("I've read all of this and I agree").type(14)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 22).frame(minHeight: 44).contentShape(Rectangle())
+                    .padding(8).frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 28)
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(agreed ? .isSelected : []).accessibilityIdentifier("terms-agree")
                 .transition(.opacity)
             }
-            PaperButton(read ? "Continue" : "Read to the end first", dark: !agreed, action: next).disabled(!agreed)
-                .padding(.horizontal, 40).padding(.top, 10).padding(.bottom, max(screen.bottom, 18))
+            PaperButton(read ? "Continue" : "Read to the end first", action: next).disabled(!agreed)
         }
-        .animation(Motion.spring(0.9, 260), value: read)
+        .padding(.horizontal, 14).padding(.bottom, screen.foot)
     }
 }
 
@@ -298,12 +332,13 @@ private struct ImportPage: View {
     @State private var file: MusicFile?
 
     var body: some View {
-        PaperPage(icon: services ? "library_add" : "history", title: title, subtitle: subtitle) {
+        PaperPage(icon: services ? "library_music" : "history", title: title, subtitle: subtitle) {
             if services {
-                ForEach(MusicService.all) { service in
-                    row(service.name, service.detail, service.icon, Color(hex: service.color)) { file = .service(service.name) }
+                ForEach([0, 2, 1, 3], id: \.self) { i in
+                    let service = MusicService.all[i]
+                    row(service.name == "YouTube" ? "YouTube Music" : service.name, service.detail, service.icon, Color(hex: service.color)) { file = .service(service.name) }
                 }
-                Text("or").type(13, .semibold, em: -0.02).foregroundStyle(Paper.muted).frame(maxWidth: .infinity).padding(.vertical, 6)
+                HStack(spacing: 14) { Paper.card.frame(height: 1); Text("or").type(13).foregroundStyle(Paper.muted); Paper.card.frame(height: 1) }.padding(.vertical, 8)
             } else {
                 row("Import from local", "A Mochy backup from this app", "backup", Color(hex: 0x4B4B4B)) { file = .backup }
             }
@@ -316,15 +351,15 @@ private struct ImportPage: View {
 
     private func row(_ name: String, _ detail: String?, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {
         Button { Haptic.tap(); action() } label: {
-            HStack(spacing: 15) {
-                Ic(icon, 20).frame(width: 40, height: 40).background(color, in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).type(16, .bold, em: -0.03)
-                    if let detail { Text(detail).type(13, .medium, em: -0.025).foregroundStyle(Paper.muted).lineLimit(1) }
+            HStack(spacing: 14) {
+                Ic(icon, 20).frame(width: 40, height: 40).background(color, in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(name).type(16, .bold)
+                    if let detail { Text(detail).type(12).foregroundStyle(Paper.muted).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14).frame(minHeight: 74).background(Paper.card, in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal, 14).frame(minHeight: detail == nil ? 64 : 76).background(Paper.card, in: RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(PressBounce(scale: 0.985))
         .accessibilityElement(children: .combine)
@@ -344,13 +379,13 @@ private struct ProfilePage: View {
     private var clean: String { String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
 
     var body: some View {
-        PaperPage(icon: "artist", title: "Let's create your profile!") {
-            Text("what's your username?").type(17, .bold, em: -0.035).foregroundStyle(Paper.muted)
+        PaperPage(icon: "person", title: "Let's create your\nprofile!") {
+            Text("what's your username?").type(18, .bold).foregroundStyle(Paper.muted)
             TextField("username", text: $name, prompt: Text("username").foregroundStyle(Color(hex: 0x6A6A6A)))
-                .type(16, .semibold, em: -0.03).autocorrectionDisabled().submitLabel(.done).focused($typing)
+                .type(16).autocorrectionDisabled().submitLabel(.done).focused($typing)
                 .padding(.horizontal, 20).frame(minHeight: 50).background(Paper.card, in: Capsule())
                 .accessibilityIdentifier("profile-name")
-            Text("Set a profile picture here!").type(17, .bold, em: -0.035).foregroundStyle(Paper.muted).padding(.top, 8)
+            Text("Set a profile picture here!").type(18, .bold).foregroundStyle(Paper.muted).padding(.top, 14)
             PhotosPicker(selection: $pick, matching: .images) {
                 IdCard(name: clean).overlay {
                     GeometryReader { geo in
@@ -367,7 +402,7 @@ private struct ProfilePage: View {
             .buttonStyle(PressBounce(scale: 0.985))
             .accessibilityLabel(profile.photo == nil ? "Add a profile picture" : "Profile picture")
         } footer: {
-            if !typing { Text("Mochy will never store your data online!").type(13, .semibold, em: -0.025).foregroundStyle(Paper.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4) }
+            if !typing { Text("Mochy will never store your data online!").type(12, .bold).foregroundStyle(Color(hex: 0x6A6A6A)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4) }
             PaperButton("Next") {
                 Prefs.shared.set(.profileName, clean)
                 typing = false
@@ -551,10 +586,10 @@ private struct CardPage: View {
                 .position(middle)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Hello!").type(64, .bold, em: -0.03)
-                Text("welcome to mochy!").type(16, .bold, em: -0.03)
+                Text("welcome to mochy!").type(15, .bold)
             }
             .opacity(words).offset(y: CGFloat(1 - words) * 40)
-            .padding(.leading, 28).padding(.bottom, max(screen.bottom, 18) + 22)
+            .padding(.leading, 28).padding(.bottom, 40)
             .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
@@ -609,10 +644,10 @@ private struct WarningPage: View {
         PaperPage(icon: "warning", title: "Warning", subtitle: "Your phone may be too weak to run blurs. Do you want to disable blur? You can always change this in Settings.") {
             Button { Haptic.tick(); disabled.toggle(); Prefs.shared.set(.blur, !disabled) } label: {
                 HStack(spacing: 14) {
-                    Circle().fill(Paper.badge).frame(width: 20, height: 20)
+                    Circle().fill(Paper.badge).frame(width: 22, height: 22)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Disable Blur").type(15, .bold, em: -0.03)
-                        Text("Measured: \(UIDevice.current.model) · \(frames.share)% slow frames at \(frames.rate) Hz").type(11, .medium, em: -0.02).foregroundStyle(Paper.muted).multilineTextAlignment(.leading)
+                        Text("Disable Blur").type(15, .bold)
+                        Text("Measured: \(UIDevice.current.model) · \(frames.share)% slow frames at \(frames.rate) Hz").type(11).foregroundStyle(Paper.muted).multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
                     MochySwitch(on: disabled)
@@ -662,20 +697,14 @@ private struct PackPage: View {
     let next: () -> Void
     let skip: () -> Void
     var body: some View {
-        PaperPage(icon: nil, title: "Let's pick an essential modulepack") {
+        PaperPage(icon: nil, title: "Let's pick an essential\nmodulepack") {
             Text("Say you want to stream online. A modulepack can bring its own streaming backend, its search, and a bunch of features. Next, we'll only show you modulepacks that are essential for streaming online. You can skip this and install one anytime from the module store. Until an essential modulepack is installed, Mochy still works fully as an offline, local-only player.")
-                .type(16, .semibold, em: -0.03).lineSpacing(5).foregroundStyle(Paper.subtitle)
+                .type(15, em: -0.035).lineSpacing(3).foregroundStyle(Paper.subtitle)
         } footer: {
             Text("Modulepacks come from third parties, so removal requests go to their owners. Mochy only gives modulepacks a place to run.")
-                .type(12, .medium, em: -0.02).italic().foregroundStyle(Paper.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
+                .type(11).italic().foregroundStyle(Color(hex: 0x6A6A6A)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4).padding(.bottom, 4)
             PaperButton("Continue", action: next)
             PaperButton("nah, skip. I'll stay offline", dark: true, action: skip)
-        }
-        // The girl sits where the other pages have their badge.
-        .safeAreaInset(edge: .top, spacing: -70) {
-            Image("mochy/mochy_box").resizable().scaledToFit().frame(height: 104)
-                .mask { LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 28).padding(.top, 64).padding(.bottom, 26).accessibilityHidden(true)
         }
     }
 }
@@ -692,7 +721,7 @@ private struct DonePage: View {
             let come = thrown((t - 0.15) / 0.8)
             VStack(spacing: 0) {
                 PaperBadge(icon: "check", size: 68).scaleEffect(CGFloat(max(thrown(t / 0.5), 0.01)))
-                Text("You're good to go").type(20, .bold, em: -0.035).foregroundStyle(Paper.subtitle).opacity(min(max((t - 0.2) / 0.4, 0), 1)).padding(.top, 18)
+                Text("You're good to go").type(20, .bold).foregroundStyle(Paper.subtitle).opacity(min(max((t - 0.2) / 0.4, 0), 1)).padding(.top, 18)
                 IdCard(name: Pref.profileName.text, silver: true, sheen: CGFloat(0.3 + t / 3))
                     .frame(width: min(screen.size.width * 0.86, 420))
                     .rotation3DEffect(.degrees(sin(t * 1.2) * 6), axis: (0, 1, 0), perspective: 0.4)

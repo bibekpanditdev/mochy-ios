@@ -149,6 +149,8 @@ struct Screen: Equatable {
     var size = CGSize(width: 393, height: 852)
     var top: CGFloat = 59
     var bottom: CGFloat = 34
+    /// How far the lowest buttons of a page stay above the screen's edge.
+    var foot: CGFloat { max(bottom - 8, 18) }
 }
 
 private struct ScreenKey: EnvironmentKey { static let defaultValue = Screen() }

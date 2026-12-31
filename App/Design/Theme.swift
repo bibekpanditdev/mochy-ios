@@ -53,6 +53,8 @@ enum Motion {
     static func spring(_ damping: Double, _ stiffness: Double) -> Animation {
         paced(.spring(response: 2 * .pi / stiffness.squareRoot(), dampingFraction: damping))
     }
+    /// Fast at first, then a long way to rest.
+    static func rise(_ seconds: Double) -> Animation { paced(.timingCurve(0.22, 1, 0.36, 1, duration: seconds)) }
     static var sheet: Animation { curve(.sheets) }
     static var player: Animation { curve(.player) }
     static var bars: Animation { curve(.bars) }
@@ -124,13 +126,19 @@ enum MotionGroup: String, CaseIterable, Identifiable {
 }
 
 /// Text in the font its role has on Customise: headings from 26 points, bold text from 16 is a sub heading, the rest is Global.
-private struct MochyType: ViewModifier {
+struct MochyType: ViewModifier {
     let size: CGFloat
     let weight: Inter
     let em: CGFloat
     func body(content: Content) -> some View {
-        content.font(AppFont.font(AppFont.Role(size: size, weight: weight), size, weight)).tracking(size * em)
+        let shown = size * Self.growth(size)
+        // Mochy sets -0.05 almost everywhere. The looser values on small text were guesses, made before it was measured.
+        let tight = size < 24 && em <= 0 && em > -0.031 ? -0.05 : em
+        content.font(AppFont.font(AppFont.Role(size: size, weight: weight), shown, weight)).tracking(shown * tight)
     }
+
+    /// The recording this app is drawn after has small text 8 % larger than Mochy's code says, and headings as they are: Android's larger font size works that way.
+    static func growth(_ size: CGFloat) -> CGFloat { 1 + 0.08 * min(max((24 - size) / 10, 0), 1) }
 }
 
 enum Inter: String {
