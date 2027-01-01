@@ -209,13 +209,14 @@ enum TasteEngine {
     // MARK: Exponential Time-Decay Taste Profile
 
     @MainActor
-    static func buildProfile(from library: Library, signals: TasteSignals = .shared, now: Date = Date()) -> Profile {
-        buildProfile(
+    static func buildProfile(from library: Library, signals: TasteSignals? = nil, now: Date = Date()) -> Profile {
+        let activeSignals = signals ?? TasteSignals.shared
+        return buildProfile(
             tracks: library.tracks,
             listens: library.listens,
-            avoidSongIDs: signals.recentAvoidSongIDs(now: now),
-            avoidKeys: signals.recentAvoidKeys(now: now),
-            avoidArtists: signals.recentAvoidArtists(now: now),
+            avoidSongIDs: activeSignals.recentAvoidSongIDs(now: now),
+            avoidKeys: activeSignals.recentAvoidKeys(now: now),
+            avoidArtists: activeSignals.recentAvoidArtists(now: now),
             now: now
         )
     }

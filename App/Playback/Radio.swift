@@ -76,7 +76,14 @@ extension PlayerModel {
         radioLoading = true
         defer { if radioGeneration == gen { radioLoading = false } }
 
-        let vid = radioSeedVideoId ?? (await YouTubeMusic.resolveVideoId(for: current)) ?? current.location
+        let vid: String
+        if let existing = radioSeedVideoId {
+            vid = existing
+        } else if let resolved = await YouTubeMusic.resolveVideoId(for: current) {
+            vid = resolved
+        } else {
+            vid = current.location
+        }
         do {
             let result = try await YouTubeMusic.upNext(videoId: vid, playlistId: chip.playlistId, params: chip.params)
             guard radioGeneration == gen, current.id == self.current?.id else { return }
