@@ -58,6 +58,33 @@ enum YouTubeMusic {
         let artwork: String
         let songs: [Track]
         let albums: [YTMCollection]
+        var radioPlaylistId: String? = nil
+    }
+
+    /// A live YouTube Music Up Next filter chip (`All`, `Popular`, `Discover`, `Deep cuts`, `Romance`, `Chill`, `Workout`, etc.).
+    struct QueueChip: Identifiable, Hashable {
+        var id: String { "\(title)|\(playlistId)|\(params ?? "")" }
+        let title: String
+        let playlistId: String
+        let params: String?
+        let selected: Bool
+    }
+
+    /// Complete response from YouTube Music `youtubei/v1/next` (Up Next songs, endless continuation token, mood chips, Related tab).
+    struct UpNextResult {
+        let tracks: [Track]
+        let continuation: String?
+        let chips: [QueueChip]
+        let relatedBrowseId: String?
+        let automixPlaylistId: String?
+    }
+
+    /// Complete response from YouTube Music `youtubei/v1/browse` on a song's `Related` tab (`MPTRt...`).
+    struct RelatedPage {
+        let songs: [Track]
+        let playlists: [YTMCollection]
+        let similarArtists: [YTMArtist]
+        let albums: [YTMCollection]
     }
 
     static var allowed: Bool { Pref.innerTube.on && Pref.nodeYouTube.on && !Pref.offline.on }
@@ -323,15 +350,109 @@ enum YouTubeMusic {
         )
     }
 
+    /// YouTube Music's full Up Next / Radio automix (`RDAMVM<videoId>`), returning related tracks, real Queue Mood Chips,
+    /// endless `continuation` pagination token, and the `Related` tab (`MPTRt...`) browseId.
+    /// Mirrors `YouTubeQueue.kt` resilience: upgrades single-track responses via bare `videoId` automix or the `Related` tab.
+    static func upNext(
+        videoId: String,
+        playlistId: String? = nil,
+        params: String? = nil,
+        continuation: String? = nil
+    ) async throws -> UpNextResult {
+        guard continuation != nil || videoId.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else {
+            return UpNextResult(tracks: [], continuation: nil, chips: [], relatedBrowseId: nil, automixPlaylistId: nil)
+        }
+
+        if let continuation, !continuation.isEmpty {
+            let data = try await post("next", webClient, [
+                "continuation": continuation,
+                "isAudioOnly": true,
+                "enablePersistentPlaylistPanel": true,
+            ])
+            return parseUpNext(from: data)
+        }
+
+        var body: [String: Any] = [
+            "videoId": videoId,
+            "playlistId": playlistId ?? "RDAMVM\(videoId)",
+            "isAudioOnly": true,
+            "enablePersistentPlaylistPanel": true,
+        ]
+        if let params, !params.isEmpty { body["params"] = params }
+
+        var result = parseUpNext(from: try await post("next", webClient, body))
+
+        // If RDAMVM came back with <= 1 track (happens on certain uploads), retry bare videoId and follow automix if offered.
+        if result.tracks.count <= 1, playlistId == nil {
+            if let bareData = try? await post("next", webClient, [
+                "videoId": videoId,
+                "isAudioOnly": true,
+                "enablePersistentPlaylistPanel": true,
+            ]) {
+                let bare = parseUpNext(from: bareData)
+                if bare.tracks.count > result.tracks.count {
+                    result = bare
+                } else if let autoId = bare.automixPlaylistId, !autoId.isEmpty,
+                          let autoData = try? await post("next", webClient, [
+                              "videoId": videoId,
+                              "playlistId": autoId,
+                              "isAudioOnly": true,
+                              "enablePersistentPlaylistPanel": true,
+                          ]) {
+                    let autoRes = parseUpNext(from: autoData)
+                    if autoRes.tracks.count > result.tracks.count {
+                        result = autoRes
+                    }
+                }
+                if result.relatedBrowseId == nil, let rel = bare.relatedBrowseId {
+                    result = UpNextResult(tracks: result.tracks, continuation: result.continuation, chips: result.chips, relatedBrowseId: rel, automixPlaylistId: result.automixPlaylistId)
+                }
+            }
+        }
+
+        // Last resort before leaving YouTube Music: pull "You might also like" songs from the song's Related tab (MPTRt...).
+        if result.tracks.count <= 1, let relId = result.relatedBrowseId,
+           let relPage = try? await related(browseId: relId), !relPage.songs.isEmpty {
+            let combined = (result.tracks + relPage.songs)
+            result = UpNextResult(
+                tracks: combined,
+                continuation: result.continuation,
+                chips: result.chips,
+                relatedBrowseId: relId,
+                automixPlaylistId: result.automixPlaylistId
+            )
+        }
+
+        return result
+    }
+
+    /// Fetches YouTube Music's `Related` tab (`MPTRt...`) for a song: "You might also like" songs, recommended playlists, and similar artists.
+    static func related(browseId: String) async throws -> RelatedPage {
+        let data = try await post("browse", webClient, ["browseId": browseId])
+        return parseRelatedPage(from: data)
+    }
+
+    /// Fetches an artist's YouTube Music radio (`RDEM...`), falling back to radio around their top song.
+    static func artistRadio(browseId: String) async throws -> [Track] {
+        let detail = try await artist(browseId: browseId)
+        if let rpl = detail.radioPlaylistId, !rpl.isEmpty,
+           let data = try? await post("next", webClient, [
+               "playlistId": rpl,
+               "isAudioOnly": true,
+               "enablePersistentPlaylistPanel": true,
+           ]) {
+            let parsed = parseUpNext(from: data)
+            if !parsed.tracks.isEmpty { return parsed.tracks }
+        }
+        if let topVid = detail.songs.first?.location {
+            return (try? await upNext(videoId: topVid))?.tracks ?? detail.songs
+        }
+        return detail.songs
+    }
+
     /// YouTube Music's real Up Next / Radio automix (`RDAMVM<videoId>`) returning ~25-50 closely matched songs.
     static func radio(videoId: String) async throws -> [Track] {
-        guard videoId.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil else { return [] }
-        let data = try await post("next", webClient, [
-            "videoId": videoId,
-            "playlistId": "RDAMVM\(videoId)",
-            "isAudioOnly": true,
-        ])
-        return parseNextPanelTracks(from: data)
+        try await upNext(videoId: videoId).tracks
     }
 
     /// Resolves a YouTube Music videoId for any track (directly for YT tracks, or by quick search for local/Monochrome/Audius tracks).
@@ -430,7 +551,8 @@ enum YouTubeMusic {
             .flatMap(\.collections)
             .filter { $0.isAlbum || $0.id.hasPrefix("MPREb_") }
 
-        return ArtistDetail(name: header.name, artwork: header.artwork, songs: tracks, albums: albums)
+        let radioId = findArtistRadioPlaylistId(in: obj)
+        return ArtistDetail(name: header.name, artwork: header.artwork, songs: tracks, albums: albums, radioPlaylistId: radioId)
     }
 
     static func genreSongs(_ genre: String) async throws -> [Track] {
@@ -630,8 +752,142 @@ enum YouTubeMusic {
         .filter { !Pref.hides($0.artist) }
     }
 
+    /// Parses `youtubei/v1/next` into Up Next tracks, continuation token, real mood chips, and Related browseId.
+    static func parseUpNext(from data: Data) -> UpNextResult {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else {
+            return UpNextResult(tracks: [], continuation: nil, chips: [], relatedBrowseId: nil, automixPlaylistId: nil)
+        }
+        let tracks = parseNextPanelTracks(in: obj)
+
+        // Continuation token: prefer nextRadioContinuationData, fall back to nextContinuationData.
+        let continuation = (findObjects(named: "nextRadioContinuationData", in: obj).first?["continuation"] as? String)
+            ?? (findObjects(named: "nextContinuationData", in: obj).first?["continuation"] as? String)
+
+        // Automix playlist preview (returned on bare videoId endpoints).
+        let automixPlaylistId: String? = findObjects(named: "automixPlaylistVideoRenderer", in: obj)
+            .compactMap { row -> String? in
+                let nav = row["navigationEndpoint"] as? [String: Any]
+                return (nav?["watchPlaylistEndpoint"] as? [String: Any])?["playlistId"] as? String
+                    ?? (nav?["watchEndpoint"] as? [String: Any])?["playlistId"] as? String
+            }
+            .first
+
+        // Real YouTube Music Queue Mood Chips (`All`, `Popular`, `Discover`, `Deep cuts`, `Romance`, `Chill`, `Workout`, etc.).
+        var chips: [QueueChip] = []
+        var seenChips: Set<String> = []
+        for chip in findObjects(named: "chipCloudChipRenderer", in: obj) {
+            let title = runsText(chip["text"] as? [String: Any]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty,
+                  let nav = chip["navigationEndpoint"] as? [String: Any],
+                  let qCmd = nav["queueUpdateCommand"] as? [String: Any],
+                  let fetchCmd = qCmd["fetchContentsCommand"] as? [String: Any],
+                  let watch = fetchCmd["watchEndpoint"] as? [String: Any],
+                  let plId = watch["playlistId"] as? String, !plId.isEmpty else { continue }
+            let params = watch["params"] as? String
+            let selected = (chip["isSelected"] as? Bool) ?? false
+            let key = "\(title)|\(plId)|\(params ?? "")"
+            if seenChips.insert(key).inserted {
+                chips.append(QueueChip(title: title, playlistId: plId, params: params, selected: selected))
+            }
+        }
+
+        // Related tab browseId (`MPTRt...`).
+        var relatedBrowseId: String?
+        for tab in findObjects(named: "tabRenderer", in: obj) {
+            if let bid = ((tab["endpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String,
+               bid.hasPrefix("MPTRt") {
+                relatedBrowseId = bid
+                break
+            }
+        }
+
+        return UpNextResult(
+            tracks: tracks,
+            continuation: continuation,
+            chips: chips,
+            relatedBrowseId: relatedBrowseId,
+            automixPlaylistId: automixPlaylistId
+        )
+    }
+
+    /// Parses `youtubei/v1/browse` for a song's `Related` tab (`MPTRt...`).
+    static func parseRelatedPage(from data: Data) -> RelatedPage {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else {
+            return RelatedPage(songs: [], playlists: [], similarArtists: [], albums: [])
+        }
+        var songs: [Track] = []
+        var playlists: [YTMCollection] = []
+        var similarArtists: [YTMArtist] = []
+        var albums: [YTMCollection] = []
+        var seenSongs: Set<String> = []
+        var seenCols: Set<String> = []
+        var seenArtists: Set<String> = []
+
+        for shelf in findObjects(named: "musicCarouselShelfRenderer", in: obj) {
+            let hdr = (shelf["header"] as? [String: Any])?["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
+            let shelfTitle = runsText(hdr?["title"] as? [String: Any])
+            let isOtherPerf = shelfTitle.localizedCaseInsensitiveContains("other performance")
+            let contents = shelf["contents"] as? [[String: Any]] ?? []
+
+            for item in contents {
+                if item["musicResponsiveListItemRenderer"] != nil {
+                    guard !isOtherPerf else { continue }
+                    for track in parseBrowseTracks(in: item, fallbackArtist: "", fallbackAlbum: "", fallbackArtwork: "") {
+                        if seenSongs.insert(track.location).inserted { songs.append(track) }
+                    }
+                } else if let two = item["musicTwoRowItemRenderer"] as? [String: Any] {
+                    let title = runsText(two["title"] as? [String: Any])
+                    let subtitle = runsText(two["subtitle"] as? [String: Any])
+                    let nav = two["navigationEndpoint"] as? [String: Any]
+                    let art = bestTwoRowThumb(in: two)
+                    guard !title.isEmpty else { continue }
+
+                    if let bid = (nav?["browseEndpoint"] as? [String: Any])?["browseId"] as? String, !bid.isEmpty {
+                        if bid.hasPrefix("UC") {
+                            if !Pref.hides(title), seenArtists.insert(bid).inserted {
+                                similarArtists.append(YTMArtist(id: bid, name: title, subtitle: subtitle, artwork: art))
+                            }
+                        } else if seenCols.insert(bid).inserted {
+                            let isAlb = bid.hasPrefix("MPREb_") || subtitle.localizedCaseInsensitiveContains("Album") || subtitle.localizedCaseInsensitiveContains("Single") || subtitle.localizedCaseInsensitiveContains("EP")
+                            let col = YTMCollection(id: bid, title: title, subtitle: subtitle, artwork: art, isAlbum: isAlb)
+                            if isAlb { albums.append(col) } else { playlists.append(col) }
+                        }
+                    } else if let vid = (nav?["watchEndpoint"] as? [String: Any])?["videoId"] as? String,
+                              vid.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil,
+                              !isOtherPerf, seenSongs.insert(vid).inserted {
+                        let artist = subtitle.components(separatedBy: " • ").first ?? "YouTube Music"
+                        if !Pref.hides(artist) {
+                            songs.append(Track(id: "ytm-\(vid)", title: title, artist: artist.isEmpty ? "YouTube Music" : artist, source: .tube, location: vid, artwork: art))
+                        }
+                    }
+                }
+            }
+        }
+        return RelatedPage(songs: songs, playlists: playlists, similarArtists: similarArtists, albums: albums)
+    }
+
+    private static func findArtistRadioPlaylistId(in obj: Any) -> String? {
+        for hdrKey in ["musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer"] {
+            if let hdr = findObjects(named: hdrKey, in: obj).first,
+               let startRadio = hdr["startRadioButton"] as? [String: Any] {
+                for btn in findObjects(named: "buttonRenderer", in: startRadio) {
+                    let nav = btn["navigationEndpoint"] as? [String: Any]
+                    if let pid = (nav?["watchEndpoint"] as? [String: Any])?["playlistId"] as? String ?? (nav?["watchPlaylistEndpoint"] as? [String: Any])?["playlistId"] as? String,
+                       !pid.isEmpty {
+                        return pid
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
     private static func parseNextPanelTracks(from data: Data) -> [Track] {
         guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        return parseNextPanelTracks(in: obj)
+    }
+
+    private static func parseNextPanelTracks(in obj: Any) -> [Track] {
         var seen: Set<String> = []
         return findObjects(named: "playlistPanelVideoRenderer", in: obj).compactMap { row -> Track? in
             guard let id = row["videoId"] as? String, id.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil, seen.insert(id).inserted else { return nil }

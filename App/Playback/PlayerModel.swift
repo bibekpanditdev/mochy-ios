@@ -15,6 +15,12 @@ final class PlayerModel {
     var problem: String?
     /// Told in passing, without stopping the user.
     var notice: String?
+    /// Live YouTube Music Up Next mood/discovery filter chips (`All`, `Popular`, `Discover`, `Deep cuts`, `Chill`, etc.).
+    var radioChips: [YouTubeMusic.QueueChip] = []
+    /// Title of the currently selected YouTube Music mood chip, if any.
+    var activeChip: String?
+    /// True while Up Next radio or a mood chip is refreshing in the background.
+    var radioLoading = false
     let lyrics: LyricsModel
 
     /// The full player is open.
@@ -59,6 +65,15 @@ final class PlayerModel {
     @ObservationIgnored private var crossmixPairID: String?
     @ObservationIgnored private var crossmixTriggered = false
     @ObservationIgnored private var crossmixTask: Task<Void, Never>?
+    /// Active YouTube Music radio pagination & background population tasks.
+    @ObservationIgnored var radioContinuation: String?
+    @ObservationIgnored var radioSeedVideoId: String?
+    @ObservationIgnored var radioTask: Task<Void, Never>?
+    @ObservationIgnored var extendTask: Task<Void, Never>?
+    @ObservationIgnored var radioGeneration = 0
+    @ObservationIgnored var extendGeneration = 0
+    /// Exposed to `Radio.swift` extension inside the same module.
+    var tasteLibrary: Library { library }
 
     var current: Track? { queue.current?.track }
     var isYouTube: Bool {
@@ -95,9 +110,27 @@ final class PlayerModel {
     func play(_ tracks: [Track], at index: Int = 0, title: String, keepShuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
         resumeTask?.cancel(); interrupted = false
+        radioTask?.cancel(); radioTask = nil; radioGeneration &+= 1
+        extendTask?.cancel(); extendTask = nil; extendGeneration &+= 1
+        radioChips = []; activeChip = nil; radioContinuation = nil; radioSeedVideoId = nil; radioLoading = false
         if queue.shuffled, !keepShuffle, !Pref.keepShuffle.on { queue.toggleShuffle() }
         queue.start(tracks, at: index, title: title)
         start(by: skip)
+    }
+
+    /// Plays a standalone song (from Search, Home, Quick Picks, or Speed Dial) immediately and fills Up Next
+    /// with YouTube Music's real related radio (`RDAMVM`) + mood chips in the background — just like YouTube Music & Mochy.
+    func playSong(_ track: Track, title: String? = nil) {
+        resumeTask?.cancel(); interrupted = false
+        radioTask?.cancel(); radioTask = nil; radioGeneration &+= 1
+        extendTask?.cancel(); extendTask = nil; extendGeneration &+= 1
+        radioChips = []; activeChip = nil; radioContinuation = nil; radioSeedVideoId = nil
+        if queue.shuffled, !Pref.keepShuffle.on { queue.toggleShuffle() }
+        let queueTitle = title ?? "\(track.title) radio"
+        queue.start([track], at: 0, title: queueTitle)
+        start(by: skip, autoExtend: false)
+        guard Pref.autoplayRadio.on, !Pref.offline.on, track.source != .demo else { return }
+        populateRadio(around: track, title: queueTitle)
     }
 
     func shufflePlay(_ tracks: [Track], title: String) {
@@ -142,6 +175,10 @@ final class PlayerModel {
     }
 
     func next() {
+        // Record an early manual skip so the recommendation engine learns what you don't want right now.
+        if let skipped = current, !library.inMemory, time > 1.5, time < 25, (duration <= 0 || time < duration * 0.25) {
+            TasteSignals.shared.recordSkip(skipped)
+        }
         guard queue.advance(ended: false) else { return }
         start(by: skip)
     }
@@ -224,7 +261,7 @@ final class PlayerModel {
 
     // MARK: Playing
 
-    private func start(by change: StreamSource.Change = .cut) {
+    private func start(by change: StreamSource.Change = .cut, autoExtend: Bool = true) {
         noteListening()
         guard let track = current else { return }
         let next = (track.source == .youtube && Downloads.shared.files[track.id] != nil) ? stream : sources[track.source]
@@ -252,9 +289,11 @@ final class PlayerModel {
             if Pref.fadeSkips.on, Pref.preloadNext.on { stream.prepare(upcoming) }
         } else { next.load(track) }
         library.recordPlay(track)
+        if !library.inMemory { TasteSignals.shared.recordStarted(track) }
         ScrobbleManager.shared.updateNowPlaying(track)
         Log.write("Playing \(track.source.rawValue) song, \(track.format.isEmpty ? "stream" : track.format)")
         prepareCrossmix()
+        if autoExtend { autoExtendQueueIfNeeded() }
         publish()
         saveQueue()
     }
@@ -327,9 +366,12 @@ final class PlayerModel {
     /// Writes down how long the last song was heard.
     private func noteListening() {
         if let from = heardFrom { heard -= from.timeIntervalSinceNow; heardFrom = isPlaying ? Date() : nil }
-        if heard >= 5, let last = heardTrack { 
+        if heard >= 5, let last = heardTrack {
             let started = Date(timeIntervalSinceNow: -heard)
             library.recordListening(last, seconds: min(heard, 4 * 3600))
+            if !library.inMemory, heard >= max(last.duration * 0.45, 30) {
+                TasteSignals.shared.recordCompleted(last)
+            }
             ListenBrainz.submit(last, seconds: heard, at: started)
             ScrobbleManager.shared.scrobble(last, heard: heard, startedAt: started)
         }

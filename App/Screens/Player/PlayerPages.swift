@@ -397,31 +397,51 @@ struct QueuePage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if Prefs.shared.on(.queueMoods), search.online, Audius.allowed { moods }
+            if Prefs.shared.on(.queueMoods), search.online, (!player.radioChips.isEmpty || YouTubeMusic.allowed || Audius.allowed) { moods }
             list
         }
     }
 
-    /// Other songs for the rest of the queue. The one that is playing goes on. Source: QueueScreen.kt.
+    /// Live YouTube Music Up Next mood/discovery chips (`All`, `Popular`, `Discover`, `Deep cuts`, `Romance`, `Chill`, `Workout`, etc.),
+    /// falling back to YouTube Music / Audius mood pills when no radio chips are active yet. Source: QueueScreen.kt.
     private var moods: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(Audius.moods, id: \.name) { mood in
-                    let on = player.queue.title == mood.name
-                    Button { Haptic.tick(); Task { await choose(mood.name, mood.word) } } label: {
-                        Text(mood.name).type(12.5, on ? .bold : .semibold, em: -0.016).foregroundStyle(on ? Color.black : Color.white.opacity(0.88)).lineLimit(1)
-                            .padding(.horizontal, 13).frame(height: 30)
-                            .background(on ? Color.white : Color.white.opacity(0.14), in: Capsule())
-                            .contentShape(Capsule())
+                if !player.radioChips.isEmpty {
+                    ForEach(player.radioChips) { chip in
+                        let on = player.activeChip == chip.title || (player.activeChip == nil && chip.selected)
+                        Button { Haptic.tick(); Task { await chooseChip(chip) } } label: {
+                            Text(chip.title).type(12.5, on ? .bold : .semibold, em: -0.016).foregroundStyle(on ? Color.black : Color.white.opacity(0.88)).lineLimit(1)
+                                .padding(.horizontal, 13).frame(height: 30)
+                                .background(on ? Color.white : Color.white.opacity(0.14), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressBounce(scale: 0.95)).accessibilityAddTraits(on ? .isSelected : [])
                     }
-                    .buttonStyle(PressBounce(scale: 0.95)).accessibilityAddTraits(on ? .isSelected : [])
+                } else {
+                    ForEach(Audius.moods, id: \.name) { mood in
+                        let on = player.queue.title == mood.name
+                        Button { Haptic.tick(); Task { await choose(mood.name, mood.word) } } label: {
+                            Text(mood.name).type(12.5, on ? .bold : .semibold, em: -0.016).foregroundStyle(on ? Color.black : Color.white.opacity(0.88)).lineLimit(1)
+                                .padding(.horizontal, 13).frame(height: 30)
+                                .background(on ? Color.white : Color.white.opacity(0.14), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressBounce(scale: 0.95)).accessibilityAddTraits(on ? .isSelected : [])
+                    }
                 }
             }
         }
         .contentMargins(.horizontal, 36, for: .scrollContent)
         .scrollIndicators(.hidden)
         .frame(height: 30).padding(.bottom, 8)
-        .disabled(choosing).opacity(choosing ? 0.5 : 1)
+        .disabled(choosing || player.radioLoading).opacity(choosing || player.radioLoading ? 0.5 : 1)
+    }
+
+    private func chooseChip(_ chip: YouTubeMusic.QueueChip) async {
+        choosing = true
+        defer { choosing = false }
+        await player.applyQueueChip(chip)
     }
 
     private func choose(_ name: String, _ word: String) async {
@@ -429,9 +449,15 @@ struct QueuePage: View {
         defer { choosing = false }
         do {
             let playing = player.current?.id
-            let songs = try await Audius.songs(mood: word).filter { $0.id != playing }.shuffled()
+            var songs: [Track] = []
+            if YouTubeMusic.allowed, let yt = try? await YouTubeMusic.moodSongs(name), !yt.isEmpty {
+                songs = yt.filter { $0.id != playing }
+            }
+            if songs.isEmpty, Audius.allowed {
+                songs = try await Audius.songs(mood: word).filter { $0.id != playing }.shuffled()
+            }
             guard !songs.isEmpty else { player.notice = "No songs for this mood"; return }
-            player.editQueue { $0.follow(with: songs, title: name) }
+            player.editQueue { $0.followPreservingManual(with: songs, title: name) }
         } catch { player.notice = error.localizedDescription }
     }
 
@@ -458,8 +484,16 @@ struct QueuePage: View {
             }
             if queue.upcoming.isEmpty {
                 header("Continue Playing") {}
-                Text("The queue is empty").type(14, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45))
+                if player.radioLoading {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(.white.opacity(0.65)).scaleEffect(0.85)
+                        Text("Finding related songs…").type(14, .medium, em: -0.02).foregroundStyle(.white.opacity(0.55))
+                    }
                     .queueRow()
+                } else {
+                    Text("The queue is empty").type(14, .medium, em: -0.02).foregroundStyle(.white.opacity(0.45))
+                        .queueRow()
+                }
             } else {
                 header(manual.isEmpty ? "Continue Playing" : "Next in queue", subtitle: manual.isEmpty ? from : nil) {}
                 ForEach(Array(queue.upcoming)) { item in

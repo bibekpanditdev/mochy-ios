@@ -95,13 +95,12 @@ struct HeroCarousel: View {
 
     private func roll() {
         reel.roll(quick: reduceMotion) { song in
-            let others = pool.filter { $0.id != song.id }.shuffled().prefix(30)
-            player.play([song] + Array(others), title: "Random plays")
+            player.playSong(song, title: "Random plays")
         }
     }
 
     private func page(_ item: HomeFeed.Hero) -> some View {
-        let mine = item.kind == .resume ? player.current?.id == item.tracks.first?.id : player.queue.title == item.title && player.current != nil
+        let mine = (item.kind == .resume || item.tracks.count == 1) ? player.current?.id == item.tracks.first?.id : player.queue.title == item.title && player.current != nil
         let playing = player.isPlaying && mine
         return CoverImage(item.cover, large: true)
             .frame(width: screen.size.width, height: height)
@@ -132,7 +131,13 @@ struct HeroCarousel: View {
                     Text(item.title).type(24, .bold, em: -0.06).foregroundStyle(.white).lineLimit(2)
                         .padding(.bottom, 11)
                     PlayPill(playing: playing) {
-                        if mine { player.toggle() } else { player.play(item.tracks, title: item.kind == .resume ? "Recently Played" : item.title) }
+                        if mine {
+                            player.toggle()
+                        } else if item.kind == .pick, item.tracks.count == 1, let song = item.tracks.first {
+                            player.playSong(song, title: item.title)
+                        } else {
+                            player.play(item.tracks, title: item.kind == .resume ? "Recently Played" : item.title)
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.homeInset)

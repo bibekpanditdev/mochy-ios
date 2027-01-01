@@ -100,6 +100,28 @@ struct PlayQueue {
         self.title = title
     }
 
+    /// Replaces the auto-generated radio tail while preserving any songs the user queued manually via Play Next / Add to Queue.
+    mutating func followPreservingManual(with tracks: [Track], title: String) {
+        let manual = Array(upcoming.filter(\.manual))
+        let manualIDs = Set(manual.map(\.track.id))
+        let filtered = tracks.filter { !manualIDs.contains($0.id) }
+        let baseOrder = (manual.last?.order ?? current?.order ?? 0) + 1
+        items = Array(items.prefix(index + 1)) + manual + filtered.enumerated().map {
+            QueueItem(track: $1, order: baseOrder + Double($0))
+        }
+        self.title = title
+    }
+
+    /// Appends continuation radio tracks to the end of the queue without disturbing the current index or upcoming manual items.
+    mutating func appendToTail(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        let existing = Set(items.map(\.track.id))
+        let fresh = tracks.filter { !existing.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        let baseOrder = (items.map(\.order).max() ?? 0) + 1
+        items.append(contentsOf: fresh.enumerated().map { QueueItem(track: $1, order: baseOrder + Double($0)) })
+    }
+
     mutating func update(_ track: Track) {
         for i in items.indices where items[i].track.id == track.id { items[i].track = track }
     }

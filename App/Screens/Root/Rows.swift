@@ -134,6 +134,8 @@ struct TrackGrid: View {
     let tracks: [Track]
     var ranked = false
     let title: String
+    /// When true (Home discovery/quick-picks/trending grids), tapping a song starts related radio around it instead of queuing unrelated neighbors.
+    var standaloneRadio = false
     @Environment(PlayerModel.self) private var player
     @Environment(\.screen) private var screen
 
@@ -142,7 +144,9 @@ struct TrackGrid: View {
         ScrollView(.horizontal) {
             LazyHGrid(rows: Array(repeating: GridItem(.fixed(54), spacing: 12), count: rows), spacing: 39) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { i, track in
-                    TrackRow(track: track, rank: ranked ? i + 1 : nil, swipes: false) { player.play(tracks, at: i, title: title) }
+                    TrackRow(track: track, rank: ranked ? i + 1 : nil, swipes: false) {
+                        if standaloneRadio { player.playSong(track) } else { player.play(tracks, at: i, title: title) }
+                    }
                         .frame(width: screen.size.width - 100)
                 }
             }

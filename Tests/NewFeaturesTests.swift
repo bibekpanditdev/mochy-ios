@@ -407,4 +407,340 @@ final class NewFeaturesTests: XCTestCase {
         XCTAssertEqual(legacyMap["p"], "enc:616263")
         XCTAssertNil(Downloads.never(Track(id: "nd-1", title: "Track", artist: "Artist", source: .navidrome, location: "1")))
     }
+
+    // MARK: 11. Recommendation Engine, Up Next Chips, Related Page & Taste Profile
+
+    func testYouTubeMusicParsesUpNextChipsContinuationAndRelatedTab() {
+        let json = Data("""
+        {
+          "contents": {
+            "singleColumnMusicWatchNextResultsRenderer": {
+              "tabbedRenderer": {
+                "watchNextTabbedResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "title": "Up next",
+                        "content": {
+                          "musicQueueRenderer": {
+                            "subHeaderChipCloud": {
+                              "chipCloudRenderer": {
+                                "chips": [
+                                  {
+                                    "chipCloudChipRenderer": {
+                                      "text": {"runs": [{"text": "All"}]},
+                                      "isSelected": true,
+                                      "navigationEndpoint": {
+                                        "queueUpdateCommand": {
+                                          "fetchContentsCommand": {
+                                            "watchEndpoint": {"playlistId": "RDAMVMaaaaaaaaaaa"}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "chipCloudChipRenderer": {
+                                      "text": {"runs": [{"text": "Discover"}]},
+                                      "isSelected": false,
+                                      "navigationEndpoint": {
+                                        "queueUpdateCommand": {
+                                          "fetchContentsCommand": {
+                                            "watchEndpoint": {"playlistId": "RDATpDiscover1", "params": "wAEB8gEC"}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "content": {
+                              "playlistPanelRenderer": {
+                                "contents": [
+                                  {
+                                    "playlistPanelVideoRenderer": {
+                                      "videoId": "aaaaaaaaaaa",
+                                      "title": {"runs": [{"text": "Blinding Lights"}]},
+                                      "shortBylineText": {"runs": [{"text": "The Weeknd"}]},
+                                      "longBylineText": {
+                                        "runs": [
+                                          {"text": "The Weeknd", "navigationEndpoint": {"browseEndpoint": {"browseId": "UC0WP5P-ufpRfjbNrmOWwLBQ"}}},
+                                          {"text": " • "},
+                                          {"text": "After Hours"}
+                                        ]
+                                      },
+                                      "lengthText": {"runs": [{"text": "3:20"}]},
+                                      "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/cover=w120-h120"}]}
+                                    }
+                                  },
+                                  {
+                                    "playlistPanelVideoRenderer": {
+                                      "videoId": "bbbbbbbbbbb",
+                                      "title": {"runs": [{"text": "Save Your Tears"}]},
+                                      "shortBylineText": {"runs": [{"text": "The Weeknd"}]},
+                                      "lengthText": {"runs": [{"text": "3:36"}]}
+                                    }
+                                  },
+                                  {
+                                    "automixPreviewVideoRenderer": {
+                                      "content": {
+                                        "automixPlaylistVideoRenderer": {
+                                          "navigationEndpoint": {
+                                            "watchPlaylistEndpoint": {"playlistId": "RDAMVMauto123"}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "continuations": [
+                                  {"nextRadioContinuationData": {"continuation": "4qmFsg_TEST_CONT"}}
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "tabRenderer": {
+                        "title": "Related",
+                        "endpoint": {"browseEndpoint": {"browseId": "MPTRt123456789"}}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.utf8)
+
+        let parsed = YouTubeMusic.parseUpNext(from: json)
+        XCTAssertEqual(parsed.tracks.count, 2)
+        XCTAssertEqual(parsed.tracks[0].id, "ytm-aaaaaaaaaaa")
+        XCTAssertEqual(parsed.tracks[0].artistID, "UC0WP5P-ufpRfjbNrmOWwLBQ")
+        XCTAssertEqual(parsed.tracks[0].album, "After Hours")
+        XCTAssertEqual(parsed.tracks[0].duration, 200, accuracy: 0.1)
+        XCTAssertEqual(parsed.tracks[0].artwork, "https://lh3.googleusercontent.com/cover=w544-h544")
+        XCTAssertEqual(parsed.continuation, "4qmFsg_TEST_CONT")
+        XCTAssertEqual(parsed.relatedBrowseId, "MPTRt123456789")
+        XCTAssertEqual(parsed.automixPlaylistId, "RDAMVMauto123")
+        XCTAssertEqual(parsed.chips.count, 2)
+        XCTAssertEqual(parsed.chips[0].title, "All")
+        XCTAssertTrue(parsed.chips[0].selected)
+        XCTAssertEqual(parsed.chips[1].title, "Discover")
+        XCTAssertEqual(parsed.chips[1].playlistId, "RDATpDiscover1")
+        XCTAssertEqual(parsed.chips[1].params, "wAEB8gEC")
+    }
+
+    func testYouTubeMusicParsesRelatedTabShelves() {
+        let json = Data("""
+        {
+          "contents": {
+            "sectionListRenderer": {
+              "contents": [
+                {
+                  "musicCarouselShelfRenderer": {
+                    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "You might also like"}]}}},
+                    "contents": [
+                      {
+                        "musicTwoRowItemRenderer": {
+                          "title": {"runs": [{"text": "Starboy"}]},
+                          "subtitle": {"runs": [{"text": "The Weeknd • 2016"}]},
+                          "navigationEndpoint": {"watchEndpoint": {"videoId": "ccccccccccc"}}
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "musicCarouselShelfRenderer": {
+                    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Other performances"}]}}},
+                    "contents": [
+                      {
+                        "musicTwoRowItemRenderer": {
+                          "title": {"runs": [{"text": "Blinding Lights (Live)"}]},
+                          "subtitle": {"runs": [{"text": "The Weeknd"}]},
+                          "navigationEndpoint": {"watchEndpoint": {"videoId": "ddddddddddd"}}
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "musicCarouselShelfRenderer": {
+                    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Recommended playlists"}]}}},
+                    "contents": [
+                      {
+                        "musicTwoRowItemRenderer": {
+                          "title": {"runs": [{"text": "Synthwave Night Drive"}]},
+                          "subtitle": {"runs": [{"text": "Playlist • YouTube Music"}]},
+                          "navigationEndpoint": {"browseEndpoint": {"browseId": "VLRDCLAK5uy_test"}}
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "musicCarouselShelfRenderer": {
+                    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Similar artists"}]}}},
+                    "contents": [
+                      {
+                        "musicTwoRowItemRenderer": {
+                          "title": {"runs": [{"text": "Kavinsky"}]},
+                          "subtitle": {"runs": [{"text": "1.2M subscribers"}]},
+                          "navigationEndpoint": {"browseEndpoint": {"browseId": "UCkavinsky123"}}
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "musicCarouselShelfRenderer": {
+                    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "More from The Weeknd"}]}}},
+                    "contents": [
+                      {
+                        "musicTwoRowItemRenderer": {
+                          "title": {"runs": [{"text": "Dawn FM"}]},
+                          "subtitle": {"runs": [{"text": "Album • 2022"}]},
+                          "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_dawnfm"}}
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.utf8)
+
+        let rel = YouTubeMusic.parseRelatedPage(from: json)
+        XCTAssertEqual(rel.songs.map(\.location), ["ccccccccccc"], "Other performances must be excluded from recommended songs")
+        XCTAssertEqual(rel.playlists.map(\.id), ["VLRDCLAK5uy_test"])
+        XCTAssertEqual(rel.similarArtists.map(\.id), ["UCkavinsky123"])
+        XCTAssertEqual(rel.albums.map(\.id), ["MPREb_dawnfm"])
+    }
+
+    func testTasteEngineRankUpNextFiltersNoiseDuplicatesSkipsAndCapsArtistRuns() {
+        XCTAssertEqual(
+            TasteEngine.normalizeKey(title: "Kesariya (Official Video)", artist: "Arijit Singh - Topic"),
+            TasteEngine.normalizeKey(title: "Kesariya - Lyrical", artist: "Arijit Singh, Pritam")
+        )
+
+        let seed = Track(id: "seed", title: "Blinding Lights", artist: "The Weeknd", duration: 200, source: .tube, location: "seed1234567")
+        let candidates: [Track] = [
+            // Duplicate of seed with different ID & suffix -> must be dropped
+            Track(id: "dup-seed", title: "Blinding Lights (Official Video)", artist: "The Weeknd", duration: 202, source: .tube),
+            // YouTube Short (< 35s) -> must be dropped
+            Track(id: "short", title: "Quick Clip", artist: "Artist A", duration: 22, source: .tube),
+            // Giant jukebox (> 12 min) -> must be dropped
+            Track(id: "juke", title: "Nonstop 1 Hour Mix", artist: "Artist A", duration: 1800, source: .tube),
+            // Explicitly avoided song -> must be dropped
+            Track(id: "bad-song", title: "Skipped One", artist: "Artist B", duration: 190, source: .tube),
+            // Avoided artist -> must be dropped
+            Track(id: "bad-artist", title: "Whatever", artist: "Muted Band", duration: 210, source: .tube),
+            // 3 consecutive songs by SameArtist -> 3rd must be pushed after OtherArtist
+            Track(id: "a1", title: "Song One", artist: "SameArtist", duration: 200, source: .tube),
+            Track(id: "a2", title: "Song Two", artist: "SameArtist", duration: 200, source: .tube),
+            Track(id: "a3", title: "Song Three", artist: "SameArtist", duration: 200, source: .tube),
+            // Cross-provider duplicate of Song One -> must be dropped
+            Track(id: "a1-dup", title: "Song One (Lyrics)", artist: "SameArtist", duration: 200, source: .jioSaavn),
+            // Noisy slowed/reverb variant -> must be demoted below clean songs
+            Track(id: "noisy", title: "Midnight City (Slowed + Reverb)", artist: "M83", duration: 240, source: .tube),
+            // Clean track by a different artist
+            Track(id: "b1", title: "Nightcall", artist: "Kavinsky", duration: 258, source: .tube),
+        ]
+
+        let ranked = TasteEngine.rankUpNext(
+            candidates: candidates,
+            seed: seed,
+            avoidSongIDs: ["bad-song"],
+            avoidArtists: ["muted band"],
+            sessionFinishedArtists: ["kavinsky": 2],
+            limit: 10
+        )
+
+        let ids = ranked.map(\.id)
+        XCTAssertFalse(ids.contains("dup-seed"))
+        XCTAssertFalse(ids.contains("short"))
+        XCTAssertFalse(ids.contains("juke"))
+        XCTAssertFalse(ids.contains("bad-song"))
+        XCTAssertFalse(ids.contains("bad-artist"))
+        XCTAssertFalse(ids.contains("a1-dup"))
+        // Noisy slowed variant must rank last, below all clean songs
+        XCTAssertEqual(ids.last, "noisy")
+        // Verify no 3 consecutive songs share the same primary artist
+        for i in 2..<ranked.count {
+            let p0 = TasteEngine.splitArtists(ranked[i - 2].artist).first
+            let p1 = TasteEngine.splitArtists(ranked[i - 1].artist).first
+            let p2 = TasteEngine.splitArtists(ranked[i].artist).first
+            XCTAssertFalse(p0 == p1 && p1 == p2, "Found 3 consecutive songs by the same artist: \(ranked.map(\.artist))")
+        }
+    }
+
+    func testTasteEngineTimeDecayProfileAndHomeFreshFamiliarMix() {
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let recentTrack = Track(id: "recent", title: "Recent Hit", artist: "New Fav", duration: 200, source: .tube, artistID: "UCnew1")
+        let oldTrack = Track(id: "old", title: "Old Hit", artist: "Old Artist", duration: 200, source: .tube, artistID: "UCold1")
+        var likedTrack = Track(id: "liked", title: "Always Loved", artist: "Core Artist", duration: 200, source: .tube, artistID: "UCcore1")
+        likedTrack.liked = true
+        let skippedTrack = Track(id: "skip", title: "Skip Me", artist: "Skip Artist", duration: 200, source: .tube)
+
+        let listens = [
+            Listen(track: "recent", date: now.addingTimeInterval(-1 * 86_400), seconds: 200),
+            Listen(track: "old", date: now.addingTimeInterval(-60 * 86_400), seconds: 200),
+            Listen(track: "skip", date: now.addingTimeInterval(-1 * 86_400), seconds: 180),
+        ]
+
+        let profile = TasteEngine.buildProfile(
+            tracks: [recentTrack, oldTrack, likedTrack, skippedTrack],
+            listens: listens,
+            avoidSongIDs: ["skip"],
+            now: now
+        )
+        // Liked (+1.5) and 1-day-old listen (~0.93) must outrank 60-day-old listen (~0.014); skipped must be absent.
+        XCTAssertFalse(profile.songSeeds.map(\.id).contains("skip"))
+        XCTAssertEqual(profile.songSeeds.first?.id, "liked")
+        XCTAssertEqual(profile.songSeeds.dropFirst().first?.id, "recent")
+        XCTAssertTrue(profile.favoriteArtists.contains("core artist"))
+
+        // Home picker: excludes seed artist ("New Fav"), caps per-artist at 1, mixes mostly fresh with <= 25% familiar.
+        let pool = [
+            recentTrack, // excluded artist + familiar
+            Track(id: "f1", title: "Fresh 1", artist: "Alpha", duration: 200, source: .tube),
+            Track(id: "f2", title: "Fresh 2", artist: "Alpha", duration: 200, source: .tube), // 2nd by Alpha -> capped at perArtist: 1
+            Track(id: "f3", title: "Fresh 3", artist: "Beta", duration: 200, source: .tube),
+            Track(id: "f4", title: "Fresh 4", artist: "Gamma", duration: 200, source: .tube),
+            oldTrack, // familiar
+        ]
+        let picked = TasteEngine.pickHomeTracks(candidates: pool, profile: profile, excludeArtist: "New Fav", limit: 4, perArtist: 1)
+        XCTAssertEqual(picked.map(\.id), ["f1", "f3", "f4", "old"])
+    }
+
+    func testPlayQueueFollowPreservingManualAndAppendToTail() {
+        let seed = Track(id: "s0", title: "Seed", artist: "A", source: .tube)
+        let manualNext = Track(id: "m1", title: "Manual Next", artist: "B", source: .tube)
+        let manualQueued = Track(id: "m2", title: "Manual Queued", artist: "C", source: .tube)
+        let r1 = Track(id: "r1", title: "Radio 1", artist: "D", source: .tube)
+        let r2 = Track(id: "r2", title: "Radio 2", artist: "E", source: .tube)
+        let r3 = Track(id: "r3", title: "Radio 3", artist: "F", source: .tube)
+
+        var q = PlayQueue()
+        q.start([seed], at: 0, title: "Seed radio")
+        q.playNext(manualNext)
+        q.enqueue(manualQueued)
+
+        // Radio populates behind manual items and deduplicates manualNext.
+        q.followPreservingManual(with: [manualNext, r1, r2], title: "Seed radio")
+        XCTAssertEqual(q.current?.track.id, "s0")
+        XCTAssertEqual(q.upcoming.map(\.track.id), ["m1", "m2", "r1", "r2"])
+        XCTAssertTrue(q.upcoming.first?.manual == true)
+
+        // Endless continuation appends fresh tracks only, leaving current & manual untouched.
+        q.appendToTail([r2, r3])
+        XCTAssertEqual(q.upcoming.map(\.track.id), ["m1", "m2", "r1", "r2", "r3"])
+    }
 }

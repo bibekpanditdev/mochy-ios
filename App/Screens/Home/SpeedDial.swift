@@ -162,8 +162,7 @@ struct SpeedDialSheet: View {
     private func open(_ item: DialItem) {
         dismiss()
         if let playlist = item.playlist { return router.open(.playlist(playlist.id)) }
-        let songs = items.compactMap(\.song)
-        if let song = item.song { player.play(songs, at: songs.firstIndex(of: song) ?? 0, title: "Speed Dial") }
+        if let song = item.song { player.playSong(song) }
     }
 
     /// The highlight hops round the page, slowing down, and settles on the pick.

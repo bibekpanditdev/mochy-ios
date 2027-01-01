@@ -36,11 +36,11 @@ struct HomeView: View {
             .background(.black)
             .sheet(isPresented: $summoned) { SpeedDialSheet(items: dial) }
             .sheet(isPresented: $router.editingHome) { EditHomeSheet() }
-            .task(id: "\(player.active)|\(library.recent.first?.id ?? "")") {
+            .task(id: "\(player.active)|\(library.recent.first?.id ?? "")|\(library.liked.count)") {
                 if player.active {
                     let seeds = Array(library.recent.prefix(2)) + Array(library.mostPlayed.prefix(2))
                     let fav = library.mostPlayed.first { !$0.genre.isEmpty }?.genre
-                    await discover.load(favourite: fav, seeds: seeds)
+                    await discover.load(favourite: fav, library: library, seeds: seeds)
                 }
             }
             .onChange(of: router.scrollToTop) {
@@ -70,7 +70,7 @@ struct HomeView: View {
     private func listenNow(_ feed: HomeFeed) -> some View {
         var seen = Set<String>()
         let songs = Array((feed.recent + feed.mostPlayed + feed.forgotten).filter { seen.insert($0.id).inserted }.prefix(18))
-        return CompactTop(title: "Start listening now", covers: songs.prefix(2).map(\.cover)) { TrackGrid(tracks: songs, title: "Start listening now") }
+        return CompactTop(title: "Start listening now", covers: songs.prefix(2).map(\.cover)) { TrackGrid(tracks: songs, title: "Start listening now", standaloneRadio: true) }
     }
 
     /// Four things to go back to, two and two.
@@ -84,7 +84,7 @@ struct HomeView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 ForEach(items) { item in
                     HopInCard(item: item) {
-                        if let list = item.playlist { router.open(.playlist(list.id)) } else if let song = item.song { player.play([song], title: song.title) }
+                        if let list = item.playlist { router.open(.playlist(list.id)) } else if let song = item.song { player.playSong(song) }
                     }
                 }
             }
@@ -130,7 +130,7 @@ struct HomeView: View {
             }
         case .mostPlayed:
             if !feed.mostPlayed.isEmpty {
-                section(part) { TrackGrid(tracks: feed.mostPlayed, ranked: true, title: part.title) }
+                section(part) { TrackGrid(tracks: feed.mostPlayed, ranked: true, title: part.title, standaloneRadio: true) }
             }
         case .added:
             if !feed.albums.isEmpty {
@@ -158,7 +158,7 @@ struct HomeView: View {
             }
         case .forgotten:
             if !feed.forgotten.isEmpty {
-                section(part) { TrackGrid(tracks: feed.forgotten, title: part.title) }
+                section(part) { TrackGrid(tracks: feed.forgotten, title: part.title, standaloneRadio: true) }
             }
         case .videos:
             if !feed.videos.isEmpty {
@@ -173,7 +173,28 @@ struct HomeView: View {
         case .discover:
             if !discover.picks.isEmpty {
                 section(part, small: "Based on what you listen to", title: "Quick picks") {
-                    TrackGrid(tracks: Array(discover.picks.prefix(16)), title: "Quick picks")
+                    TrackGrid(tracks: Array(discover.picks.prefix(16)), title: "Quick picks", standaloneRadio: true)
+                }
+            }
+            ForEach(discover.becauseYouLike) { shelf in
+                section(part, small: shelf.eyebrow, title: shelf.title) {
+                    Shelf {
+                        ForEach(shelf.tracks) { track in
+                            songCard(track, in: shelf.tracks, shelf.title)
+                        }
+                        ForEach(shelf.collections) { col in
+                            CoverCard(title: col.title, subtitle: col.subtitle, action: { router.open(.ytmCollection(col)) }) { CoverImage(col.cover) }
+                        }
+                    }
+                }
+            }
+            ForEach(discover.moreLikeArtists) { shelf in
+                section(part, small: shelf.eyebrow, title: shelf.title) {
+                    Shelf {
+                        ForEach(shelf.tracks) { track in
+                            songCard(track, in: shelf.tracks, shelf.title)
+                        }
+                    }
                 }
             }
             if !discover.ytShelves.isEmpty {
@@ -200,7 +221,7 @@ struct HomeView: View {
             }
         case .trending:
             if !discover.trending.isEmpty {
-                section(part) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: part.title) }
+                section(part) { TrackGrid(tracks: Array(discover.trending.prefix(30)), ranked: true, title: part.title, standaloneRadio: true) }
             }
         case .popular:
             if !discover.ytPlaylists.isEmpty {
@@ -246,7 +267,7 @@ struct HomeView: View {
 
     private func songCard(_ track: Track, in list: [Track], _ title: String) -> some View {
         CoverCard(title: track.title, subtitle: track.artist, action: {
-            player.play(list, at: list.firstIndex(of: track) ?? 0, title: title)
+            player.playSong(track)
         }) { CoverImage(track.cover) }
     }
 

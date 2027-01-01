@@ -200,7 +200,22 @@ struct SongMenu: View {
     }
 
     @ViewBuilder private var taste: some View {
+        let notRec = TasteSignals.shared.isNotRecommended(track)
         let ai = prefs.list(.aiArtists).contains(track.artist), blocked = prefs.list(.blockedArtists).contains(track.artist)
+        MenuButton(notRec ? "check" : "remove", notRec ? "Allow recommendations again" : "Don't recommend this song") {
+            if notRec {
+                TasteSignals.shared.unmarkNotRecommended(track)
+                router.say("“\(track.title)” can be recommended again")
+            } else {
+                TasteSignals.shared.markNotRecommended(track)
+                let wasCurrent = player.current?.id == track.id
+                router.say("We won't recommend “\(track.title)” again")
+                if wasCurrent {
+                    dismiss()
+                    player.next()
+                }
+            }
+        }
         MenuButton("sparks", ai ? "This isn't AI music" : "This is AI music") {
             prefs.toggle(.aiArtists, track.artist)
             if !ai { prefs.set(.hideAI, true) }

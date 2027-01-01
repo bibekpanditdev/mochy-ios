@@ -242,7 +242,7 @@ struct SearchView: View {
         }
         if filter == .all, let top = songs.first {
             header("Top Results", rule: false)
-            TopResult(track: top) { focused = false; player.play(songs, title: "Search") }
+            TopResult(track: top) { focused = false; player.playSong(top) }
         }
         if shows(.songs), songs.count > (filter == .all ? 1 : 0) {
             header("Songs", rule: filter == .all)
@@ -343,7 +343,7 @@ struct SearchView: View {
         LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, track in
                 if i > 0 { Theme.divider.frame(height: 1) }
-                TrackRow(track: track, style: .result) { focused = false; player.play(tracks, at: i, title: title) }
+                TrackRow(track: track, style: .result) { focused = false; player.playSong(track) }
                     .padding(.vertical, 8)
             }
         }
