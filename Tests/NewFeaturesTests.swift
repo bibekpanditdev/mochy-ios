@@ -650,8 +650,9 @@ final class NewFeaturesTests: XCTestCase {
             Track(id: "a1-dup", title: "Song One (Lyrics)", artist: "SameArtist", duration: 200, source: .jioSaavn),
             // Noisy slowed/reverb variant -> must be demoted below clean songs
             Track(id: "noisy", title: "Midnight City (Slowed + Reverb)", artist: "M83", duration: 240, source: .tube),
-            // Clean track by a different artist
+            // Clean tracks by different artists
             Track(id: "b1", title: "Nightcall", artist: "Kavinsky", duration: 258, source: .tube),
+            Track(id: "c1", title: "Resonance", artist: "Home", duration: 213, source: .tube),
         ]
 
         let ranked = TasteEngine.rankUpNext(

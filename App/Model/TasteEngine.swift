@@ -365,6 +365,7 @@ enum TasteEngine {
             let primaryArtist: String
             let score: Double
             let originalIndex: Int
+            let noisy: Bool
         }
 
         var scored: [Scored] = []
@@ -392,7 +393,8 @@ enum TasteEngine {
             var score = 100.0 - Double(idx) * 1.4
 
             // Demote unofficial slowed/sped-up/lyric/karaoke uploads unless user picked one.
-            if isNoisyVariant(title: track.title, seedTitle: seed.title) {
+            let noisy = isNoisyVariant(title: track.title, seedTitle: seed.title)
+            if noisy {
                 score -= 28.0
             }
 
@@ -409,7 +411,7 @@ enum TasteEngine {
                 }
             }
 
-            scored.append(Scored(track: track, primaryArtist: artists.first ?? track.id, score: score, originalIndex: idx))
+            scored.append(Scored(track: track, primaryArtist: artists.first ?? track.id, score: score, originalIndex: idx, noisy: noisy))
         }
 
         // Stable re-rank by adjusted score.
@@ -418,7 +420,8 @@ enum TasteEngine {
             return lhs.originalIndex < rhs.originalIndex
         }
 
-        // Artist flow smoothing: allow at most 2 consecutive tracks by the same primary artist (never 3+ in a row).
+        // Artist flow smoothing: allow at most 2 consecutive tracks by the same primary artist (never 3+ in a row),
+        // without ever pulling an unofficial slowed/karaoke variant ahead of clean tracks.
         var pool = ordered
         var result: [Track] = []
         var recentArtists: [String] = []
@@ -431,7 +434,7 @@ enum TasteEngine {
 
             let chosenIdx: Int
             if let blocked = blockedConsecutive,
-               let altIdx = pool.firstIndex(where: { $0.primaryArtist != blocked }) {
+               let altIdx = pool.firstIndex(where: { $0.primaryArtist != blocked && !$0.noisy }) {
                 chosenIdx = altIdx
             } else {
                 chosenIdx = 0
@@ -480,29 +483,40 @@ enum TasteEngine {
         }
 
         let familiarCap = max(limit / 4, 1)
-        let keptFamiliar = Array(familiar.prefix(familiarCap))
-        let freshNeeded = max(limit - keptFamiliar.count, 0)
-        // Interleave fresh (primary) with occasional familiar hits so rows feel both personal and exciting.
-        var merged: [Track] = []
-        var fi = 0, ki = 0
-        while merged.count < limit * 2 && (fi < min(fresh.count, freshNeeded + 8) || ki < keptFamiliar.count) {
-            for _ in 0..<3 where fi < fresh.count {
-                merged.append(fresh[fi]); fi += 1
-            }
-            if ki < keptFamiliar.count {
-                merged.append(keptFamiliar[ki]); ki += 1
-            }
-        }
-
         var artistCount: [String: Int] = [:]
         var final: [Track] = []
-        for track in merged {
-            let primary = splitArtists(track.artist).first ?? track.id
-            let c = artistCount[primary, default: 0]
-            if c >= perArtist { continue }
-            artistCount[primary] = c + 1
-            final.append(track)
-            if final.count >= limit { break }
+        final.reserveCapacity(limit)
+
+        func takeNext(from source: [Track], cursor: inout Int) -> Track? {
+            while cursor < source.count {
+                let candidate = source[cursor]
+                cursor += 1
+                let primary = splitArtists(candidate.artist).first ?? candidate.id
+                let c = artistCount[primary, default: 0]
+                if c >= perArtist { continue }
+                artistCount[primary] = c + 1
+                return candidate
+            }
+            return nil
+        }
+
+        // Interleave 3 fresh discovery tracks per 1 familiar track while enforcing per-artist caps live.
+        var fi = 0, ki = 0, familiarTaken = 0
+        while final.count < limit && (fi < fresh.count || (ki < familiar.count && familiarTaken < familiarCap)) {
+            var batchFresh = 0
+            while batchFresh < 3 && final.count < limit, let nextFresh = takeNext(from: fresh, cursor: &fi) {
+                final.append(nextFresh)
+                batchFresh += 1
+            }
+            if final.count < limit, familiarTaken < familiarCap, let nextFam = takeNext(from: familiar, cursor: &ki) {
+                final.append(nextFam)
+                familiarTaken += 1
+            }
+            if batchFresh == 0 && familiarTaken >= familiarCap { break }
+        }
+        // If fresh ran dry before reaching `limit`, top up from remaining familiar tracks (still respecting `perArtist`).
+        while final.count < limit, let nextFam = takeNext(from: familiar, cursor: &ki) {
+            final.append(nextFam)
         }
         return final
     }
