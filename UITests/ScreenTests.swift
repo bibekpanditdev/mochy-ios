@@ -38,23 +38,28 @@ class ScreenCase: XCTestCase {
     func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     /// The middle of the element with this name, if that is on the screen.
-    func place(of id: String) -> CGPoint? {
+    func place(of id: String) -> CGPoint? { place { $0.identifier == id } }
+
+    /// Takes an element that is wholly on the screen first: the tabs behind the current one stand a little to the side, rows and all.
+    func place(where fits: (XCUIElementSnapshot) -> Bool) -> CGPoint? {
         guard let root = try? app.snapshot() else { return nil }
-        func find(_ node: XCUIElementSnapshot) -> CGPoint? {
+        func find(_ node: XCUIElementSnapshot, whole: Bool) -> CGPoint? {
             let middle = CGPoint(x: node.frame.midX, y: node.frame.midY)
-            if node.identifier == id, root.frame.contains(middle) { return middle }
-            for child in node.children { if let found = find(child) { return found } }
+            if fits(node), whole ? root.frame.contains(node.frame) : root.frame.contains(middle) { return middle }
+            for child in node.children { if let found = find(child, whole: whole) { return found } }
             return nil
         }
-        return find(root)
+        return find(root, whole: true) ?? find(root, whole: false)
     }
+
+    func touch(_ place: CGPoint) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap() }
 
     /// Touches the screen where the element is. XCUITest's own tap gives up on views that never stop moving, like the player.
     func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         guard element(id).waitForExistence(timeout: 8) else { return XCTFail("No \(id) on screen", file: file, line: line) }
         // Off the screen: let XCUITest scroll to it.
         guard let place = place(of: id) else { return element(id).tap() }
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.x, dy: place.y)).tap()
+        touch(place)
     }
 
     /// Opens the player's menu. Its rows fly in, so a touch before they stand still lands beside them.
@@ -225,7 +230,7 @@ final class ScreenTests: ScreenCase {
     /// A new user's first start, with music from the online catalogue. Needs the network.
     func testOnlineMusic() {
         // YouTube turns GitHub's computers away at times, so this one stays with Audius.
-        launch("-fresh", more: ["-innerTube", "NO"])
+        launch("-fresh", more: ["-innerTube", "NO", "-nodeJioSaavn", "NO"])
         XCTAssertTrue(app.staticTexts["Indie & alternative"].firstMatch.waitForExistence(timeout: 30))
         shot("online-home", after: 8)
         app.swipeUp(); shot("online-home-scrolled", after: 3)
@@ -237,7 +242,8 @@ final class ScreenTests: ScreenCase {
         reveal("genre-Lo-Fi"); shot("online-genre", after: 5); tap("back")
         app.swipeDown(velocity: .fast)
         tap("search-field"); element("search-field").typeText("lofi"); shot("online-results", after: 6)
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'track-au-'")).firstMatch.tap()
+        guard let song = place(where: { $0.identifier.hasPrefix("track-au-") }) else { return XCTFail("No songs found") }
+        touch(song)
         tap("mini-player"); shot("online-player", after: 6)
         XCTAssertEqual(element("play-pause").label, "Pause")
 
@@ -427,8 +433,8 @@ final class PlayerTests: ScreenCase {
     /// Needs the network. What YouTube shows is not checked, only that the player is on screen with room around it.
     func testYouTubePlayer() {
         launch("-demo")
-        tap("tab-Search"); tap("search-field")
-        element("search-field").typeText("bunny")
+        // Search only looks through imported songs, so this one comes from the library.
+        tap("tab-Library"); reveal("category-Songs")
         tap("track-yt-aqz-KE-bpKQ")
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
         shot("player-youtube", after: 10)
