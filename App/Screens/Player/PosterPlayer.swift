@@ -168,6 +168,8 @@ struct PlayerMenu: View {
         let name = Text(title).type(14, .semibold, em: -0.03).shadow(color: .black.opacity(0.4), radius: 6)
         return Button { Haptic.tap(); action() } label: {
             HStack(spacing: 14) { if low { disc; name } else { name; disc } }.foregroundStyle(.white)
+                // Else a touch between the name and the icon closes the menu.
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressBounce(scale: 0.9))
         .accessibilityAddTraits(lit ? .isSelected : [])
