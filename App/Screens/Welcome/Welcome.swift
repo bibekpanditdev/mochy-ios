@@ -82,7 +82,7 @@ struct Welcome: View {
 
     private func go(_ new: Step, forward: Bool = true) {
         self.forward = forward
-        withAnimation(still ? .easeInOut(duration: 0.2) : Motion.spring(0.9, 200)) { step = new }
+        withAnimation(still ? .easeInOut(duration: 0.2) : Motion.ease(0.44)) { step = new }
     }
 
     /// The curtain covers the first page, and the next one stands behind it when it leaves.
@@ -172,7 +172,7 @@ private struct PoppingGirl: View {
         Image(name).resizable().scaledToFit().frame(width: width, height: width * 459 / 480)
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.66), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .offset(y: up || still ? 0 : 34).opacity(up ? 1 : 0)
-            .onAppear { withAnimation(Motion.rise(0.64).delay(0.15)) { up = true } }
+            .onAppear { withAnimation(Motion.ease(0.64).delay(0.15)) { up = true } }
             .accessibilityHidden(true)
     }
 }
@@ -293,13 +293,13 @@ private struct TermsPage: View {
             .padding(.top, 28)
         }
         .padding(.horizontal, 28)
-        .animation(.easeOut(duration: 0.32), value: read)
+        .animation(.easeInOut(duration: 0.32), value: read)
     }
 
     private var agreement: some View {
         VStack(spacing: 10) {
             if read {
-                Button { Haptic.tick(); withAnimation(Motion.spring(0.5, 520)) { agreed.toggle() } } label: {
+                Button { Haptic.tick(); withAnimation(Motion.ease(0.28)) { agreed.toggle() } } label: {
                     HStack(spacing: 12) {
                         Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1.6).background(Circle().fill(.white.opacity(agreed ? 1 : 0)))
                             .overlay { Ic("check", 16).foregroundStyle(.black).scaleEffect(agreed ? 1 : 0.4).opacity(agreed ? 1 : 0) }.frame(width: 24, height: 24)
@@ -555,7 +555,7 @@ private struct CardPage: View {
         .frame(width: screen.size.width, height: screen.size.height - screen.top)
         .contentShape(Rectangle())
         .gesture(DragGesture().onChanged { tilt = CGSize(width: min(max($0.translation.width * 0.12, -35), 35), height: min(max($0.translation.height * 0.12, -35), 35)) }
-            .onEnded { _ in withAnimation(Motion.spring(0.45, 200)) { tilt = .zero } })
+            .onEnded { _ in withAnimation(Motion.ease(0.44)) { tilt = .zero } })
         .task {
             start = Date()
             frames.start()

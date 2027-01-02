@@ -19,7 +19,7 @@ private struct Digits: View {
         Text(text).font(.custom(Inter.extrabold.rawValue, fixedSize: size)).tracking(size * -0.04).monospacedDigit()
             .foregroundStyle(.white.opacity(soft ? 0.55 : 1))
             .contentTransition(.numericText())
-            .animation(Motion.spring(0.85, 260), value: text)
+            .animation(Motion.ease(0.39), value: text)
             .lineLimit(1).fixedSize()
             // Large digits stand close together.
             .frame(height: size * 0.86)
@@ -250,7 +250,7 @@ private struct BedsideLyrics: View {
                 }
             }
             .padding(.leading, 22).padding(.trailing, 34)
-            .animation(Motion.spring(0.9, 160), value: at)
+            .animation(Motion.ease(0.5), value: at)
         } else {
             Text("No lyrics for this song").type(16, .semibold).foregroundStyle(.white.opacity(0.55))
         }

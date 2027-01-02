@@ -9,7 +9,7 @@ struct TutorialPage: View {
     var body: some View {
         TutorialLesson(lesson: lesson) {
             guard lesson < 2 else { return next() }
-            withAnimation(still ? .easeInOut(duration: 0.2) : Motion.spring(0.9, 200)) { lesson += 1 }
+            withAnimation(still ? .easeInOut(duration: 0.2) : Motion.ease(0.44)) { lesson += 1 }
         }
         .id(lesson)
         .transition(.page(forward: true))
@@ -98,7 +98,7 @@ private struct TutorialLesson: View {
         func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         if done == 0 {
             await wait(0.42)
-            withAnimation(Motion.rise(0.56)) { risen = true }
+            withAnimation(Motion.ease(0.56)) { risen = true }
         } else {
             await wait(task == nil ? 0.9 : task == .openLyrics ? 1 : 0.5)
         }
@@ -107,7 +107,7 @@ private struct TutorialLesson: View {
         await wait(2)
         guard !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.42)) { noted = false }
-        withAnimation(Motion.rise(0.72)) { camera = TutorialTask.camera(lesson, task) }
+        withAnimation(Motion.ease(0.72)) { camera = TutorialTask.camera(lesson, task) }
     }
 
     // MARK: The phone
@@ -339,7 +339,7 @@ private struct TutorialPlayer: View {
     }
 
     private func swiped() {
-        guard abs(drag) > w * 0.22 else { return withAnimation(Motion.spring(0.8, 420)) { drag = 0 } }
+        guard abs(drag) > w * 0.22 else { return withAnimation(Motion.ease(0.31)) { drag = 0 } }
         let way: CGFloat = drag < 0 ? -1 : 1
         withAnimation(.easeInOut(duration: 0.24)) { drag = way * (w + 24) } completion: {
             // The next cover now stands where this one was, so the jump can't be seen.
@@ -371,7 +371,7 @@ private struct TutorialPlayer: View {
         }
         .padding(.horizontal, Theme.playerInset)
         .frame(width: w, height: 54)
-        .animation(.easeOut(duration: 0.32), value: index)
+        .animation(.easeInOut(duration: 0.32), value: index)
         .offset(y: rowMiddle - 27)
     }
 
@@ -416,7 +416,7 @@ private struct TutorialPlayer: View {
                 }
                 .onEnded { _ in
                     held = nil
-                    if (opens ? lyrics > 0.3 : lyrics < 0.7) { turnLyrics(opens, 0.32) } else { withAnimation(Motion.spring(0.9, 420)) { lyrics = opens ? 0 : 1 } }
+                    if (opens ? lyrics > 0.3 : lyrics < 0.7) { turnLyrics(opens, 0.32) } else { withAnimation(Motion.ease(0.31)) { lyrics = opens ? 0 : 1 } }
                 })
             .overlay { if opens { HintDot(move: .up, scale: hint) } }
             .offset(y: top)
@@ -458,9 +458,9 @@ private struct TutorialPlayer: View {
     /// Mochy's four actions flying out of the chevron.
     private var quickMenu: some View {
         ZStack(alignment: .bottomTrailing) {
-            Color.black.opacity(menu ? 0.72 : 0).animation(Motion.rise(menu ? 0.35 : 0.26), value: menu)
+            Color.black.opacity(menu ? 0.72 : 0).animation(Motion.ease(menu ? 0.35 : 0.26), value: menu)
             VStack(alignment: .trailing, spacing: 16) {
-                Button { if task == .other { Haptic.tap(); menu = false; withAnimation(.timingCurve(0.57, 0.53, 0, 1, duration: 0.44)) { sheet = true }; passed() } } label: { action(0, "Other menu", "more_horiz") }
+                Button { if task == .other { Haptic.tap(); menu = false; withAnimation(Motion.ease(0.44)) { sheet = true }; passed() } } label: { action(0, "Other menu", "more_horiz") }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine).accessibilityLabel("Other menu").accessibilityIdentifier("tutorial-other")
                     .accessibilityHidden(task != .other || !menu)
@@ -471,7 +471,7 @@ private struct TutorialPlayer: View {
             .padding(.trailing, Theme.playerInset).padding(.bottom, h - rowMiddle + 17 + 14)
             Image(systemName: "chevron.up").font(.system(size: 14, weight: .bold)).modifier(Disc(fill: 0.32))
                 .rotationEffect(.degrees(menu ? 180 : 0)).scaleEffect(menu ? 0.86 : 1).opacity(menu ? 1 : 0)
-                .animation(Motion.rise(0.35), value: menu)
+                .animation(Motion.ease(0.35), value: menu)
                 .padding(.trailing, Theme.playerInset).padding(.bottom, h - rowMiddle - 17)
                 .accessibilityHidden(true)
         }
@@ -486,7 +486,7 @@ private struct TutorialPlayer: View {
         }
         .contentShape(Rectangle())
         .scaleEffect(menu ? 1 : 0.7).offset(y: menu ? 0 : 20).opacity(menu ? 1 : 0)
-        .animation(menu ? Motion.spring(0.54, 320).delay(Double(3 - order) * 0.04) : .easeInOut(duration: 0.18).delay(Double(order) * 0.025), value: menu)
+        .animation(menu ? Motion.ease(0.35).delay(Double(3 - order) * 0.04) : .easeInOut(duration: 0.18).delay(Double(order) * 0.025), value: menu)
     }
 
     private var options: some View {
@@ -550,10 +550,10 @@ private struct TutorialDeck: View {
     }
 
     private func flip() {
-        guard abs(drag) >= 24 else { return withAnimation(Motion.spring(0.8, 420)) { drag = 0 } }
+        guard abs(drag) >= 24 else { return withAnimation(Motion.ease(0.31)) { drag = 0 } }
         withAnimation(.easeInOut(duration: 0.2)) { drag = (drag < 0 ? -1 : 1) * Self.height * 1.4 } completion: {
             songInFront.toggle(); rise = 0; drag = 0
-            withAnimation(Motion.spring(0.75, 380)) { rise = 1 } completion: { flipped() }
+            withAnimation(Motion.ease(0.32)) { rise = 1 } completion: { flipped() }
         }
     }
 
@@ -591,7 +591,7 @@ private struct TutorialEditor: View {
             card(TutorialPlayer(task: nil, hint: hint, record: true), scale).offset(x: w * scale + 18, y: up)
                 .accessibilityElement(children: .ignore).accessibilityHidden(true)
             card(TutorialPlayer(task: task, hint: hint) {
-                withAnimation(Motion.spring(0.88, 210)) { open = true }
+                withAnimation(Motion.ease(0.43)) { open = true }
                 passed()
             }, scale).offset(y: up)
             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.9), location: 64 / max(h - rest, 65)), .init(color: .black.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)

@@ -49,7 +49,7 @@ struct StylesPicker: View {
             let now: PlayerStyle = player.isYouTube && style != .video ? .flagship : style
             column = columns.firstIndex { $0.contains(now) } ?? 0
             rows[column] = columns[column].firstIndex(of: now) ?? 0
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.spring(0.9, 220)) { open = 1 }
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.ease(0.42)) { open = 1 }
         }
     }
 
@@ -119,7 +119,7 @@ struct StylesPicker: View {
                 let side: CGFloat = sideways ? screen.size.width : screen.size.height, reach: CGFloat = side * 0.29
                 let by = flick < -reach ? 1 : flick > reach ? -1 : 0
                 axis = nil
-                withAnimation(Motion.spring(0.86, 260)) {
+                withAnimation(Motion.ease(0.39)) {
                     drag = .zero
                     if by != 0 { if sideways { move(by) } else { rows[column] = min(max(rows[column] + by, 0), columns[column].count - 1) } }
                 }
@@ -169,7 +169,7 @@ struct StylesPicker: View {
     }
 
     private func segment(_ icon: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptic.tick(); withAnimation(Motion.spring(0.86, 300)) { action() } } label: {
+        Button { Haptic.tick(); withAnimation(Motion.ease(0.36)) { action() } } label: {
             Ic(icon, 16).foregroundStyle(.white.opacity(on ? 1 : 0.52)).frame(width: 36, height: 28)
                 .background(.white.opacity(on ? 0.18 : 0), in: Capsule())
                 .contentShape(Capsule())
@@ -229,7 +229,7 @@ struct StylesPicker: View {
     private func close(then: (() -> Void)? = nil) {
         lock = false
         let now: PlayerStyle = player.isYouTube && style != .video ? .flagship : style
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.spring(0.95, 260)) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.ease(0.39)) {
             column = columns.firstIndex { $0.contains(now) } ?? 0
             rows[column] = columns[column].firstIndex(of: now) ?? 0
             open = 0

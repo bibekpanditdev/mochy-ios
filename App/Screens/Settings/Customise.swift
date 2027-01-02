@@ -234,9 +234,9 @@ private struct Highlight: ViewModifier {
                 guard let row = router.highlight, holds(row) else { return }
                 try? await Task.sleep(for: .seconds(0.7))
                 router.highlight = nil
-                withAnimation(.easeOut(duration: 0.22)) { lit = true }
+                withAnimation(.easeInOut(duration: 0.22)) { lit = true }
                 try? await Task.sleep(for: .seconds(0.4))
-                withAnimation(.easeOut(duration: 0.9)) { lit = false }
+                withAnimation(.easeInOut(duration: 0.9)) { lit = false }
             }
     }
 }
@@ -350,7 +350,7 @@ private struct MiniSegments: View {
             }
         }
         .padding(2).background(Kit.card, in: Capsule())
-        .animation(Motion.spring(0.82, 520), value: selected)
+        .animation(Motion.ease(0.28), value: selected)
     }
 }
 
@@ -914,7 +914,7 @@ private struct SwipePreview: View {
                     .padding(.horizontal, 6)
                 }
         } animation: { step in
-            switch step { case .rest: .easeInOut(duration: 1.1); case .open: Motion.spring(0.82, 380).delay(0.2); case .full: .easeInOut(duration: 0.56).delay(1.1); case .back: Motion.spring(0.86, 380).delay(0.6) }
+            switch step { case .rest: .easeInOut(duration: 1.1); case .open: Motion.ease(0.32).delay(0.2); case .full: .easeInOut(duration: 0.56).delay(1.1); case .back: Motion.ease(0.32).delay(0.6) }
         }
         .frame(height: 60).frame(maxWidth: .infinity).clipped().padding(.horizontal, -20)
         .allowsHitTesting(false).accessibilityHidden(true)
@@ -1120,7 +1120,7 @@ private struct SlidePreview: View {
             .overlay {
                 PhaseAnimator([false, true]) { far in
                     Circle().fill(.white).frame(width: 26, height: 26).frame(maxWidth: .infinity, alignment: far ? .trailing : .leading)
-                } animation: { _ in Motion.spring(0.62, 200).delay(0.65) }
+                } animation: { _ in Motion.ease(0.44).delay(0.65) }
             }
             .padding(.horizontal, 10).frame(maxHeight: .infinity).offset(y: -14)
     }
@@ -1145,7 +1145,7 @@ private struct PagePreview: View {
                 if step == .pulled { Circle().fill(.white.opacity(0.55)).frame(width: 14, height: 14).offset(x: 88, y: 54) }
             }
         } animation: { step in
-            switch step { case .card: Motion.spring(0.98, 260).delay(0.3); case .open: .easeInOut(duration: 0.6).delay(0.9); case .pulled: .easeInOut(duration: 1).delay(0.6) }
+            switch step { case .card: Motion.ease(0.39).delay(0.3); case .open: .easeInOut(duration: 0.6).delay(0.9); case .pulled: .easeInOut(duration: 1).delay(0.6) }
         }
     }
 }
@@ -1197,7 +1197,7 @@ private struct LyricsPreview: View {
                     .scaleEffect(style == "Style 1" && i == now ? 1.04 : 1, anchor: i == 2 ? .trailing : .leading)
                 }
             }
-            .animation(Motion.spring(1, 200), value: now)
+            .animation(Motion.ease(0.44), value: now)
             .padding(12).offset(y: CGFloat(now) * -22 + 14)
         }
     }

@@ -278,7 +278,7 @@ private struct SongFolder: FileDocument {
     }
 }
 
-/// A thick pill whose white part grows with the finger and springs onto the nearest step. Source: StorageParts.kt.
+/// A thick pill whose white part grows with the finger and eases onto the nearest step. Source: StorageParts.kt.
 private struct StepSlider: View {
     let steps: [Double]
     let value: Double
@@ -306,8 +306,8 @@ private struct StepSlider: View {
             .contentShape(Rectangle())
             .onSlide { x in held = ((x - pill / 2) / room).clamped; choose(held! * last) } ended: { held = nil }
             .gesture(SpatialTapGesture().onEnded { choose((($0.location.x - pill / 2) / room).clamped * last) })
-            .animation(Motion.spring(0.8, 420), value: index)
-            .animation(Motion.spring(0.8, 420), value: held == nil)
+            .animation(Motion.ease(0.31), value: index)
+            .animation(Motion.ease(0.31), value: held == nil)
         }
         .frame(height: pill + 8)
         .accessibilityElement()

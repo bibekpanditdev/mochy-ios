@@ -325,7 +325,7 @@ struct LabSegments: View {
         }
         .padding(4).frame(height: height)
         .background(Lab.card, in: Capsule()).overlay(Capsule().strokeBorder(Lab.line, lineWidth: 1))
-        .animation(Motion.spring(0.82, 520), value: selected)
+        .animation(Motion.ease(0.28), value: selected)
     }
 }
 

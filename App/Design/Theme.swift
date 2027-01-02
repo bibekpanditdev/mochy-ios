@@ -48,20 +48,15 @@ enum Theme {
 }
 
 enum Motion {
-    /// A Compose spring: damping ratio and stiffness.
-    static func spring(_ damping: Double, _ stiffness: Double) -> Animation {
-        paced(.spring(response: 2 * .pi / stiffness.squareRoot(), dampingFraction: damping))
-    }
-    /// Fast at first, then a long way to rest.
-    static func rise(_ seconds: Double) -> Animation { paced(.timingCurve(0.22, 1, 0.36, 1, duration: seconds)) }
+    /// Eases in and out without going past its end, like every move in the app.
+    static func ease(_ seconds: Double) -> Animation { paced(MotionCurve.ease(seconds).animation) }
     static var sheet: Animation { curve(.sheets) }
     static var player: Animation { curve(.player) }
     static var bars: Animation { curve(.bars) }
-    static var letGo: Animation { MotionGroup.taps.preset == nil ? spring(0.38, 520) : curve(.taps) }
+    static var letGo: Animation { curve(.taps) }
     static var tabs: Animation { curve(.tabs) }
     static var fade: Animation { curve(.fades) }
     static var pageOpen: Animation { curve(.pages) }
-    static var pageClose: Animation { MotionGroup.pages.preset == nil ? spring(0.98, 260) : curve(.pages) }
 
     private static func curve(_ group: MotionGroup) -> Animation { paced((group.preset?.curve ?? group.normal).animation) }
 
@@ -78,6 +73,9 @@ struct MotionCurve: Equatable {
     /// A spring with this much bounce, or a cubic curve when nil.
     var bounce: Double?
     var points: [Double] = []
+
+    /// A quick start and a soft landing.
+    static func ease(_ seconds: Double) -> MotionCurve { MotionCurve(seconds: seconds, points: [0.4, 0, 0.2, 1]) }
 
     var animation: Animation {
         if let bounce { return .spring(duration: seconds, bounce: bounce) }
@@ -98,13 +96,13 @@ enum MotionGroup: String, CaseIterable, Identifiable {
 
     var normal: MotionCurve {
         switch self {
-        case .sheets: MotionCurve(seconds: 0.42, bounce: 0.05)
-        case .player: MotionCurve(seconds: 0.46, bounce: 0)
-        case .pages: MotionCurve(seconds: 0.41, bounce: 0.08)
-        case .bars: MotionCurve(seconds: 0.38, bounce: 0.05)
-        case .tabs: MotionCurve(seconds: 0.40, bounce: 0.08)
-        case .taps: MotionCurve(seconds: 0.28, bounce: 0.62)
-        case .fades: MotionCurve(seconds: 0.35, points: [0.3, 0.7, 0.1, 1])
+        case .sheets: .ease(0.32)
+        case .player: .ease(0.4)
+        case .pages: .ease(0.3)
+        case .bars: .ease(0.26)
+        case .tabs: .ease(0.26)
+        case .taps: .ease(0.18)
+        case .fades: .ease(0.2)
         }
     }
 
@@ -155,9 +153,9 @@ extension View {
         modifier(MochyType(size: size, weight: weight, em: em))
     }
 
-    /// Room for the floating bars at the end of a scrolling page.
-    func clearsBars() -> some View {
-        contentMargins(.bottom, Theme.barsInset, for: .scrollContent)
+    /// Room for the floating bars at the end of a scrolling page, or for the keyboard over them.
+    func clearsBars(keyboard: CGFloat = 0) -> some View {
+        contentMargins(.bottom, max(Theme.barsInset, keyboard + 16), for: .scrollContent)
             .scrollIndicators(.hidden)
     }
 }

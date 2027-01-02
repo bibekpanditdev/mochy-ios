@@ -154,7 +154,7 @@ struct PosterRing: View {
 
     private func move(out open: Bool) {
         retreat?.cancel()
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : open ? Motion.spring(0.7, 340) : Motion.spring(0.9, 170)) { out = open ? 1 : 0 }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : open ? Motion.ease(0.34) : Motion.ease(0.48)) { out = open ? 1 : 0 }
     }
 
     /// Shows the full bar for a while.

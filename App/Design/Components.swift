@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Shrinks under the finger and springs back, like Mochy's pressBounce.
+/// Shrinks under the finger and eases back.
 struct PressBounce: ButtonStyle {
     var scale: CGFloat = 0.92
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(configuration.isPressed ? Motion.spring(1, 1600) : Motion.letGo,
+            .animation(configuration.isPressed ? Motion.ease(0.12) : Motion.letGo,
                        value: configuration.isPressed)
     }
 }
@@ -84,7 +84,7 @@ struct PlayPill: View {
                   icon: playing ? "pause.fill" : nil,
                   glyph: playing ? nil : "playGlyph",
                   action: action)
-            .animation(Motion.spring(0.75, 520), value: playing)
+            .animation(Motion.ease(0.28), value: playing)
     }
 }
 

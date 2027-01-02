@@ -85,7 +85,7 @@ struct SongSwipe: ViewModifier {
                 capsule(SwipeAction(.swipeLeft), full ? max(-x - 10, Self.button) : min(Self.button, max(-x - 10, 0)))
             }
         }
-        .animation(Motion.spring(0.8, 420), value: full)
+        .animation(Motion.ease(0.31), value: full)
     }
 
     private func capsule(_ action: SwipeAction, _ width: CGFloat) -> some View {
@@ -98,7 +98,7 @@ struct SongSwipe: ViewModifier {
     }
 
     private func run(_ action: SwipeAction) {
-        withAnimation(Motion.spring(0.86, 380)) { x = 0; full = false }
+        withAnimation(Motion.ease(0.32)) { x = 0; full = false }
         action.run(track, library, player, router)
     }
 
@@ -111,7 +111,7 @@ struct SongSwipe: ViewModifier {
     private func end(_ speed: CGFloat) {
         if full { return run(SwipeAction(x > 0 ? .swipeRight : .swipeLeft)) }
         let aim = x + speed * 0.12
-        withAnimation(Motion.spring(0.82, 380)) { x = aim > 60 ? Self.open : aim < -40 ? -(Self.button + 14) : 0 }
+        withAnimation(Motion.ease(0.32)) { x = aim > 60 ? Self.open : aim < -40 ? -(Self.button + 14) : 0 }
     }
 }
 

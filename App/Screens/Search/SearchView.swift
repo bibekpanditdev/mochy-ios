@@ -42,6 +42,8 @@ final class SearchModel {
     private(set) var history: [String] = UserDefaults.standard.stringArray(forKey: "searchHistory") ?? []
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var lookup: Task<Void, Never>?
+    /// `found` still belongs to the text before this one.
+    @ObservationIgnored private var stale = false
 
     init(online: Bool) { self.online = online }
 
@@ -56,36 +58,34 @@ final class SearchModel {
             return
         }
         looking = true
+        stale = true
         lookup = Task {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            async let monochrome = try? Monochrome.songs(query)
-            async let tube = try? YouTubeMusic.songs(query)
-            async let jioSaavn = try? JioSaavn.songs(query)
-            async let navidrome = try? Navidrome.songs(query)
-            async let ytArtists = try? YouTubeMusic.artists(query)
-            async let ytAlbums = try? YouTubeMusic.albums(query)
-            async let ytPlaylists = try? YouTubeMusic.playlists(query)
-            async let custom = CustomModules.shared.search(query)
-            async let songs = try? Audius.songs(query)
-            async let artists = try? Audius.artists(query)
-            async let playlists = try? Audius.playlists(query)
-            let answer = Found(
-                monochrome: await monochrome ?? [],
-                tube: await tube ?? [],
-                jioSaavn: await jioSaavn ?? [],
-                navidrome: await navidrome ?? [],
-                songs: await songs ?? [],
-                modules: await custom,
-                ytArtists: await ytArtists ?? [],
-                ytAlbums: await ytAlbums ?? [],
-                ytPlaylists: await ytPlaylists ?? [],
-                artists: await artists ?? [],
-                playlists: await playlists ?? []
-            )
+            async let monochrome: Void = ask(\.monochrome) { try await Monochrome.songs(query) }
+            async let tube: Void = ask(\.tube) { try await YouTubeMusic.songs(query) }
+            async let jioSaavn: Void = ask(\.jioSaavn) { try await JioSaavn.songs(query) }
+            async let navidrome: Void = ask(\.navidrome) { try await Navidrome.songs(query) }
+            async let ytArtists: Void = ask(\.ytArtists) { try await YouTubeMusic.artists(query) }
+            async let ytAlbums: Void = ask(\.ytAlbums) { try await YouTubeMusic.albums(query) }
+            async let ytPlaylists: Void = ask(\.ytPlaylists) { try await YouTubeMusic.playlists(query) }
+            async let modules: Void = ask(\.modules) { await CustomModules.shared.search(query) }
+            async let songs: Void = ask(\.songs) { try await Audius.songs(query) }
+            async let artists: Void = ask(\.artists) { try await Audius.artists(query) }
+            async let playlists: Void = ask(\.playlists) { try await Audius.playlists(query) }
+            _ = await (monochrome, tube, jioSaavn, navidrome, ytArtists, ytAlbums, ytPlaylists, modules, songs, artists, playlists)
             guard !Task.isCancelled else { return }
-            found = answer
+            if stale { found = Found(); stale = false }
             looking = false
+        }
+    }
+
+    /// Shows what one source has as soon as it answers. The first answer takes the last search's results away.
+    func ask<T>(_ part: WritableKeyPath<Found, [T]>, _ search: @Sendable () async throws -> [T]) async {
+        guard let answer = try? await search(), !answer.isEmpty, !Task.isCancelled else { return }
+        withAnimation(Motion.fade) {
+            if stale { found = Found(); stale = false }
+            found[keyPath: part] = answer
         }
     }
 
@@ -124,6 +124,15 @@ struct SearchView: View {
     @Environment(Router.self) private var router
     @FocusState private var focused: Bool
     @State private var filter = Filter.all
+    /// What the library has for the text. Kept, so that an online answer doesn't look through every song again.
+    @State private var mine = Mine()
+
+    private struct Mine {
+        var songs: [Track] = []
+        var artists: [Artist] = []
+        var albums: [Album] = []
+        var playlists: [Playlist] = []
+    }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", songs = "Songs", artists = "Artists", albums = "Albums", playlists = "Playlists", youTube = "YouTube"
@@ -145,6 +154,22 @@ struct SearchView: View {
             }
         }
         .onChange(of: router.focusSearch) { focused = true }
+        // Else the keyboard comes back with this page.
+        .onChange(of: router.path(.search).wrappedValue.count) { focused = false }
+        .onChange(of: model.text, initial: true) { lookThroughLibrary() }
+        .onChange(of: library.tracks) { lookThroughLibrary() }
+        .onChange(of: library.playlists) { lookThroughLibrary() }
+    }
+
+    private func lookThroughLibrary() {
+        let text = model.text
+        guard !text.isEmpty else { mine = Mine(); return }
+        func imported(_ track: Track) -> Bool { track.source == .file || track.source == .demo }
+        // "Your files" only includes imported/local library files so playing an online result (which calls library.recordPlay) never yanks it to Top Result and shuffles the list.
+        mine = Mine(songs: library.search(text).filter(imported),
+                    artists: library.artists.filter { $0.name.localizedStandardContains(text) && $0.tracks.contains(where: imported) },
+                    albums: library.albums.filter { "\($0.title) \($0.artist)".localizedStandardContains(text) && $0.tracks.contains(where: imported) },
+                    playlists: library.playlists.filter { $0.name.localizedStandardContains(text) })
     }
 
     // MARK: Before a search
@@ -196,9 +221,7 @@ struct SearchView: View {
     // MARK: Results
 
     @ViewBuilder private var results: some View {
-        // "Your files" only includes imported/local library files so playing an online result (which calls library.recordPlay) never yanks it to Top Result and shuffles the list.
-        let mine = library.search(model.text).filter { $0.source == .file || $0.source == .demo }
-        let known = Set(mine.map(\.id))
+        let known = Set(mine.songs.map(\.id))
         // The order of the sources on Audio Quality.
         let order = Prefs.shared.list(.sourceOrder), official = !Prefs.shared.on(.innerTube)
         // Until Monochrome has a live session or custom server, keep immediately-playable sources ahead of it in Search.
@@ -212,7 +235,7 @@ struct SearchView: View {
         }()
         let orderedSongs = places.flatMap { name -> [Track] in
             switch name {
-            case "Your files": return mine
+            case "Your files": return mine.songs
             case "Monochrome": return model.found.monochrome.filter { !known.contains($0.id) }
             case "JioSaavn": return model.found.jioSaavn.filter { !known.contains($0.id) }
             case "Navidrome": return model.found.navidrome.filter { !known.contains($0.id) }
@@ -224,28 +247,22 @@ struct SearchView: View {
         let seenOrdered = Set(orderedSongs.map(\.id))
         let songs = orderedSongs + model.found.modules.filter { !known.contains($0.id) && !seenOrdered.contains($0.id) }
         let ytArtistNames = Set(model.found.ytArtists.map { $0.name.lowercased() })
-        let artists = library.artists.filter {
-            $0.name.localizedStandardContains(model.text)
-                && $0.tracks.contains { $0.source == .file || $0.source == .demo }
-                && !ytArtistNames.contains($0.name.lowercased())
-        }
-        let albums = library.albums.filter {
-            "\($0.title) \($0.artist)".localizedStandardContains(model.text)
-                && $0.tracks.contains { $0.source == .file || $0.source == .demo }
-        }
-        let playlists = library.playlists.filter { $0.name.localizedStandardContains(model.text) }
+        let artists = mine.artists.filter { !ytArtistNames.contains($0.name.lowercased()) }
+        let albums = mine.albums, playlists = mine.playlists
+        // The large card would fill all the room above the keyboard, so the songs start right away while typing.
+        let card = filter == .all && !focused
 
         chips
         if official, order.first == "YouTube", shows(.youTube) {
             header("YouTube", rule: false)
             youTube
         }
-        if filter == .all, let top = songs.first {
+        if card, let top = songs.first {
             header("Top Results", rule: false)
             TopResult(track: top) { focused = false; player.playSong(top) }
         }
-        if shows(.songs), songs.count > (filter == .all ? 1 : 0) {
-            header("Songs", rule: filter == .all)
+        if shows(.songs), songs.count > (card ? 1 : 0) {
+            header("Songs", rule: card)
             rows(filter == .all ? Array(songs.prefix(6)) : songs, title: "Search")
         }
         if shows(.songs), songs.isEmpty, model.looking {

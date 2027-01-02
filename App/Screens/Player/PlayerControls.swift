@@ -34,7 +34,7 @@ struct LikeButton: View {
                 .frame(width: 34, height: 34)
                 .background(.white.opacity(liked ? 0.38 : 0.22), in: Circle())
                 .scaleEffect(liked ? 1 : 0.98)
-                .animation(Motion.spring(0.4, 420), value: liked)
+                .animation(Motion.ease(0.31), value: liked)
         }
         .buttonStyle(PressBounce(scale: 0.86))
         .accessibilityLabel(liked ? "Unlike" : "Like")
@@ -59,7 +59,7 @@ struct PlayPauseGlyph: View {
             .scaleEffect(playing ? 1 : 0.5).opacity(playing ? 1 : 0)
         }
         .foregroundStyle(.white)
-        .animation(Motion.spring(0.5, 420), value: playing)
+        .animation(Motion.ease(0.22), value: playing)
     }
 }
 
@@ -85,7 +85,7 @@ struct SkipGlyph: View {
         .onChange(of: trigger) {
             t = 0
             // The end of the move looks the same as its start, so going back to 0 can't be seen.
-            withAnimation(Motion.spring(0.6, 320)) { t = 1 } completion: { t = 0 }
+            withAnimation(Motion.ease(0.35)) { t = 1 } completion: { t = 0 }
         }
     }
 }
@@ -137,7 +137,7 @@ struct BoostBadge: View {
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
-        .animation(Motion.spring(0.7, 420), value: player.boost)
+        .animation(Motion.ease(0.31), value: player.boost)
     }
 }
 
@@ -158,7 +158,7 @@ struct HoldButton<Label: View>: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .scaleEffect(pressing ? 0.88 : 1)
-            .animation(Motion.spring(0.5, 520), value: pressing)
+            .animation(Motion.ease(0.28), value: pressing)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($pressing) { _, state, _ in state = true }
                 .onEnded { value in
@@ -212,15 +212,15 @@ struct SeekBar: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         let x = value.location.x
-                        if held == nil { withAnimation(Motion.spring(0.72, 520)) { held = min(max(x / w, 0), 1) } }
+                        if held == nil { withAnimation(Motion.ease(0.28)) { held = min(max(x / w, 0), 1) } }
                         held = min(max(x / w, 0), 1)
                         let over = x < 0 ? x : max(x - w, 0)
                         stretch = (over < 0 ? -26 : 26) * (1 - exp(-abs(over) / 120))
                     }
                     .onEnded { _ in
                         if let held { player.seek(to: TimeInterval(held) * length) }
-                        withAnimation(Motion.spring(0.72, 520)) { held = nil }
-                        withAnimation(Motion.spring(0.45, 420)) { stretch = 0 }
+                        withAnimation(Motion.ease(0.28)) { held = nil }
+                        withAnimation(Motion.ease(0.31)) { stretch = 0 }
                     })
             }
             .frame(height: 28)
@@ -278,12 +278,12 @@ struct CardDeck: View {
                     front = front == .lyrics ? .queue : .lyrics
                     Haptic.tick()
                 }
-                withAnimation(Motion.spring(0.78, 340)) { flip = front == .lyrics ? 0 : 1 }
+                withAnimation(Motion.ease(0.34)) { flip = front == .lyrics ? 0 : 1 }
             })
         .onChange(of: page, initial: true) {
             guard let page else { return }
             front = page == .lyrics ? .queue : .lyrics
-            withAnimation(Motion.spring(0.78, 340)) { flip = front == .lyrics ? 0 : 1 }
+            withAnimation(Motion.ease(0.34)) { flip = front == .lyrics ? 0 : 1 }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(front == .lyrics ? "Lyrics" : "Queue")

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TabBar: View {
     @Environment(Router.self) private var router
-    /// The two ends of the lit pill, which move on different springs so it stretches as it travels.
+    /// The two ends of the lit pill, which move at different speeds so it stretches as it travels.
     @State private var left: CGFloat = 0
     @State private var right: CGFloat = 1
     @State private var lifted = false
@@ -47,7 +47,7 @@ struct TabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressBounce(scale: 0.85))
-        .animation(.easeOut(duration: 0.2), value: lit)
+        .animation(.easeInOut(duration: 0.2), value: lit)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(tab == router.tab ? .isSelected : [])
         .accessibilityIdentifier("tab-\(tab.label)")
@@ -61,7 +61,7 @@ struct TabBar: View {
     }
 
     private func move(to place: CGFloat) {
-        let quick = Motion.spring(0.93, 560), slow = Motion.spring(0.95, 270)
+        let quick = Motion.ease(0.27), slow = Motion.ease(0.38)
         let forward = place > left
         withAnimation(forward ? slow : quick) { left = place }
         withAnimation(forward ? quick : slow) { right = place + 1 }
@@ -70,7 +70,7 @@ struct TabBar: View {
     private func drag(_ step: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { value in
-                if !lifted { withAnimation(Motion.spring(0.74, 420)) { lifted = true } }
+                if !lifted { withAnimation(Motion.ease(0.31)) { lifted = true } }
                 let place = min(max((value.location.x - 8) / step - 0.5, 0), 3)
                 left = place
                 right = place + 1
@@ -78,7 +78,7 @@ struct TabBar: View {
                 if tab != hovered { hovered = tab; Haptic.tick() }
             }
             .onEnded { _ in
-                withAnimation(Motion.spring(0.88, 260)) { lifted = false }
+                withAnimation(Motion.ease(0.39)) { lifted = false }
                 if let hovered {
                     move(to: CGFloat(hovered.rawValue))
                     if hovered != router.tab { router.tab = hovered }

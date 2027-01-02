@@ -25,6 +25,23 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.playlist(playlist.id)?.trackIDs, ["b"])
     }
 
+    func testSearchShowsEachSourceAsItAnswers() async {
+        let model = SearchModel(online: true), a = song("a"), b = song("b")
+        model.text = "ab"
+        await model.ask(\.tube) { [a] }
+        XCTAssertEqual(model.found.tube.map(\.id), ["a"])
+        XCTAssertTrue(model.looking, "The other sources are still out")
+        await model.ask(\.songs) { throw URLError(.timedOut) }
+        model.text = "abc"
+        XCTAssertEqual(model.found.tube.map(\.id), ["a"], "The last results stay until there are new ones")
+        await model.ask(\.songs) { [b] }
+        XCTAssertEqual(model.found.songs.map(\.id), ["b"])
+        XCTAssertTrue(model.found.tube.isEmpty, "Results of two searches don't mix")
+        model.text = ""
+        XCTAssertTrue(model.found.songs.isEmpty)
+        XCTAssertFalse(model.looking)
+    }
+
     func testFindsSongsByTheirLyrics() {
         let library = Library(inMemory: true)
         let named = Track(id: "1", title: "Paper boats", artist: "A", duration: 1, source: .file, location: "1"), sings = Track(id: "2", title: "Harbour", artist: "B", duration: 1, source: .file, location: "2")

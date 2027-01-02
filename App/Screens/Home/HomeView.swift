@@ -460,7 +460,7 @@ struct HomeFeed {
 struct ProfileButton: View {
     @Environment(Router.self) private var router
     var body: some View {
-        Button { Haptic.tap(); withAnimation(Motion.spring(0.8, 420)) { router.account = true } } label: { Avatar(size: 36) }
+        Button { Haptic.tap(); withAnimation(Motion.ease(0.31)) { router.account = true } } label: { Avatar(size: 36) }
             .buttonStyle(PressBounce())
             .accessibilityLabel("Profile and settings")
             .accessibilityIdentifier("profile")

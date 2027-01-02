@@ -145,8 +145,7 @@ struct RandomPlays: View {
 
     private func covers(_ at: Double, _ date: Date, _ middle: CGPoint, _ unit: CGFloat) -> some View {
         let sinceWin = date.timeIntervalSince(reel.won)
-        let bounce: Double = exp(-5 * sinceWin) * cos(17 * sinceWin)
-        let pop: Double = sinceWin < 2 ? 1 + 0.1 * bounce : 1
+        let pop: Double = sinceWin < 0.5 ? 1 + 0.08 * pow(sin(.pi * sinceWin / 0.5), 2) : 1
         return ForEach(Array(reel.candidates.enumerated()), id: \.element.id) { index, song in
             let away = Reel.distance(index, at: at, of: reel.candidates.count)
             let near: Double = max(1 - abs(away), 0)
@@ -200,7 +199,7 @@ struct DiePill: View {
         }
         .buttonStyle(PressBounce())
         .disabled(spinning)
-        .animation(Motion.spring(0.75, 520), value: title)
+        .animation(Motion.ease(0.28), value: title)
     }
 
     private var die: some View {

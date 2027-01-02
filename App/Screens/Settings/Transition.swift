@@ -34,7 +34,7 @@ struct TransitionView: View {
         .animation(.easeInOut(duration: 0.3), value: mode == "Off")
     }
 
-    private func choose(_ mode: String) { withAnimation(Motion.spring(0.86, 360)) { prefs.set(.transition, mode) } }
+    private func choose(_ mode: String) { withAnimation(Motion.ease(0.33)) { prefs.set(.transition, mode) } }
 
     private func heading(_ text: String) -> some View {
         Text(text).type(17, .semibold, em: -0.012).foregroundStyle(.white.opacity(0.82)).fixedSize(horizontal: false, vertical: true)

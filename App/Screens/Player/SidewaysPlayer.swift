@@ -44,7 +44,7 @@ struct SidewaysPlayer: View {
             .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { shown.toggle() } }
             if lyrics { LyricsPane(track: track).frame(width: pane, height: tall) }
         }
-        .animation(Motion.spring(0.9, 220), value: lyrics)
+        .animation(Motion.ease(0.42), value: lyrics)
     }
 
     private var controls: some View {
@@ -127,7 +127,7 @@ private struct LyricsPane: View {
                         .padding(.vertical, 140).padding(.horizontal, 20)
                     }
                     .scrollIndicators(.hidden)
-                    .onChange(of: player.lyrics.current, initial: true) { _, id in withAnimation(Motion.spring(0.9, 160)) { reader.scrollTo(id, anchor: .center) } }
+                    .onChange(of: player.lyrics.current, initial: true) { _, id in withAnimation(Motion.ease(0.5)) { reader.scrollTo(id, anchor: .center) } }
                 }
             case .plain(let text): ScrollView { Text(text).type(16, .semibold).padding(20) }
             case .loading: ProgressView().tint(.white)

@@ -74,7 +74,7 @@ struct LockScreenPlayer: View {
                         Haptic.tap()
                         withAnimation(Motion.player) { router.lockScreen = false }
                     } else {
-                        withAnimation(Motion.spring(0.85, 360)) { dragY = 0 }
+                        withAnimation(Motion.ease(0.33)) { dragY = 0 }
                     }
                 }
         )
@@ -116,7 +116,7 @@ struct LockScreenPlayer: View {
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .scaleEffect(player.isPlaying ? 1.0 : 0.92)
             .shadow(color: .black.opacity(0.42), radius: 24, y: 12)
-            .animation(Motion.spring(0.8, 260), value: player.isPlaying)
+            .animation(Motion.ease(0.39), value: player.isPlaying)
     }
 
     private func turntableArt(_ track: Track) -> some View {
