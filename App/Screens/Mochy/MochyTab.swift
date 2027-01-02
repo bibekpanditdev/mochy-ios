@@ -22,7 +22,7 @@ struct MochyTab: View {
     @State private var held = true
     @State private var editing = false
     @State private var hello = Self.hellos[0]
-    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.44, dampingFraction: 0.42))) private var tilt = CGSize.zero
+    @GestureState(resetTransaction: Transaction(animation: Motion.ease(0.44))) private var tilt = CGSize.zero
     private let prefs = Prefs.shared
     private static let hellos = ["Hello again", "Hey", "Welcome back", "Good to see you"]
 
@@ -304,15 +304,15 @@ private struct ScratchCard: View {
         .accessibilityAction(.escape) { leave() }
         .accessibilityElement(children: .contain)
         .onAppear {
-            withAnimation(Motion.spring(0.88, 260)) { grown = 1 }
-            withAnimation(Motion.spring(0.82, 230).delay(0.11)) { angle = 180 }
+            withAnimation(Motion.ease(0.39)) { grown = 1 }
+            withAnimation(Motion.ease(0.41).delay(0.11)) { angle = 180 }
         }
     }
 
     private var swipeUp: some Gesture {
         DragGesture(minimumDistance: 14)
             .onChanged { drag in pull = min(drag.translation.height, 0) * 0.6 }
-            .onEnded { drag in if drag.translation.height < -64 { leave() } else { withAnimation(Motion.spring(0.88, 260)) { pull = 0 } } }
+            .onEnded { drag in if drag.translation.height < -64 { leave() } else { withAnimation(Motion.ease(0.39)) { pull = 0 } } }
     }
 
     private var back: some View {
@@ -365,7 +365,7 @@ private struct ScratchCard: View {
     private func leave() {
         guard !leaving else { return }
         leaving = true
-        withAnimation(Motion.spring(0.88, 260)) { grown = 0; angle = 0; pull = 0 } completion: { close() }
+        withAnimation(Motion.ease(0.39)) { grown = 0; angle = 0; pull = 0 } completion: { close() }
     }
 }
 

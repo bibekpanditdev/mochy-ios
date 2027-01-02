@@ -437,7 +437,7 @@ private struct StatsRuler: View {
     }
 
     private func pick(_ items: [StatsRange], _ i: Int) {
-        withAnimation(Motion.spring(0.82, 260)) {
+        withAnimation(Motion.ease(0.39)) {
             place = nil
             if items.indices.contains(i), available(items[i]) { range = items[i] }
         }

@@ -15,7 +15,7 @@ struct WelcomeGirl: View {
         .frame(width: width, height: width * Self.aspect, alignment: .topLeading)
         .opacity(shown ? 1 : 0)
         .offset(y: shown ? 0 : 40)
-        .onAppear { withAnimation(Motion.spring(0.9, 90)) { shown = true } }
+        .onAppear { withAnimation(Motion.ease(0.66)) { shown = true } }
         .accessibilityHidden(true)
     }
 
@@ -144,7 +144,7 @@ struct WelcomeWords: View {
             }
         }
         .opacity(words.isEmpty ? 0 : 1)
-        .animation(.easeOut(duration: 0.7), value: words.isEmpty)
+        .animation(.easeInOut(duration: 0.7), value: words.isEmpty)
         .task {
             words = ["WELCOME", "SELAMAT DATANG", "ようこそ", "欢迎", "환영합니다", "BIENVENIDO", "BIENVENUE", "WILLKOMMEN", "BENVENUTO", "BEM-VINDO", "ДОБРО ПОЖАЛОВАТЬ", "أهلاً وسهلاً",
                      "स्वागत है", "ยินดีต้อนรับ", "CHÀO MỪNG", "HOŞ GELDİNİZ", "WELKOM", "SUGENG RAWUH", "MABUHAY", "ΚΑΛΩΣ ΗΡΘΑΤΕ"].map { outlined($0, size: size, color: UIColor(white: 0.2, alpha: 1), line: 1) }

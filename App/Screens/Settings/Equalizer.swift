@@ -84,7 +84,7 @@ struct EqualizerView: View {
                 .id(tab).transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 36)), removal: .opacity))
                 output
             }
-            .animation(Motion.spring(0.9, 420), value: tab)
+            .animation(Motion.ease(0.31), value: tab)
             .opacity(on ? 1 : 0.45).animation(.easeInOut(duration: 0.3), value: on)
         }
         .sheet(item: $job) { PresetSheet(job: $0) }

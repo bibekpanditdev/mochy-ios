@@ -275,7 +275,7 @@ struct IpodPlayer: View {
             let count = page == .flow ? shelf.count : rows(page).count
             let old = chosen[page] ?? 0, new = min(max(old + steps, 0), max(count - 1, 0))
             guard new != old else { return }
-            withAnimation(page == .flow ? Motion.spring(0.86, 220) : nil) { chosen[page] = new }
+            withAnimation(page == .flow ? Motion.ease(0.42) : nil) { chosen[page] = new }
         }
         Haptic.tick()
     }

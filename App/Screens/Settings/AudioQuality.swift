@@ -96,7 +96,7 @@ private struct OrderBoard: View {
                 if order.count > 1 { Rectangle().fill(.white.opacity(0.14)).frame(width: 1.8, height: Self.step * CGFloat(order.count - 1)).offset(x: 28, y: 28) }
             }
         }
-        .animation(Motion.spring(0.82, 520), value: order)
+        .animation(Motion.ease(0.28), value: order)
     }
 
     private func card(_ module: ModuleInfo, _ i: Int) -> some View {
@@ -127,7 +127,7 @@ private struct OrderBoard: View {
             .onChanged { value in if held == nil, abs(value.translation.width) > abs(value.translation.height) { slide[module] = min(value.translation.width, 0) } }
             .onEnded { value in
                 let gone = value.translation.width < -120 && slide[module] ?? 0 < 0
-                withAnimation(Motion.spring(0.82, 520)) { slide[module] = nil; if gone { remove(module) } }
+                withAnimation(Motion.ease(0.28)) { slide[module] = nil; if gone { remove(module) } }
             })
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.3).sequenced(before: DragGesture(minimumDistance: 0))
             .onChanged { value in
@@ -137,7 +137,7 @@ private struct OrderBoard: View {
             }
             .onEnded { _ in
                 let to = min(max(i + Int((lift / Self.step).rounded()), 0), order.count - 1)
-                withAnimation(Motion.spring(0.82, 520)) { move(i, to); held = nil; lift = 0 }
+                withAnimation(Motion.ease(0.28)) { move(i, to); held = nil; lift = 0 }
             })
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Move up") { move(i, max(i - 1, 0)) }

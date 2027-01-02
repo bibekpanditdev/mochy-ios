@@ -12,22 +12,22 @@ What the iOS app has to look and move like, with the file each value came from.
 | Topic | Value | Source |
 |---|---|---|
 | Appearance | Dark only: `ForceDarkTheme = true`. There is no light mode to copy. | `ui/theme/Theme.kt` |
-| Spring conversion | SwiftUI `spring(response: 2π/√s, dampingFraction: ζ)` | n/a |
+| Easing | Every move eases in and out on `bezier(.4,0,.2,1)` and never overshoots, unlike Mochy. Where this file names a spring ζ/s, the app takes `Motion.ease(2π/√s)`, or the shorter time of its motion group | our change |
 | Bounce setting | Springs built with a motion group's plain `spring()` get half the bounce: ζ' = 1 − (1 − ζ)·0.5 | `ui/motion/*` |
 | Tween setting | Standard-easing tweens run 1.25× longer than written | `ui/motion/*` |
 | Reduce Motion | iOS only: replace moves, parallax and the ambient loop with fades | our addition |
 
 ### Motion groups (`ui/motion/*`, `ui/utils/MochyMotion.kt`)
 
-| Group | Duration (s) | Bounce | Used for |
+| Group | Duration (s) | Curve | Used for |
 |---|---|---|---|
-| SHEETS | .42 | .05 | sheets and overlays; closing never overshoots |
-| PLAYER | .46 | 0 | player opening and closing |
-| PAGES | .40 | .05 | page slides; the crossfade is 0.9× as long |
-| BARS | .38 | .05 | collapsing headers, bars |
-| TABS | .40 | .08 | pills, page switches, morphs |
-| TAPS | .30 | .12 | presses, badges |
-| FADES | .35 | bezier(.3,.7,.1,1) | fades |
+| SHEETS | .32 | ease | sheets and overlays; closing never overshoots |
+| PLAYER | .40 | ease | player opening and closing |
+| PAGES | .30 | ease | page slides; the crossfade is 0.9× as long |
+| BARS | .26 | ease | collapsing headers, bars |
+| TABS | .26 | ease | pills, page switches, morphs |
+| TAPS | .18 | ease | presses, badges |
+| FADES | .20 | ease | fades |
 
 ## 2. Design tokens
 

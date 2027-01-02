@@ -168,7 +168,7 @@ struct SettingsHome: View {
             .buttonStyle(.plain)
             .background(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 17).fill(Color(hex: 0x3E3E42)).frame(width: 54, height: 34).offset(x: list ? 54 : 0)
-                    .animation(Motion.spring(1, 400), value: list)
+                    .animation(Motion.ease(0.31), value: list)
             }
             .overlay { Rectangle().fill(.white.opacity(0.22)).frame(width: 1, height: 16) }
             .padding(.horizontal, 4)

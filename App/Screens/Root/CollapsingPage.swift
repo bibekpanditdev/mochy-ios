@@ -9,6 +9,8 @@ struct CollapsingPage<Field: View, Content: View>: View {
     @ViewBuilder let field: Field
     @ViewBuilder let content: Content
     @State private var scrolled = false
+    /// How much of the page the keyboard covers.
+    @State private var keyboard: CGFloat = 0
     @Environment(Router.self) private var router
     @Environment(\.screen) private var screen
 
@@ -26,10 +28,16 @@ struct CollapsingPage<Field: View, Content: View>: View {
                         withAnimation(Motion.bars) { scrolled = past }
                     }
             }
-            .clearsBars()
-            .scrollDismissesKeyboard(.immediately)
+            .clearsBars(keyboard: keyboard)
+            .scrollDismissesKeyboard(.interactively)
             .overlay(alignment: .top) { header }
             .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(.keyboard)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+                guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                // A keyboard that fades away ends with an empty frame.
+                keyboard = frame.isEmpty ? 0 : max(screen.size.height - frame.minY, 0)
+            }
             .background(.black)
             .animation(Motion.bars, value: compact)
             .onChange(of: router.scrollToTop) {

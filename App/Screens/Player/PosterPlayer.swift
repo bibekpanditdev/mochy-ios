@@ -129,7 +129,7 @@ struct PlayerMenu: View {
                 .onTapGesture { open = false }
                 .allowsHitTesting(open)
                 .accessibilityHidden(true)
-                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.35), value: open)
+                .animation(Motion.ease(0.35), value: open)
             VStack(alignment: low ? .leading : .trailing, spacing: 14) {
                 row(0, "Lyrics", "lyrics") { open = false; show(.lyrics) }
                 row(1, "Queue", "queue_music") { open = false; show(.queue) }
@@ -151,7 +151,7 @@ struct PlayerMenu: View {
                     .scaleEffect(open ? 0.86 : 1)
             }
             .buttonStyle(PressBounce(scale: 0.86))
-            .animation(Motion.spring(0.78, 320), value: open)
+            .animation(Motion.ease(0.35), value: open)
             .padding(low ? .bottom : .top, inset).padding(low ? .leading : .trailing, low ? 30 : 22)
             .accessibilityLabel(open ? "Close menu" : "Menu")
             .accessibilityIdentifier("player-menu")
@@ -176,7 +176,7 @@ struct PlayerMenu: View {
         .scaleEffect(open ? 1 : 0.7)
         .offset(y: open ? 0 : 55)
         .opacity(open ? 1 : 0)
-        .animation(open ? Motion.spring(0.76, 260).delay(Double(wait) * 0.04) : Motion.spring(1, 380).delay(Double(order) * 0.02), value: open)
+        .animation(open ? Motion.ease(0.39).delay(Double(wait) * 0.04) : Motion.ease(0.32).delay(Double(order) * 0.02), value: open)
     }
 }
 

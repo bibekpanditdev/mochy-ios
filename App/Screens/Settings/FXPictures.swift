@@ -320,8 +320,8 @@ struct CardStack: View {
                     .transition(still ? .opacity : .offset(y: 266))
             }
         }
-        .animation(Motion.spring(0.82, 170), value: front)
-        .animation(Motion.spring(0.86, 120), value: names)
+        .animation(Motion.ease(0.48), value: front)
+        .animation(Motion.ease(0.57), value: names)
         .contentShape(Rectangle())
         .onTapGesture { if count > 1 { front += 1 } }
         .task(id: count) {

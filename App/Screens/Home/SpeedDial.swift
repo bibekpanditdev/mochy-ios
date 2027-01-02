@@ -154,7 +154,7 @@ struct SpeedDialSheet: View {
         .buttonStyle(PressBounce(scale: 0.94))
         .opacity(picked == nil || picked == item.id ? 1 : 0.35)
         .scaleEffect(picked == item.id && !picking ? 1.08 : 1)
-        .animation(Motion.spring(0.4, 380), value: picking)
+        .animation(Motion.ease(0.32), value: picking)
         .disabled(picking)
         .accessibilityLabel(item.title)
     }
@@ -250,7 +250,7 @@ struct AccountPopup: View {
         .accessibilityIdentifier("account-\(title)")
     }
 
-    private func close() { withAnimation(Motion.spring(0.8, 420)) { router.account = false } }
+    private func close() { withAnimation(Motion.ease(0.31)) { router.account = false } }
 
     private func go(_ route: Route?) {
         close()

@@ -4,6 +4,14 @@ import XCTest
 
 @MainActor
 final class SoundAndSettingsTests: XCTestCase {
+    func testMovesEaseInAndOutWithoutBounce() {
+        for group in MotionGroup.allCases {
+            XCTAssertLessThan(group.normal.value(0.1), 0.1, "\(group.rawValue) eases in")
+            XCTAssertGreaterThan(group.normal.value(0.9), 0.9, "\(group.rawValue) eases out")
+            XCTAssertLessThanOrEqual(stride(from: 0, through: 1, by: 0.05).map(group.normal.value).max()!, 1.0001, "\(group.rawValue) doesn't overshoot")
+        }
+    }
+
     private func song(_ title: String, _ artist: String = "Ada", id: String? = nil, source: SourceKind = .audius) -> Track {
         Track(id: id ?? title, title: title, artist: artist, duration: 200, source: source)
     }

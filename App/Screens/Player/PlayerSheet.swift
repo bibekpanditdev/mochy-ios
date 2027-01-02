@@ -171,7 +171,7 @@ struct PlayerSheet: View {
             .modifier(Spin(on: turntable, share: full, running: awake && progress > 0.9))
             .shadow(color: .black.opacity(poster ? 0.3 * full : 0), radius: 14, y: 10)
             .scaleEffect(scale)
-            .animation(Motion.spring(0.8, 260), value: player.isPlaying)
+            .animation(Motion.ease(0.39), value: player.isPlaying)
             .offset(x: frame.minX + swipe, y: frame.minY)
             .opacity(1 - gone)
             .onTapGesture {
@@ -338,7 +338,7 @@ struct PlayerSheet: View {
     private func show(_ new: PlayerPage?) {
         page = new
         if let new { shownPage = new }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : new == nil ? Motion.pageClose : Motion.pageOpen) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.pageOpen) {
             pageProgress = new == nil ? 0 : 1
             controlsHidden = false
         }
@@ -412,15 +412,15 @@ struct PlayerSheet: View {
         let canMove = direction > 0 ? !player.queue.upcoming.isEmpty || player.queue.repeatMode != .off
                                     : !player.queue.history.isEmpty
         guard direction != 0, canMove else {
-            withAnimation(Motion.spring(0.8, 320)) { swipe = 0 }
+            withAnimation(Motion.ease(0.35)) { swipe = 0 }
             return
         }
         let out = screen.size.width + 20
-        withAnimation(.easeOut(duration: 0.16)) { swipe = direction > 0 ? -out : out } completion: {
+        withAnimation(.easeInOut(duration: 0.16)) { swipe = direction > 0 ? -out : out } completion: {
             Haptic.tick()
             if direction > 0 { player.next() } else if let last = player.queue.history.last { player.jump(to: last) }
             swipe = direction > 0 ? out : -out
-            withAnimation(Motion.spring(0.9, 320)) { swipe = 0 }
+            withAnimation(Motion.ease(0.35)) { swipe = 0 }
         }
     }
 }

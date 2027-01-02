@@ -214,7 +214,7 @@ struct MochySlider: View {
             .contentShape(Rectangle())
             .onSlide { held = true; set(x: $0, of: geo.size.width) } ended: { held = false; ended() }
             .gesture(SpatialTapGesture().onEnded { set(x: $0.location.x, of: geo.size.width); ended() })
-            .animation(Motion.spring(0.8, 400), value: held)
+            .animation(Motion.ease(0.31), value: held)
         }
         .frame(height: 28)
         .accessibilityElement()
@@ -259,7 +259,7 @@ struct Segments: View {
         }
         .padding(4)
         .background(Color(hex: 0x232325), in: Capsule())
-        .animation(Motion.spring(1, 400), value: selected)
+        .animation(Motion.ease(0.31), value: selected)
     }
 }
 
@@ -357,7 +357,7 @@ private struct SettingsHeader: View {
             if searchable { search(t, dropBar) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26), value: dropped)
+        .animation(Motion.ease(0.26), value: dropped)
         .onChange(of: typing) { _, now in if !now, query.isEmpty { dropped = false } }
     }
 
